@@ -43,6 +43,8 @@ import {
   Upload,
   Database,
   HardDrive,
+  List,
+  LayoutGrid,
 } from "lucide-react";
 import {
   StudentUser,
@@ -73,6 +75,7 @@ import {
   saveStudentPermanently,
   saveAllStudentsPermanently,
   deleteStudentPermanently,
+  purgeDummyStudentsFromVaults,
   syncAndHealWithCloud,
   exportAllDataAsJsonBackup,
   restoreAllDataFromJson,
@@ -133,6 +136,10 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
   const [newStudentClassName, setNewStudentClassName] = useState<string>("");
 
   const [editingStudent, setEditingStudent] = useState<StudentUser | null>(null);
+  const [editingOriginalMobile, setEditingOriginalMobile] = useState<string>("");
+  const [editingOriginalId, setEditingOriginalId] = useState<string>("");
+  const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
+  const [selectedStudentIds, setSelectedStudentIds] = useState<Set<string>>(new Set());
 
   // Cloud Sync Diagnostic & Bulk Recovery Modals
   const [cloudHealth, setCloudHealth] = useState<CloudSyncHealth>(() => getCloudSyncHealth());
@@ -144,7 +151,7 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
 
   // Inline Delete Confirmation & Payout UTR Modals (replaces window.confirm / prompt)
   const [pendingDeleteConfirm, setPendingDeleteConfirm] = useState<{
-    type: "student" | "feedback" | "payout" | "payment";
+    type: "student" | "bulk_students" | "feedback" | "payout" | "payment";
     id: string;
     label: string;
   } | null>(null);
@@ -264,6 +271,17 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
       showToast("Local and Server Vault sync complete.");
     } finally {
       setIsCloudSyncing(false);
+    }
+  };
+
+  const handlePurgeDummyStudents = async () => {
+    const res = await purgeDummyStudentsFromVaults();
+    setStudents(getAllStudentsFromVaults());
+    setSelectedStudentIds(new Set());
+    if (res.removedCount > 0) {
+      showToast(`Removed ${res.removedCount} dummy/sample entry(s). ${res.remainingCount} registered students kept.`);
+    } else {
+      showToast(`All clean! Only ${res.remainingCount} real registered students are in the vault.`);
     }
   };
 
@@ -497,6 +515,30 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
     showToast("Student blocked / rejected.");
   };
 
+  const openEditModal = (std: StudentUser) => {
+    setEditingOriginalMobile(std.mobile || "");
+    setEditingOriginalId(std.id || "");
+    setEditingStudent({ ...std });
+  };
+
+  const toggleSelectStudent = (studentId: string) => {
+    setSelectedStudentIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(studentId)) next.delete(studentId);
+      else next.add(studentId);
+      return next;
+    });
+  };
+
+  const handleBulkDeleteSelected = () => {
+    if (selectedStudentIds.size === 0) return;
+    setPendingDeleteConfirm({
+      type: "bulk_students",
+      id: "bulk",
+      label: `${selectedStudentIds.size} selected student(s)`,
+    });
+  };
+
   const handleDeleteStudent = (studentId: string, name: string) => {
     setPendingDeleteConfirm({
       type: "student",
@@ -514,8 +556,26 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
       const targetStudent = students.find((s) => s.id === id);
       const identifier = targetStudent?.mobile || id;
       await deleteStudentPermanently(identifier);
-      setStudents((prev) => prev.filter((s) => s.id !== id && s.mobile !== targetStudent?.mobile));
-      showToast(`Deleted ${label}.`);
+      if (targetStudent?.id && targetStudent.id !== identifier) {
+        await deleteStudentPermanently(targetStudent.id);
+      }
+      setStudents(getAllStudentsFromVaults());
+      setSelectedStudentIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      showToast(`Permanently deleted ${label}.`);
+    } else if (type === "bulk_students") {
+      const idsToDelete = Array.from(selectedStudentIds);
+      for (const sid of idsToDelete) {
+        const target = students.find((s) => s.id === sid);
+        const identifier = target?.mobile || sid;
+        await deleteStudentPermanently(identifier);
+      }
+      setStudents(getAllStudentsFromVaults());
+      setSelectedStudentIds(new Set());
+      showToast(`Permanently deleted ${idsToDelete.length} selected student(s).`);
     } else if (type === "feedback") {
       const updated = feedbackReports.filter((f) => f.id !== id);
       setFeedbackReports(updated);
@@ -535,28 +595,52 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
     }
   };
 
-  const handleSaveEditedStudent = (e: React.FormEvent) => {
+  const handleSaveEditedStudent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingStudent) return;
 
-    const updated = students.map((s) => (s.id === editingStudent.id ? editingStudent : s));
-    setStudents(updated);
-    saveAllStudentsPermanently(updated);
-    saveStudentPermanently(editingStudent);
+    const cleanDigits = (editingStudent.mobile || "").replace(/\D/g, "");
+    const normalizedMobile = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : editingStudent.mobile.trim();
+    if (!editingStudent.name.trim() || normalizedMobile.length < 10) {
+      showToast("Please enter a valid student name and 10-digit mobile number.");
+      return;
+    }
+
+    const updatedStudent: StudentUser = {
+      ...editingStudent,
+      name: editingStudent.name.trim(),
+      mobile: normalizedMobile,
+      email: editingStudent.email?.trim() || undefined,
+      password: (editingStudent.password || "").trim() || "123456",
+      isApproved: editingStudent.approvalStatus === "approved",
+      isFeePaid: editingStudent.paymentStatus === "paid",
+      updatedAt: Date.now(),
+    };
+
+    const origDigits = editingOriginalMobile.replace(/\D/g, "").slice(-10);
+    if (origDigits && origDigits !== normalizedMobile) {
+      await deleteStudentPermanently(origDigits);
+    }
+
+    await saveStudentPermanently(updatedStudent);
+    setStudents(getAllStudentsFromVaults());
 
     // Update current active user if matching
     const currentRaw = localStorage.getItem("mcq_app_current_student_user_v1");
     if (currentRaw) {
       try {
         const cur: StudentUser = JSON.parse(currentRaw);
-        if (cur.id === editingStudent.id || cur.mobile === editingStudent.mobile) {
-          localStorage.setItem("mcq_app_current_student_user_v1", JSON.stringify(editingStudent));
+        if (cur.id === updatedStudent.id || cur.id === editingOriginalId || cur.mobile === editingOriginalMobile || cur.mobile === updatedStudent.mobile) {
+          localStorage.setItem("mcq_app_current_student_user_v1", JSON.stringify(updatedStudent));
+          saveUserSession(updatedStudent);
         }
       } catch {}
     }
 
     setEditingStudent(null);
-    showToast("Student info and password updated successfully!");
+    setEditingOriginalMobile("");
+    setEditingOriginalId("");
+    showToast("Student details saved and synced!");
   };
 
   const handleCreateStudent = (e: React.FormEvent) => {
@@ -1009,6 +1093,15 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
                 </button>
                 <button
                   type="button"
+                  onClick={handlePurgeDummyStudents}
+                  className="px-2.5 py-1 rounded-lg bg-rose-600/80 hover:bg-rose-600 text-white font-bold text-[11px] flex items-center gap-1.5 cursor-pointer transition-all shadow-xs"
+                  title="Remove any dummy, demo, or sample student entries while keeping registered students"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Purge Dummy</span>
+                </button>
+                <button
+                  type="button"
                   onClick={handleManualCloudSync}
                   disabled={isCloudSyncing}
                   className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1.5 cursor-pointer transition-all shadow-xs disabled:opacity-50"
@@ -1178,7 +1271,7 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
                               </a>
                             )}
                             <button
-                              onClick={() => setEditingStudent(std)}
+                              onClick={() => openEditModal(std)}
                               className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
                               title="Edit student info"
                             >
@@ -1202,19 +1295,19 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
               {/* TAB 2: ALL STUDENTS (EDIT & DELETE) */}
               {activeTab === "all_students" && (
                 <div className="space-y-3">
-                  {/* Search & Filter Bar */}
-                  <div className="bg-white p-3.5 rounded-2xl border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+                  {/* Search, Filter & View Switcher Bar */}
+                  <div className="bg-white p-3.5 rounded-2xl border border-slate-200 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5">
                     <div className="relative flex-1">
                       <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
-                        placeholder="Search by name or mobile..."
+                        placeholder="Search registered students by name or mobile..."
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-indigo-500"
                       />
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <select
                         value={examFilter}
                         onChange={(e) => setExamFilter(e.target.value)}
@@ -1235,107 +1328,247 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
                         <option value="pending">Pending</option>
                         <option value="rejected">Blocked</option>
                       </select>
+                      <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setViewMode("cards")}
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer ${
+                            viewMode === "cards" ? "bg-white text-indigo-700 shadow-xs" : "text-slate-600"
+                          }`}
+                        >
+                          <LayoutGrid className="w-3.5 h-3.5" />
+                          <span>Cards</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setViewMode("table")}
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer ${
+                            viewMode === "table" ? "bg-white text-indigo-700 shadow-xs" : "text-slate-600"
+                          }`}
+                        >
+                          <List className="w-3.5 h-3.5" />
+                          <span>Table</span>
+                        </button>
+                      </div>
+                      {selectedStudentIds.size > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleBulkDeleteSelected}
+                          className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black flex items-center gap-1 cursor-pointer shadow-xs"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete Selected ({selectedStudentIds.size})</span>
+                        </button>
+                      )}
                     </div>
                   </div>
 
-                  {/* Student Grid */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {filteredStudents.map((std) => (
-                      <div
-                        key={std.id}
-                        className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-col justify-between space-y-3 hover:border-indigo-300 transition-all"
-                      >
-                        <div className="space-y-2">
-                          <div className="flex items-start justify-between">
-                            <div>
-                              <h4 className="text-sm font-black text-slate-900">{std.name}</h4>
-                              <p className="text-xs text-slate-500 font-mono">📱 {std.mobile}</p>
+                  {filteredStudents.length === 0 ? (
+                    <div className="bg-white rounded-2xl p-10 text-center border border-slate-200 space-y-2">
+                      <Users className="w-10 h-10 text-slate-300 mx-auto" />
+                      <p className="text-sm font-black text-slate-800">No registered students match your filter</p>
+                      <p className="text-xs text-slate-500">Click <strong>+ Add Student</strong> or <strong>Sync &amp; Recover</strong> to load registered students.</p>
+                    </div>
+                  ) : viewMode === "table" ? (
+                    <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500 font-black">
+                            <th className="p-3 w-8">
+                              <input
+                                type="checkbox"
+                                checked={filteredStudents.length > 0 && filteredStudents.every((s) => selectedStudentIds.has(s.id))}
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    setSelectedStudentIds(new Set(filteredStudents.map((s) => s.id)));
+                                  } else {
+                                    setSelectedStudentIds(new Set());
+                                  }
+                                }}
+                              />
+                            </th>
+                            <th className="p-3">Student</th>
+                            <th className="p-3">Mobile</th>
+                            <th className="p-3">Password</th>
+                            <th className="p-3">Exam &amp; Class</th>
+                            <th className="p-3">Payment / UTR</th>
+                            <th className="p-3">Status</th>
+                            <th className="p-3 text-right">Edit / Delete</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {filteredStudents.map((std) => (
+                            <tr key={std.id} className="hover:bg-slate-50/80">
+                              <td className="p-3">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedStudentIds.has(std.id)}
+                                  onChange={() => toggleSelectStudent(std.id)}
+                                />
+                              </td>
+                              <td className="p-3 font-black text-slate-900">{std.name}</td>
+                              <td className="p-3 font-mono text-slate-700">{std.mobile}</td>
+                              <td className="p-3 font-mono text-slate-600">{std.password || "123456"}</td>
+                              <td className="p-3">
+                                <span className="font-bold text-indigo-700">{std.examTarget}</span>
+                                {(std.className || std.coachingClass) && (
+                                  <div className="text-[10px] text-slate-500">{std.className || std.coachingClass}</div>
+                                )}
+                              </td>
+                              <td className="p-3">
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${std.paymentStatus === "paid" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                                  {std.paymentStatus || "unpaid"}
+                                </span>
+                                {std.paymentUtr && <div className="text-[10px] font-mono text-slate-500 mt-0.5">{std.paymentUtr}</div>}
+                              </td>
+                              <td className="p-3">
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                                  std.approvalStatus === "approved" && std.isApproved
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : std.approvalStatus === "rejected"
+                                    ? "bg-rose-100 text-rose-800"
+                                    : "bg-amber-100 text-amber-800"
+                                }`}>
+                                  {std.approvalStatus === "approved" && std.isApproved ? "Approved" : std.approvalStatus === "rejected" ? "Blocked" : "Pending"}
+                                </span>
+                              </td>
+                              <td className="p-3 text-right">
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    onClick={() => openEditModal(std)}
+                                    className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                    <span>Edit</span>
+                                  </button>
+                                  <button
+                                    onClick={() => handleDeleteStudent(std.id, std.name)}
+                                    className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span>Delete</span>
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    /* Student Grid */
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {filteredStudents.map((std) => (
+                        <div
+                          key={std.id}
+                          className={`bg-white rounded-2xl p-4 border shadow-xs flex flex-col justify-between space-y-3 transition-all ${
+                            selectedStudentIds.has(std.id) ? "border-indigo-500 ring-2 ring-indigo-200" : "border-slate-200 hover:border-indigo-300"
+                          }`}
+                        >
+                          <div className="space-y-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-start gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedStudentIds.has(std.id)}
+                                  onChange={() => toggleSelectStudent(std.id)}
+                                  className="mt-1 cursor-pointer"
+                                />
+                                <div>
+                                  <h4 className="text-sm font-black text-slate-900">{std.name}</h4>
+                                  <p className="text-xs text-slate-500 font-mono">📱 {std.mobile}</p>
+                                </div>
+                              </div>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                                  std.approvalStatus === "approved" && std.isApproved
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : std.approvalStatus === "pending" || !std.isApproved
+                                    ? "bg-amber-100 text-amber-800"
+                                    : "bg-rose-100 text-rose-800"
+                                }`}
+                              >
+                                {std.approvalStatus === "approved" && std.isApproved ? "Approved" : std.approvalStatus === "rejected" ? "Blocked" : "Pending"}
+                              </span>
                             </div>
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                                std.approvalStatus === "approved" && std.isApproved
-                                  ? "bg-emerald-100 text-emerald-800"
-                                  : std.approvalStatus === "pending" || !std.isApproved
-                                  ? "bg-amber-100 text-amber-800"
-                                  : "bg-rose-100 text-rose-800"
-                              }`}
+
+                            <div className="bg-slate-50 p-2.5 rounded-xl text-[11px] grid grid-cols-2 gap-1 text-slate-700">
+                              <div>🎯 <strong>{std.examTarget}</strong></div>
+                              <div>🔑 <strong>{std.password || "123456"}</strong></div>
+                              <div>💳 <strong>{std.paymentStatus || "unpaid"}</strong></div>
+                              <div className="truncate font-mono">{std.paymentUtr ? `UTR: ${std.paymentUtr}` : "No UTR"}</div>
+                            </div>
+
+                            {(std.className || std.coachingClass) && (
+                              <div className="bg-purple-50/70 p-2 rounded-xl text-[11px] text-purple-900 border border-purple-100 flex items-center gap-1.5 font-bold">
+                                <span>🏫 Class:</span>
+                                <span className="truncate">{std.className || std.coachingClass}</span>
+                              </div>
+                            )}
+
+                            {/* Performance Mini Status */}
+                            <div className="bg-indigo-50/70 p-2 rounded-xl text-[11px] flex items-center justify-between text-indigo-900 border border-indigo-100">
+                              <span className="font-bold flex items-center gap-1">
+                                <Activity className="w-3.5 h-3.5 text-indigo-600" />
+                                <span>{std.totalTestsTaken || 0} Tests • {std.totalQuestionsSolved || 0} Qs</span>
+                              </span>
+                              <span className="font-mono font-black text-emerald-700 bg-white px-1.5 py-0.5 rounded-md border border-indigo-100 text-[10px]">
+                                {std.overallAccuracy || 0}% Accuracy
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Actions */}
+                          <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100">
+                            {std.approvalStatus !== "approved" || !std.isApproved ? (
+                              <button
+                                onClick={() => handleApprove(std.id)}
+                                className="flex-1 py-1.5 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Approve</span>
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => handleReject(std.id)}
+                                className="flex-1 py-1.5 px-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                              >
+                                <UserX className="w-3.5 h-3.5" />
+                                <span>Block</span>
+                              </button>
+                            )}
+                            {std.mobile && (
+                              <a
+                                href={getWhatsAppApprovalUrl(std)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="p-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 cursor-pointer"
+                                title="Contact via WhatsApp"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" />
+                              </a>
+                            )}
+                            <button
+                              onClick={() => openEditModal(std)}
+                              className="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                              title="Edit student"
                             >
-                              {std.approvalStatus === "approved" && std.isApproved ? "Approved" : "Pending"}
-                            </span>
-                          </div>
-
-                          <div className="bg-slate-50 p-2.5 rounded-xl text-[11px] grid grid-cols-2 gap-1 text-slate-700">
-                            <div>🎯 <strong>{std.examTarget}</strong></div>
-                            <div>🔑 <strong>{std.password || "123456"}</strong></div>
-                          </div>
-
-                          {(std.className || std.coachingClass) && (
-                            <div className="bg-purple-50/70 p-2 rounded-xl text-[11px] text-purple-900 border border-purple-100 flex items-center gap-1.5 font-bold">
-                              <span>🏫 Class:</span>
-                              <span className="truncate">{std.className || std.coachingClass}</span>
-                            </div>
-                          )}
-
-                          {/* Performance Mini Status */}
-                          <div className="bg-indigo-50/70 p-2 rounded-xl text-[11px] flex items-center justify-between text-indigo-900 border border-indigo-100">
-                            <span className="font-bold flex items-center gap-1">
-                              <Activity className="w-3.5 h-3.5 text-indigo-600" />
-                              <span>{std.totalTestsTaken || 0} Tests • {std.totalQuestionsSolved || 0} Qs</span>
-                            </span>
-                            <span className="font-mono font-black text-emerald-700 bg-white px-1.5 py-0.5 rounded-md border border-indigo-100 text-[10px]">
-                              {std.overallAccuracy || 0}% Accuracy
-                            </span>
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              onClick={() => handleDeleteStudent(std.id, std.name)}
+                              className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                              title="Delete permanently"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete</span>
+                            </button>
                           </div>
                         </div>
-
-                        {/* Actions */}
-                        <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100">
-                          {std.approvalStatus !== "approved" || !std.isApproved ? (
-                            <button
-                              onClick={() => handleApprove(std.id)}
-                              className="flex-1 py-1.5 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>Approve</span>
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => handleReject(std.id)}
-                              className="flex-1 py-1.5 px-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
-                            >
-                              <UserX className="w-3.5 h-3.5" />
-                              <span>Block</span>
-                            </button>
-                          )}
-                          {std.mobile && (
-                            <a
-                              href={getWhatsAppApprovalUrl(std)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="p-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 cursor-pointer"
-                              title="Contact via WhatsApp"
-                            >
-                              <MessageCircle className="w-3.5 h-3.5" />
-                            </a>
-                          )}
-                          <button
-                            onClick={() => setEditingStudent(std)}
-                            className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
-                            title="Edit"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteStudent(std.id, std.name)}
-                            className="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer"
-                            title="Delete from database"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1597,7 +1830,7 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
                 <input
                   type="text"
                   required
-                  placeholder="e.g. John Doe"
+                  placeholder="Enter student's full name"
                   value={newStudentName}
                   onChange={(e) => setNewStudentName(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-indigo-600"
@@ -1669,16 +1902,16 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
       {/* MODAL: EDIT STUDENT */}
       {editingStudent && (
         <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4">
+          <div className="bg-white rounded-3xl p-6 max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-black text-slate-900">Edit Student Information</h3>
-              <button onClick={() => setEditingStudent(null)} className="text-slate-400 hover:text-slate-700">
+              <h3 className="text-sm font-black text-slate-900">Edit Registered Student Details</h3>
+              <button onClick={() => setEditingStudent(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={handleSaveEditedStudent} className="space-y-3">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Name:</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Full Name:</label>
                 <input
                   type="text"
                   required
@@ -1687,37 +1920,70 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-indigo-600"
                 />
               </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Mobile (10-digit):</label>
+                  <input
+                    type="text"
+                    required
+                    value={editingStudent.mobile}
+                    onChange={(e) => setEditingStudent({ ...editingStudent, mobile: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono outline-none focus:border-indigo-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Password:</label>
+                  <input
+                    type="text"
+                    required
+                    value={editingStudent.password || ""}
+                    onChange={(e) => setEditingStudent({ ...editingStudent, password: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono outline-none focus:border-indigo-600"
+                  />
+                </div>
+              </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Mobile:</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Email (Optional):</label>
                 <input
-                  type="text"
-                  required
-                  value={editingStudent.mobile}
-                  onChange={(e) => setEditingStudent({ ...editingStudent, mobile: e.target.value })}
+                  type="email"
+                  placeholder="student@email.com"
+                  value={editingStudent.email || ""}
+                  onChange={(e) => setEditingStudent({ ...editingStudent, email: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-indigo-600"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Password:</label>
-                <input
-                  type="text"
-                  required
-                  value={editingStudent.password || ""}
-                  onChange={(e) => setEditingStudent({ ...editingStudent, password: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-indigo-600"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Exam:</label>
-                <select
-                  value={editingStudent.examTarget}
-                  onChange={(e) => setEditingStudent({ ...editingStudent, examTarget: e.target.value as ExamType })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white outline-none"
-                >
-                  <option value="MHT_CET">MHT-CET</option>
-                  <option value="NEET">NEET</option>
-                  <option value="JEE_MAIN">JEE Main</option>
-                </select>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Exam Target:</label>
+                  <select
+                    value={editingStudent.examTarget}
+                    onChange={(e) => setEditingStudent({ ...editingStudent, examTarget: e.target.value as ExamType })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white outline-none"
+                  >
+                    <option value="MHT_CET">MHT-CET</option>
+                    <option value="NEET">NEET</option>
+                    <option value="JEE_MAIN">JEE Main</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Approval Status:</label>
+                  <select
+                    value={editingStudent.approvalStatus}
+                    onChange={(e) => {
+                      const status = e.target.value as "approved" | "pending" | "rejected";
+                      setEditingStudent({
+                        ...editingStudent,
+                        approvalStatus: status,
+                        isApproved: status === "approved",
+                      });
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white outline-none"
+                  >
+                    <option value="approved">Approved</option>
+                    <option value="pending">Pending</option>
+                    <option value="rejected">Blocked / Rejected</option>
+                  </select>
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Coaching Class / College Name:</label>
@@ -1735,24 +2001,36 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-indigo-600"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Approval Status:</label>
-                <select
-                  value={editingStudent.approvalStatus}
-                  onChange={(e) => {
-                    const status = e.target.value as "approved" | "pending" | "rejected";
-                    setEditingStudent({
-                      ...editingStudent,
-                      approvalStatus: status,
-                      isApproved: status === "approved",
-                    });
-                  }}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white outline-none"
-                >
-                  <option value="approved">Approved</option>
-                  <option value="pending">Pending</option>
-                  <option value="rejected">Blocked / Rejected</option>
-                </select>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Payment Status:</label>
+                  <select
+                    value={editingStudent.paymentStatus || "unpaid"}
+                    onChange={(e) => {
+                      const ps = e.target.value as "paid" | "submitted" | "unpaid";
+                      setEditingStudent({
+                        ...editingStudent,
+                        paymentStatus: ps,
+                        isFeePaid: ps === "paid",
+                      });
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white outline-none"
+                  >
+                    <option value="paid">Paid</option>
+                    <option value="submitted">Submitted (Verify)</option>
+                    <option value="unpaid">Unpaid</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Payment UTR:</label>
+                  <input
+                    type="text"
+                    placeholder="Optional UTR"
+                    value={editingStudent.paymentUtr || ""}
+                    onChange={(e) => setEditingStudent({ ...editingStudent, paymentUtr: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono outline-none focus:border-indigo-600"
+                  />
+                </div>
               </div>
               <div className="flex gap-2 pt-2">
                 <button

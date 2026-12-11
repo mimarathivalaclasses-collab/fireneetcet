@@ -30,8 +30,8 @@ service cloud.firestore {
         && incoming().name is string
         && incoming().mobile is string;
 
-      // ZERO DATA LOSS: Never allow accidental client-side deletion from Firestore
-      allow delete: if false;
+      // Allow Admin to permanently delete unwanted/duplicate student records
+      allow delete: if isValidId(studentId);
     }
 
     // 2. AGENTS COLLECTION (Official agent partners & referral commissions)

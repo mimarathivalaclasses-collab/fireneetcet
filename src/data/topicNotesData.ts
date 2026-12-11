@@ -12,6 +12,7 @@ import { BIOLOGY_NOTES } from "./notes/biologyNotes";
 import { BIOLOGY_NOTES_ADDED } from "./notes/biologyNotesAdded";
 import { NEET_BIOLOGY_EXTRA_NOTES } from "./notes/neetBiologyExtraNotes";
 import { enrichAllTopicNotes } from "./notes/points100Manager";
+import { enrichAllFullChapterNotes } from "./notes/fullChapterNotesEnricher";
 
 const ALL_PHYSICS_NOTES = [
   ...PHYSICS_NOTES,
@@ -41,8 +42,10 @@ const RAW_NOTES: TopicNote[] = [
   ...ALL_BIOLOGY_NOTES,
 ];
 
-// All topic notes enriched with at least 100 high-yield exam points each
-export const TOPIC_NOTES_DATA: TopicNote[] = enrichAllTopicNotes(RAW_NOTES);
+// All topic notes enriched with full theory, solved examples, formulas, and 200 non-repeating high-yield points
+export const TOPIC_NOTES_DATA: TopicNote[] = enrichAllTopicNotes(
+  enrichAllFullChapterNotes(RAW_NOTES)
+);
 
 export {
   ALL_PHYSICS_NOTES as PHYSICS_NOTES,

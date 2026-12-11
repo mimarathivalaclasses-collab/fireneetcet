@@ -114,7 +114,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setTimeout(() => setCopiedUpi(false), 2500);
   };
 
-  // 1-Click Demo Student Access
+  // 1-Click Demo Student Access (session-only, never saved to registered students list)
   const handleQuickDemoLogin = () => {
     const demoUser: StudentUser = {
       id: `demo_student_${Date.now().toString().slice(-4)}`,
@@ -131,7 +131,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       registeredAt: Date.now(),
       lastLoginAt: Date.now(),
     };
-    saveStudentPermanently(demoUser);
     saveUserSession(demoUser);
     confetti({ particleCount: 50, spread: 60 });
     onLoginSuccess(demoUser);

@@ -632,9 +632,8 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
       registeredAt: Date.now() - 86400000 * 5,
       lastLoginAt: Date.now(),
     };
-    saveStudentPermanently(demoStudent);
     saveUserSession(demoStudent);
-    setSuccessMessage("🎉 1-Click Student Login Successful! Welcome.");
+    setSuccessMessage("🎉 1-Click Demo Preview Active! Welcome.");
     setTimeout(() => {
       onLoginSuccess(demoStudent);
     }, 250);

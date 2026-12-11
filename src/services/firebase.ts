@@ -103,7 +103,7 @@ service cloud.firestore {
         && incoming().mobile is string && incoming().mobile.size() >= 10;
       allow update: if isValidId(studentId)
         && incoming().name is string && incoming().mobile is string;
-      allow delete: if false;
+      allow delete: if isValidId(studentId);
     }
     match /agents/{agentId} {
       allow read: if true;
@@ -168,6 +168,20 @@ export async function testCloudConnection(): Promise<CloudSyncHealth> {
 
 export async function saveStudentToCloud(student: StudentUser): Promise<boolean> {
   try {
+    const id = String(student.id || "");
+    const digits = String(student.mobile || "").replace(/\D/g, "").slice(-10);
+    if (
+      student.role === "admin" ||
+      id.startsWith("demo_") ||
+      id.startsWith("inst_") ||
+      id.startsWith("stud_inst_") ||
+      /^stud_10\d\d$/.test(id) ||
+      digits === "9800000000" ||
+      digits === "9999999999" ||
+      digits.length < 10
+    ) {
+      return false;
+    }
     const docId = normalizeDocId(student.mobile || student.id);
     const docRef = doc(db, COLLECTIONS.STUDENTS, docId);
     await setDoc(

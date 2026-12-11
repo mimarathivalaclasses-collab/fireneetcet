@@ -178,6 +178,7 @@ export default function App() {
   const [historyStack, setHistoryStack] = useState<NavigationTab[]>([]);
   const [practiceInitialSubject, setPracticeInitialSubject] = useState<SubjectType | "All">("All");
   const [practiceInitialChapter, setPracticeInitialChapter] = useState<string>("All");
+  const [customPracticeQuestions, setCustomPracticeQuestions] = useState<Question[] | null>(null);
 
   // Active Referral Banner State (when someone opens a shared link)
   const [activeReferralBanner, setActiveReferralBanner] = useState<{ type: "agent" | "student"; code: string } | null>(() => {
@@ -269,6 +270,7 @@ export default function App() {
   };
 
   const handleNavigateToPractice = (subject?: SubjectType | "All", chapter?: string) => {
+    setCustomPracticeQuestions(null);
     setPracticeInitialSubject(subject || "All");
     setPracticeInitialChapter(chapter || "All");
     if (activeTab !== "practice") {
@@ -961,22 +963,10 @@ export default function App() {
           <PaymentModal
             isOpen={isPaymentModalOpen}
             onClose={() => setIsPaymentModalOpen(false)}
-            onPaymentSuccess={(utr) => {
-              // If not already registered, auto unlock with a verified pro profile
-              if (!currentUser) {
-                const verifiedUser: StudentUser = {
-                  id: `vip-${Date.now()}`,
-                  name: "VIP Student (UPI Verified)",
-                  mobile: "9307220454",
-                  examTarget: currentExam,
-                  primaryDeviceId: currentDeviceId,
-                  primaryDeviceName: getDeviceName(),
-                  isApproved: true,
-                  approvalStatus: "approved",
-                  registeredAt: Date.now(),
-                  lastLoginAt: Date.now(),
-                };
-                handleLoginSuccess(verifiedUser);
+            currentUser={currentUser}
+            onPaymentSuccess={(_utr, updatedStudent) => {
+              if (updatedStudent) {
+                handleLoginSuccess(updatedStudent);
               }
             }}
           />
@@ -1251,6 +1241,8 @@ export default function App() {
                     language={language}
                     initialSubject={practiceInitialSubject}
                     initialChapter={practiceInitialChapter}
+                    customPracticeQuestions={customPracticeQuestions}
+                    onClearCustomPractice={() => setCustomPracticeQuestions(null)}
                     onToggleBookmark={handleToggleBookmark}
                     bookmarkedIds={bookmarkedIds}
                     onRecordAttempt={(subject, isCorrect) => {
@@ -1273,7 +1265,19 @@ export default function App() {
                     onToggleBookmark={handleToggleBookmark}
                     bookmarkedIds={bookmarkedIds}
                     onStartPracticeWithList={(subset) => {
+                      setCustomPracticeQuestions(subset);
                       handleNavigateTab("practice");
+                    }}
+                    onStartMockTestWithList={(pyqList, title) => {
+                      handleStartMockTest({
+                        title,
+                        exam: currentExam,
+                        subject: "All",
+                        chapterFilter: "PYQ Archive",
+                        durationMinutes: Math.max(15, Math.round(pyqList.length * 1.2)),
+                        questionCount: pyqList.length,
+                        selectedQuestions: pyqList,
+                      });
                     }}
                     onBack={handleBackNavigation}
                   />
@@ -1337,6 +1341,7 @@ export default function App() {
                     onRemoveMistake={handleDeleteMistake}
                     onClearAllMistakes={handleClearMistakes}
                     onStartPracticeWithList={(subset) => {
+                      setCustomPracticeQuestions(subset);
                       handleNavigateTab("practice");
                     }}
                     onBack={handleBackNavigation}
@@ -1381,6 +1386,7 @@ export default function App() {
                     onToggleBookmark={handleToggleBookmark}
                     language={language}
                     onStartPracticeWithList={(subset) => {
+                      setCustomPracticeQuestions(subset);
                       handleNavigateTab("practice");
                     }}
                     onBack={handleBackNavigation}

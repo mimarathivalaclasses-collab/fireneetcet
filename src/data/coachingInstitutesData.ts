@@ -379,25 +379,23 @@ export function getStoredInstituteStudents(instituteId?: string): InstituteStude
       localStorage.getItem("institute_registered_students_list_v1");
     if (data) {
       const parsed: InstituteStudent[] = JSON.parse(data);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        try {
-          localStorage.setItem(STORAGE_INSTITUTE_STUDENTS, data);
-          localStorage.setItem("mhtcet_institute_students_vault_v2", data);
-          localStorage.setItem("mhtcet_institute_students_backup_mirror", data);
-        } catch {}
+      if (Array.isArray(parsed)) {
+        const realOnly = parsed.filter(
+          (s) =>
+            s &&
+            !String(s.id || "").startsWith("stud_inst_") &&
+            !/^stud_10\d\d$/.test(String(s.id || ""))
+        );
         if (instituteId) {
-          const matching = parsed.filter((s) => s.instituteId === instituteId);
-          if (matching.length > 0) return matching;
+          return realOnly.filter((s) => s.instituteId === instituteId);
         }
-        return parsed;
+        return realOnly;
       }
     }
   } catch (e) {
     console.error("Error reading institute students", e);
   }
-  const init = generateSampleStudents(60, 1001, instituteId || DEFAULT_INSTITUTE.id);
-  saveStoredInstituteStudents(init);
-  return init;
+  return [];
 }
 
 export function saveStoredInstituteStudents(students: InstituteStudent[]) {

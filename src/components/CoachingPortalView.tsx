@@ -714,36 +714,42 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                   </div>
                 </form>
 
-                {/* Quick 1-Click Demo Students Whitelist Selector */}
+                {/* Quick 1-Click Batch Students Selector */}
                 <div className="pt-4 border-t border-slate-100 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-slate-500 uppercase tracking-wider">
-                      Quick 1-Click Select (Sample Registered Students):
+                      Quick 1-Click Select (Registered Batch Students):
                     </span>
                     <span className="text-xs text-indigo-600 font-bold">
-                      {students.length} Students Available
+                      {students.length} Students Enrolled
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-48 overflow-y-auto p-1">
-                    {students.slice(0, 9).map((st) => (
-                      <button
-                        key={st.id}
-                        onClick={() => handleStudentLogin(st.rollNo)}
-                        className="p-2.5 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-left transition-all cursor-pointer group"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-black text-slate-900 group-hover:text-indigo-900">
-                            {st.name}
-                          </span>
-                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800">
-                            {st.rollNo}
-                          </span>
-                        </div>
-                        <p className="text-[10px] text-slate-500 truncate mt-0.5">{st.batchName}</p>
-                      </button>
-                    ))}
-                  </div>
+                  {students.length === 0 ? (
+                    <div className="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-center text-xs text-slate-600">
+                      No batch students enrolled yet. Click <strong>+ Register / Add Student</strong> above to add real students.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-48 overflow-y-auto p-1">
+                      {students.slice(0, 9).map((st) => (
+                        <button
+                          key={st.id}
+                          onClick={() => handleStudentLogin(st.rollNo)}
+                          className="p-2.5 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-left transition-all cursor-pointer group"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-black text-slate-900 group-hover:text-indigo-900">
+                              {st.name}
+                            </span>
+                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800">
+                              {st.rollNo}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-slate-500 truncate mt-0.5">{st.batchName}</p>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 

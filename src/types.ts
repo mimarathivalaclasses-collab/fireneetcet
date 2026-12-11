@@ -143,6 +143,13 @@ export interface TopicNoteSection {
   examTip?: string;
 }
 
+export interface SolvedExampleItem {
+  title: string;
+  problem: string;
+  solutionSteps: string[];
+  answer: string;
+}
+
 export interface TopicNote {
   id: string;
   chapter: string;
@@ -151,7 +158,9 @@ export interface TopicNote {
   title: string;
   summary: string;
   highYieldWeightage: "High" | "Medium" | "Low";
+  coreTheoryOverview?: string[];
   sections: TopicNoteSection[];
+  solvedExamples?: SolvedExampleItem[];
   points100?: ChapterPointItem[];
   quickRevisionPoints: {
     en: string;

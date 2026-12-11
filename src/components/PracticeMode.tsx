@@ -50,6 +50,8 @@ interface PracticeModeProps {
   onRecordMistake?: (question: Question, selectedOption: number) => void;
   onOpenAiGenerator: () => void;
   onBack?: () => void;
+  customPracticeQuestions?: Question[] | null;
+  onClearCustomPractice?: () => void;
 }
 
 export const PracticeMode: React.FC<PracticeModeProps> = ({
@@ -65,6 +67,8 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   onRecordMistake,
   onOpenAiGenerator,
   onBack,
+  customPracticeQuestions,
+  onClearCustomPractice,
 }) => {
   // Filter States
   const [selectedSubject, setSelectedSubject] = useState<SubjectType | "All">(initialSubject);
@@ -150,7 +154,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
     });
   }, [currentExam, selectedSubject]);
 
-  // Filtered Questions (combining base questions + procedural extra generated)
+  // Filtered Questions (combining base questions + procedural extra generated, OR custom selected subset)
   const allPracticeQuestions = useMemo(() => {
     return [...extraGeneratedQuestions, ...questions];
   }, [extraGeneratedQuestions, questions]);
@@ -167,6 +171,20 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   }, [selectedAnswers]);
 
   const filteredQuestions = useMemo(() => {
+    if (customPracticeQuestions && customPracticeQuestions.length > 0) {
+      let baseCustom = customPracticeQuestions;
+      if (searchQuery.trim()) {
+        const query = searchQuery.toLowerCase();
+        baseCustom = baseCustom.filter(
+          (q) =>
+            q.questionText.toLowerCase().includes(query) ||
+            q.chapter.toLowerCase().includes(query) ||
+            (q.topic?.toLowerCase().includes(query) || false)
+        );
+      }
+      return deduplicateQuestionsList(baseCustom);
+    }
+
     let rawMatches = allPracticeQuestions.filter((q) => {
       // Exam match
       if (q.exam !== currentExam) return false;
@@ -214,6 +232,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
     return deduplicated;
   }, [
+    customPracticeQuestions,
     allPracticeQuestions,
     currentExam,
     selectedSubject,
@@ -373,6 +392,25 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      {customPracticeQuestions && customPracticeQuestions.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-950 text-xs font-bold">
+          <span>
+            Practicing Selected Custom Set ({customPracticeQuestions.length} Questions)
+          </span>
+          {onClearCustomPractice && (
+            <button
+              type="button"
+              onClick={() => {
+                onClearCustomPractice();
+                setCurrentIndex(0);
+              }}
+              className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-black cursor-pointer"
+            >
+              Switch to All Questions
+            </button>
+          )}
+        </div>
+      )}
       {pomodoroNotice && (
         <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
           <span>{pomodoroNotice}</span>

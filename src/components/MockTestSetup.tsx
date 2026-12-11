@@ -19,10 +19,15 @@ import {
   HelpCircle,
   TrendingUp,
   Cpu,
+  Calendar,
 } from "lucide-react";
 import { ExamType, SubjectType, Question, LanguageMode, MistakeItem, TestResultData } from "../types";
 import { CHAPTERS_DATA, getSubjectsForExam } from "../data/chaptersData";
-import { buildGuaranteedNonRepeatingMock } from "../utils/proceduralQuestionEngine";
+import {
+  buildGuaranteedNonRepeatingMock,
+  deduplicateQuestionsList,
+  normalizeQuestionSignature,
+} from "../utils/proceduralQuestionEngine";
 
 interface MockTestSetupProps {
   currentExam: ExamType;
@@ -63,7 +68,12 @@ export const MockTestSetup: React.FC<MockTestSetupProps> = ({
   onViewResult,
 }) => {
   // Default to 'category' (Chapter-wise practice) so students see chapters first and clearly!
-  const [activeMainTab, setActiveMainTab] = useState<"category" | "full_mock" | "result">("category");
+  const [activeMainTab, setActiveMainTab] = useState<"category" | "pyq_mock" | "full_mock" | "result">("category");
+
+  // PYQ Mock Builder State
+  const [selectedPyqYear, setSelectedPyqYear] = useState<string>("all");
+  const [selectedPyqSubject, setSelectedPyqSubject] = useState<SubjectType | "All">("All");
+  const [selectedPyqCount, setSelectedPyqCount] = useState<number>(25);
 
   // Subject Selection for Chapter Wise Test
   const availableSubjects = useMemo(() => getSubjectsForExam(currentExam), [currentExam]);
@@ -132,6 +142,65 @@ export const MockTestSetup: React.FC<MockTestSetupProps> = ({
       durationMinutes: duration,
       questionCount: chosen.length,
       selectedQuestions: chosen,
+    });
+  };
+
+  // Available PYQs for current exam
+  const examPyqs = useMemo(() => {
+    return deduplicateQuestionsList(
+      questions.filter((q) => Boolean(q.pyqYear) && q.exam === currentExam)
+    );
+  }, [questions, currentExam]);
+
+  // Launch Previous Year Question Mock Test
+  const handleStartPyqMock = (year: string, countOverride?: number) => {
+    const matchingYearPyqs = examPyqs.filter((q) => {
+      if (year !== "all" && (!q.pyqYear || !q.pyqYear.includes(year))) return false;
+      if (selectedPyqSubject !== "All" && q.subject !== selectedPyqSubject) return false;
+      return true;
+    });
+
+    const targetCount = countOverride || selectedPyqCount;
+    let chosen = [...matchingYearPyqs];
+    const seen = new Set<string>(chosen.map((q) => normalizeQuestionSignature(q.questionText)));
+
+    if (chosen.length < targetCount) {
+      for (const q of examPyqs) {
+        if (chosen.length >= targetCount) break;
+        if (selectedPyqSubject !== "All" && q.subject !== selectedPyqSubject) continue;
+        const sig = normalizeQuestionSignature(q.questionText);
+        if (!seen.has(sig)) {
+          seen.add(sig);
+          chosen.push(q);
+        }
+      }
+    }
+
+    if (chosen.length < targetCount) {
+      const topUp = buildGuaranteedNonRepeatingMock(
+        currentExam,
+        selectedPyqSubject,
+        "All",
+        targetCount - chosen.length,
+        questions,
+        seen
+      );
+      chosen = deduplicateQuestionsList([...chosen, ...topUp]);
+    }
+
+    const finalPaper = countOverride ? chosen.slice(0, countOverride) : chosen.slice(0, targetCount);
+    const duration = getDurationForTier(finalPaper.length);
+    const yearLabel = year === "all" ? "2019–2025 Combined" : `${year} Official PYQ`;
+    const subjLabel = selectedPyqSubject === "All" ? "All Subjects" : selectedPyqSubject;
+
+    onStartTest({
+      title: `${currentExam} ${yearLabel} Mock Test (${subjLabel} · ${finalPaper.length} Qs)`,
+      exam: currentExam,
+      subject: selectedPyqSubject,
+      chapterFilter: "PYQ Archive",
+      durationMinutes: duration,
+      questionCount: finalPaper.length,
+      selectedQuestions: finalPaper,
     });
   };
 
@@ -295,8 +364,8 @@ export const MockTestSetup: React.FC<MockTestSetupProps> = ({
         )}
       </div>
 
-      {/* 2. THREE CLEAR MAIN TABS */}
-      <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-200/90 dark:bg-slate-800 text-xs font-bold">
+      {/* 2. FOUR CLEAR MAIN TABS */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-2xl bg-slate-200/90 dark:bg-slate-800 text-xs font-bold">
         <button
           type="button"
           onClick={() => setActiveMainTab("category")}
@@ -312,6 +381,19 @@ export const MockTestSetup: React.FC<MockTestSetupProps> = ({
 
         <button
           type="button"
+          onClick={() => setActiveMainTab("pyq_mock")}
+          className={`py-2.5 px-2 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            activeMainTab === "pyq_mock"
+              ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 font-black shadow-xs"
+              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+          }`}
+        >
+          <Calendar className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+          <span className="truncate">2. Previous Year Papers</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveMainTab("full_mock")}
           className={`py-2.5 px-2 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             activeMainTab === "full_mock"
@@ -320,7 +402,7 @@ export const MockTestSetup: React.FC<MockTestSetupProps> = ({
           }`}
         >
           <Sparkles className="w-4 h-4 text-amber-500" />
-          <span className="truncate">2. Full Subject Mocks</span>
+          <span className="truncate">3. Full Subject Mocks</span>
         </button>
 
         <button
@@ -333,7 +415,7 @@ export const MockTestSetup: React.FC<MockTestSetupProps> = ({
           }`}
         >
           <BarChart2 className="w-4 h-4 text-emerald-600" />
-          <span className="truncate">3. Results & Analysis ({testHistory.length})</span>
+          <span className="truncate">4. Results ({testHistory.length})</span>
         </button>
       </div>
 
@@ -557,7 +639,114 @@ export const MockTestSetup: React.FC<MockTestSetupProps> = ({
         </div>
       )}
 
-      {/* TAB 2: FULL SYLLABUS MOCKS */}
+      {/* TAB 2: PREVIOUS YEAR PAPERS (PYQ TIMED MOCK TESTS) */}
+      {activeMainTab === "pyq_mock" && (
+        <div className="space-y-4">
+          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-blue-900 to-indigo-950 text-white shadow-md space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base sm:text-lg font-black">
+                  {currentExam} Previous Year Question Mock Papers (2019–2025)
+                </h2>
+                <p className="text-xs text-blue-200 mt-0.5">
+                  Solve past exam questions inside a real timed CBT exam simulator with live OMR palette and scorecard.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleStartPyqMock(selectedPyqYear, selectedPyqCount)}
+                className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs flex items-center gap-2 shadow-md cursor-pointer"
+              >
+                <Play className="w-4 h-4 fill-slate-950" />
+                <span>Start {selectedPyqYear === "all" ? "Combined" : selectedPyqYear} PYQ Mock ({selectedPyqCount} Qs)</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-white/15 text-xs">
+              <div className="flex items-center gap-1.5">
+                <span className="font-bold text-blue-200">Subject:</span>
+                <select
+                  value={selectedPyqSubject}
+                  onChange={(e) => setSelectedPyqSubject(e.target.value as SubjectType | "All")}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-white/20 text-white font-bold outline-none"
+                >
+                  <option value="All">All Subjects</option>
+                  {availableSubjects.map((sub) => (
+                    <option key={sub} value={sub}>{sub}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <span className="font-bold text-blue-200">Paper Length:</span>
+                {[10, 25, 50, 100].map((cnt) => (
+                  <button
+                    key={cnt}
+                    type="button"
+                    onClick={() => setSelectedPyqCount(cnt)}
+                    className={`px-2.5 py-1 rounded-lg font-black cursor-pointer transition-all ${
+                      selectedPyqCount === cnt
+                        ? "bg-amber-400 text-slate-950"
+                        : "bg-white/10 text-white hover:bg-white/20"
+                    }`}
+                  >
+                    {cnt} Qs
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {["2025", "2024", "2023", "2022", "2021", "2020", "2019"].map((yr) => {
+              const yearMatches = examPyqs.filter((q) => {
+                if (!q.pyqYear || !q.pyqYear.includes(yr)) return false;
+                if (selectedPyqSubject !== "All" && q.subject !== selectedPyqSubject) return false;
+                return true;
+              });
+              return (
+                <div
+                  key={yr}
+                  className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs hover:border-blue-400 transition-all flex flex-col justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-black">
+                        {yr} Exam Paper
+                      </span>
+                      <span className="text-[11px] font-bold text-emerald-700">
+                        {yearMatches.length} Direct PYQs
+                      </span>
+                    </div>
+                    <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white mt-2">
+                      {currentExam} {yr} Previous Paper
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Starts with all {yr} official questions ({selectedPyqSubject === "All" ? "PCM / PCB" : selectedPyqSubject}) and completes a timed {selectedPyqCount}-question mock.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedPyqYear(yr);
+                        handleStartPyqMock(yr, selectedPyqCount);
+                      }}
+                      className="flex-1 py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-white" />
+                      <span>Solve {yr} Mock ({selectedPyqCount} Qs)</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: FULL SYLLABUS MOCKS */}
       {activeMainTab === "full_mock" && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">

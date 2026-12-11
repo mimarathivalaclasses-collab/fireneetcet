@@ -47,7 +47,7 @@ export const TopicNotesView: React.FC<TopicNotesViewProps> = ({
   const [expandedNoteIds, setExpandedNoteIds] = useState<Set<string>>(
     new Set(TOPIC_NOTES_DATA.map((n) => n.id))
   );
-  const [cardTabState, setCardTabState] = useState<Record<string, "points100" | "sections" | "formulas">>({});
+  const [cardTabState, setCardTabState] = useState<Record<string, "full" | "points100" | "formulas">>({});
   const [instituteName, setInstituteName] = useState<string>("Mi Marathiwala Classes, Ambad");
 
   // Toggle single note expansion
@@ -71,7 +71,7 @@ export const TopicNotesView: React.FC<TopicNotesViewProps> = ({
     setExpandedNoteIds(new Set());
   };
 
-  const setCardTab = (noteId: string, tab: "points100" | "sections" | "formulas") => {
+  const setCardTab = (noteId: string, tab: "full" | "points100" | "formulas") => {
     setCardTabState((prev) => ({ ...prev, [noteId]: tab }));
   };
 
@@ -146,22 +146,22 @@ export const TopicNotesView: React.FC<TopicNotesViewProps> = ({
               )}
               <span className="px-3 py-1 rounded-full bg-orange-500/30 border border-orange-400/40 text-orange-200 text-xs font-black uppercase tracking-wider flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                <span>Mi Marathiwala Classes • 200 Revision Points & Formulas</span>
+                <span>Mi Marathiwala Classes • Complete Chapter Study Packs</span>
               </span>
               <span className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-extrabold flex items-center gap-1">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>{TOPIC_NOTES_DATA.length} Chapters PDF Ready</span>
+                <span>All {TOPIC_NOTES_DATA.length} Chapters Complete + PDF Ready</span>
               </span>
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-3">
               <BookOpen className="w-8 h-8 text-amber-400 shrink-0" />
-              <span>Chapter-Wise Revision Notes & 200 High-Yield PDFs</span>
+              <span>Full Chapter Notes, Solved Examples & 200-Point Sheets</span>
             </h1>
 
             <p className="text-sm text-orange-100/90 max-w-3xl leading-relaxed">
-              Comprehensive 200-point revision packs for MHT-CET, NEET, and JEE Main across Physics, Chemistry, Mathematics, and Biology. 
-              Each chapter includes 200 non-repeating points, formulas, shortcut tricks, and PYQ trends. 
+              Complete study packs for MHT-CET, NEET, and JEE Main across Physics, Chemistry, Mathematics, and Biology. 
+              Every chapter includes full core theory, detailed concept breakdowns, step-by-step solved numericals/MCQs, key formula tables, exam traps, and 200 non-repeating revision points. 
               <strong>Download single chapter PDFs</strong> or <strong>all chapters combined</strong> in one click!
             </p>
           </div>
@@ -456,123 +456,183 @@ export const TopicNotesView: React.FC<TopicNotesViewProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <button
+                          onClick={() => setCardTab(note.id, "full")}
+                          className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+                            (cardTabState[note.id] || "full") === "full"
+                              ? "bg-indigo-600 text-white shadow-xs scale-105"
+                              : "bg-indigo-50 hover:bg-indigo-100 text-indigo-900"
+                          }`}
+                        >
+                          <BookOpen className="w-3.5 h-3.5" />
+                          <span>Full Complete Notes & Examples ({note.sections.length} + {note.solvedExamples?.length || 0})</span>
+                        </button>
+
+                        <button
                           onClick={() => setCardTab(note.id, "points100")}
                           className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
-                            (cardTabState[note.id] || "points100") === "points100"
+                            cardTabState[note.id] === "points100"
                               ? "bg-purple-700 text-white shadow-xs scale-105"
                               : "bg-purple-100/70 hover:bg-purple-200 text-purple-950"
                           }`}
                         >
-                          <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                          <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                           <span>200 High-Yield Points</span>
-                          <span className="bg-white/20 text-white px-1.5 py-0.2 rounded-md text-[10px] ml-0.5">
+                          <span className={`px-1.5 py-0.2 rounded-md text-[10px] ml-0.5 ${cardTabState[note.id] === "points100" ? "bg-white/20 text-white" : "bg-purple-200 text-purple-900"}`}>
                             {note.points100?.length || 200}
                           </span>
-                        </button>
-
-                        <button
-                          onClick={() => setCardTab(note.id, "sections")}
-                          className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
-                            cardTabState[note.id] === "sections"
-                              ? "bg-indigo-600 text-white shadow-xs"
-                              : "bg-slate-100 hover:bg-slate-200 text-slate-700"
-                          }`}
-                        >
-                          <BookOpen className="w-3.5 h-3.5" />
-                          <span>Detailed Analysis ({note.sections.length} Sections)</span>
                         </button>
 
                         <button
                           onClick={() => setCardTab(note.id, "formulas")}
                           className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
                             cardTabState[note.id] === "formulas"
-                              ? "bg-indigo-600 text-white shadow-xs"
+                              ? "bg-orange-600 text-white shadow-xs"
                               : "bg-slate-100 hover:bg-slate-200 text-slate-700"
                           }`}
                         >
                           <Cpu className="w-3.5 h-3.5" />
-                          <span>Formulas & Mistakes</span>
+                          <span>Formulas & Traps ({note.keyFormulasTable.length})</span>
                         </button>
                       </div>
 
                       <div className="text-[11px] font-bold text-slate-500 hidden sm:block">
-                        200 Points Revision Pack • MHT-CET / NEET / JEE
+                        Full Theory • Solved Examples • 200 Points
                       </div>
                     </div>
 
-                    {/* Tab 1: 100 Points Section */}
-                    {(cardTabState[note.id] || "points100") === "points100" && (
+                    {/* Tab 1 (Default): Full Complete Notes, Core Theory & Solved Examples */}
+                    {(cardTabState[note.id] || "full") === "full" && (
+                      <div className="space-y-5">
+                        {/* Core Theory Overview */}
+                        {note.coreTheoryOverview && note.coreTheoryOverview.length > 0 && (
+                          <div className="bg-gradient-to-br from-indigo-50/90 to-blue-50/70 border border-indigo-200 rounded-2xl p-4 sm:p-5 space-y-2.5">
+                            <h3 className="text-sm font-black text-indigo-950 flex items-center gap-2">
+                              <Layers className="w-4 h-4 text-indigo-600" />
+                              <span>Core Theory & Conceptual Overview</span>
+                            </h3>
+                            <ul className="space-y-2 text-xs text-slate-800">
+                              {note.coreTheoryOverview.map((overviewItem, oIdx) => (
+                                <li key={oIdx} className="flex items-start gap-2.5 leading-relaxed">
+                                  <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">
+                                    {oIdx + 1}
+                                  </span>
+                                  <span className="font-semibold text-slate-800">{overviewItem}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+
+                        {/* Detailed Structured Study Sections */}
+                        <div className="space-y-4">
+                          {note.sections.map((sec, idx) => (
+                            <div
+                              key={idx}
+                              className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-4 sm:p-5 space-y-3"
+                            >
+                              <h3 className="text-sm sm:text-base font-black text-slate-900 border-b border-slate-200 pb-2">
+                                {sec.title}
+                              </h3>
+
+                              {/* Points List */}
+                              <ul className="space-y-2 text-xs text-slate-800">
+                                {sec.points.map((pt, pIdx) => (
+                                  <li key={pIdx} className="flex items-start gap-2 leading-relaxed">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 mt-1.5 shrink-0"></span>
+                                    <div className="font-semibold text-slate-700">{pt}</div>
+                                  </li>
+                                ))}
+                              </ul>
+
+                              {/* Key Formula Box */}
+                              {sec.keyFormula && (
+                                <div className="bg-blue-50/80 border border-blue-200 rounded-xl p-2.5 text-xs text-blue-900 flex items-start gap-2">
+                                  <Sparkles className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                                  <div>
+                                    <strong className="font-bold">Key Formula: </strong>
+                                    <code className="font-mono font-bold text-blue-950 bg-blue-100/80 px-1.5 py-0.5 rounded-md">
+                                      {sec.keyFormula}
+                                    </code>
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Key Mnemonic Box */}
+                              {sec.keyMnemonic && (
+                                <div className="bg-purple-50/80 border border-purple-200 rounded-xl p-2.5 text-xs text-purple-900 flex items-start gap-2">
+                                  <Lightbulb className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
+                                  <div>
+                                    <strong className="font-bold">Memory Trick (Mnemonic): </strong>
+                                    <span>{sec.keyMnemonic}</span>
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Exam Tip */}
+                              {sec.examTip && (
+                                <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-2.5 text-xs text-amber-900 flex items-start gap-2">
+                                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                                  <div>
+                                    <strong className="font-bold">Exam Tip: </strong>
+                                    <span>{sec.examTip}</span>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Step-by-Step Worked Solved Examples */}
+                        {note.solvedExamples && note.solvedExamples.length > 0 && (
+                          <div className="space-y-3 pt-2">
+                            <h3 className="text-sm sm:text-base font-black text-emerald-950 flex items-center gap-2">
+                              <GraduationCap className="w-5 h-5 text-emerald-600" />
+                              <span>Worked Solved Examples ({note.solvedExamples.length})</span>
+                            </h3>
+                            <div className="space-y-3">
+                              {note.solvedExamples.map((ex, exIdx) => (
+                                <div
+                                  key={exIdx}
+                                  className="bg-emerald-50/60 border border-emerald-200 rounded-2xl p-4 space-y-2.5"
+                                >
+                                  <div className="text-xs font-black text-emerald-900 uppercase tracking-wide">
+                                    {ex.title}
+                                  </div>
+                                  <div className="text-xs sm:text-sm font-bold text-slate-900 bg-white border border-emerald-100 rounded-xl p-3">
+                                    {ex.problem}
+                                  </div>
+                                  <div className="space-y-1.5 pl-1">
+                                    <div className="text-[11px] font-black text-emerald-800 uppercase">
+                                      Step-by-Step Solution:
+                                    </div>
+                                    <ol className="list-decimal list-inside space-y-1 text-xs text-slate-700 font-medium">
+                                      {ex.solutionSteps.map((step, sIdx) => (
+                                        <li key={sIdx} className="leading-relaxed">
+                                          {step}
+                                        </li>
+                                      ))}
+                                    </ol>
+                                  </div>
+                                  <div className="bg-emerald-700 text-white rounded-xl px-3 py-2 text-xs font-black flex items-center gap-2">
+                                    <CheckCircle2 className="w-4 h-4 text-emerald-200 shrink-0" />
+                                    <span>Final Answer: {ex.answer}</span>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Tab 2: 200 Points Section */}
+                    {cardTabState[note.id] === "points100" && (
                       <Chapter100PointsSection
                         noteId={note.id}
                         chapterTitle={note.title}
                         subject={note.subject}
                         points={note.points100 || []}
                       />
-                    )}
-
-                    {/* Tab 2: Detailed Sections */}
-                    {cardTabState[note.id] === "sections" && (
-                      <div className="space-y-4">
-                        {note.sections.map((sec, idx) => (
-                          <div
-                            key={idx}
-                            className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-4 sm:p-5 space-y-3"
-                          >
-                            <h3 className="text-sm sm:text-base font-black text-slate-900 border-b border-slate-200 pb-2">
-                              {sec.title}
-                            </h3>
-
-                            {/* Points List */}
-                            <ul className="space-y-2 text-xs text-slate-800">
-                              {sec.points.map((pt, pIdx) => {
-                                return (
-                                  <li key={pIdx} className="flex items-start gap-2 leading-relaxed">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 mt-1.5 shrink-0"></span>
-                                    <div className="font-semibold text-slate-700">
-                                      {pt}
-                                    </div>
-                                  </li>
-                                );
-                              })}
-                            </ul>
-
-                            {/* Key Formula Box */}
-                            {sec.keyFormula && (
-                              <div className="bg-blue-50/80 border border-blue-200 rounded-xl p-2.5 text-xs text-blue-900 flex items-start gap-2">
-                                <Sparkles className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-                                <div>
-                                  <strong className="font-bold">Key Formula: </strong>
-                                  <code className="font-mono font-bold text-blue-950 bg-blue-100/80 px-1.5 py-0.5 rounded-md">
-                                    {sec.keyFormula}
-                                  </code>
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Key Mnemonic Box */}
-                            {sec.keyMnemonic && (
-                              <div className="bg-purple-50/80 border border-purple-200 rounded-xl p-2.5 text-xs text-purple-900 flex items-start gap-2">
-                                <Lightbulb className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
-                                <div>
-                                  <strong className="font-bold">💡 Memory Trick (Mnemonic): </strong>
-                                  <span>{sec.keyMnemonic}</span>
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Exam Tip */}
-                            {sec.examTip && (
-                              <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-2.5 text-xs text-amber-900 flex items-start gap-2">
-                                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                                <div>
-                                  <strong className="font-bold">🎯 Exam Tip: </strong>
-                                  <span>{sec.examTip}</span>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
                     )}
 
                     {/* Tab 3: Formulas & Mistakes */}
@@ -626,10 +686,10 @@ export const TopicNotesView: React.FC<TopicNotesViewProps> = ({
                                   className="bg-rose-50/50 border border-rose-200 rounded-xl p-3 text-xs space-y-1.5"
                                 >
                                   <div className="text-rose-900 font-bold">
-                                    ❌ Mistake: {m.mistake}
+                                    Mistake: {m.mistake}
                                   </div>
                                   <div className="text-emerald-800 font-bold">
-                                    ✓ Correction: {m.correction}
+                                    Correction: {m.correction}
                                   </div>
                                 </div>
                               ))}
@@ -642,14 +702,14 @@ export const TopicNotesView: React.FC<TopicNotesViewProps> = ({
                     {/* Card Footer Single PDF Download Button */}
                     <div className="pt-2 flex items-center justify-between border-t border-slate-100 text-xs">
                       <span className="text-slate-500 font-semibold">
-                        {note.points100?.length || 200} Points · {note.sections.length} Sections · {note.keyFormulasTable.length} Formulas
+                        Full Theory · {note.solvedExamples?.length || 0} Solved Examples · {note.points100?.length || 200} Points · {note.keyFormulasTable.length} Formulas
                       </span>
                       <button
                         onClick={() => handleExportSinglePdf(note)}
                         className="px-4 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer hover:scale-105"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        <span>Download {note.points100?.length || 200} Points PDF</span>
+                        <span>Download Complete Chapter PDF</span>
                       </button>
                     </div>
                   </div>

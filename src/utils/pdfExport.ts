@@ -507,15 +507,67 @@ export const printTopicNotesReport = (
     day: "numeric",
   });
 
+  const escapePrintText = (str: string): string =>
+    String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
   const notesHtml = notes
     .map((note) => {
+      const coreTheoryHtml =
+        note.coreTheoryOverview && note.coreTheoryOverview.length > 0
+          ? `
+            <div style="background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px;">
+              <h4 style="margin: 0 0 6px 0; font-size: 12.5px; font-weight: 800; color: #312e81;">
+                Core Theory & Conceptual Overview
+              </h4>
+              <ol style="margin: 0; padding-left: 18px; font-size: 11px; color: #1e293b;">
+                ${note.coreTheoryOverview
+                  .map(
+                    (item) => `<li style="margin-bottom: 4px; line-height: 1.45;">${escapePrintText(item)}</li>`
+                  )
+                  .join("")}
+              </ol>
+            </div>
+          `
+          : "";
+
+      const solvedExamplesHtml =
+        note.solvedExamples && note.solvedExamples.length > 0
+          ? `
+            <div style="margin-top: 14px; margin-bottom: 14px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 12px;">
+              <h4 style="margin: 0 0 8px 0; font-size: 12.5px; font-weight: 800; color: #065f46; border-bottom: 1px solid #a7f3d0; padding-bottom: 4px;">
+                Worked Solved Examples (${note.solvedExamples.length})
+              </h4>
+              ${note.solvedExamples
+                .map(
+                  (ex) => `
+                <div style="background: #ffffff; border: 1px solid #d1fae5; border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; font-size: 11px;">
+                  <div style="font-weight: 800; color: #047857; margin-bottom: 3px;">${escapePrintText(ex.title)}</div>
+                  <div style="font-weight: 700; color: #0f172a; margin-bottom: 4px;">${escapePrintText(ex.problem)}</div>
+                  <ol style="margin: 0 0 4px 0; padding-left: 16px; color: #334155;">
+                    ${ex.solutionSteps
+                      .map((s) => `<li style="margin-bottom: 2px;">${escapePrintText(s)}</li>`)
+                      .join("")}
+                  </ol>
+                  <div style="font-weight: 800; color: #065f46;">Final Answer: ${escapePrintText(ex.answer)}</div>
+                </div>
+              `
+                )
+                .join("")}
+            </div>
+          `
+          : "";
+
       const sectionsHtml = note.sections
         .map((sec) => {
           const pointsListHtml = sec.points
             .map(
               (pt) => `
                 <li style="margin-bottom: 6px; line-height: 1.5; color: #1e293b;">
-                  <div style="color: #0f172a; font-size: 11.5px;">${pt}</div>
+                  <div style="color: #0f172a; font-size: 11.5px;">${escapePrintText(pt)}</div>
                 </li>
               `
             )
@@ -524,7 +576,7 @@ export const printTopicNotesReport = (
           return `
             <div style="margin-bottom: 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px;">
               <h3 style="margin: 0 0 8px 0; font-size: 13.5px; font-weight: 800; color: #1e293b; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px;">
-                ${sec.title}
+                ${escapePrintText(sec.title)}
               </h3>
 
               <ul style="margin: 0 0 8px 0; padding-left: 18px; font-size: 12px;">
@@ -534,7 +586,7 @@ export const printTopicNotesReport = (
               ${
                 sec.keyFormula
                   ? `<div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 6px; padding: 6px 10px; margin-top: 6px; font-size: 11.5px; color: #1e40af;">
-                      <strong>Key Formula:</strong> <code style="font-family: monospace; font-weight: 700; color: #1d4ed8;">${sec.keyFormula}</code>
+                      <strong>Key Formula:</strong> <code style="font-family: monospace; font-weight: 700; color: #1d4ed8;">${escapePrintText(sec.keyFormula)}</code>
                     </div>`
                   : ""
               }
@@ -542,7 +594,7 @@ export const printTopicNotesReport = (
               ${
                 sec.keyMnemonic
                   ? `<div style="background: #fdf4ff; border: 1px solid #f0abfc; border-radius: 6px; padding: 6px 10px; margin-top: 6px; font-size: 11.5px; color: #86198f;">
-                      <strong>Memory Trick:</strong> ${sec.keyMnemonic}
+                      <strong>Memory Trick:</strong> ${escapePrintText(sec.keyMnemonic)}
                     </div>`
                   : ""
               }
@@ -550,7 +602,7 @@ export const printTopicNotesReport = (
               ${
                 sec.examTip
                   ? `<div style="background: #fefce8; border: 1px solid #fef08a; border-radius: 6px; padding: 6px 10px; margin-top: 6px; font-size: 11px; color: #854d0e;">
-                      <strong>Exam Tip:</strong> ${sec.examTip}
+                      <strong>Exam Tip:</strong> ${escapePrintText(sec.examTip)}
                     </div>`
                   : ""
               }
@@ -563,9 +615,9 @@ export const printTopicNotesReport = (
         .map(
           (f) => `
           <tr style="border-bottom: 1px solid #e2e8f0;">
-            <td style="padding: 6px 10px; font-weight: 700; color: #1e293b; font-size: 11.5px;">${f.name}</td>
-            <td style="padding: 6px 10px; font-family: monospace; font-weight: 700; color: #2563eb; font-size: 11.5px;">${f.formula}</td>
-            <td style="padding: 6px 10px; color: #475569; font-size: 11px;">${f.description}</td>
+            <td style="padding: 6px 10px; font-weight: 700; color: #1e293b; font-size: 11.5px;">${escapePrintText(f.name)}</td>
+            <td style="padding: 6px 10px; font-family: monospace; font-weight: 700; color: #2563eb; font-size: 11.5px;">${escapePrintText(f.formula)}</td>
+            <td style="padding: 6px 10px; color: #475569; font-size: 11px;">${escapePrintText(f.description)}</td>
           </tr>
         `
         )
@@ -575,8 +627,8 @@ export const printTopicNotesReport = (
         .map(
           (m) => `
           <div style="background: #fff1f2; border-left: 3px solid #e11d48; padding: 6px 10px; border-radius: 4px; margin-bottom: 6px; font-size: 11px;">
-            <div style="color: #9f1239; font-weight: 700;">Common Mistake: ${m.mistake}</div>
-            <div style="color: #15803d; font-weight: 700; margin-top: 2px;">Correction: ${m.correction}</div>
+            <div style="color: #9f1239; font-weight: 700;">Common Mistake: ${escapePrintText(m.mistake)}</div>
+            <div style="color: #15803d; font-weight: 700; margin-top: 2px;">Correction: ${escapePrintText(m.correction)}</div>
           </div>
         `
         )
@@ -587,30 +639,34 @@ export const printTopicNotesReport = (
           <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 12px;">
             <div>
               <span style="background: #e0e7ff; color: #3730a3; font-weight: 800; font-size: 10.5px; padding: 2px 8px; border-radius: 4px;">
-                ${note.subject}
+                ${escapePrintText(note.subject)}
               </span>
               <span style="background: #fee2e2; color: #991b1b; font-weight: 800; font-size: 10.5px; padding: 2px 8px; border-radius: 4px; margin-left: 6px;">
-                ${note.highYieldWeightage} Weightage
+                ${escapePrintText(note.highYieldWeightage)} Weightage
               </span>
               <h2 style="margin: 6px 0 2px 0; font-size: 16px; font-weight: 800; color: #0f172a;">
-                ${note.chapter}
+                ${escapePrintText(note.chapter)}
               </h2>
               <div style="font-size: 12px; color: #475569;">
-                ${note.title}
+                ${escapePrintText(note.title)}
               </div>
             </div>
             <div style="text-align: right; font-size: 11px; font-weight: 700; color: #64748b;">
-              Exams: ${note.exams.join(", ")}
+              Exams: ${escapePrintText(note.exams.join(", "))}
             </div>
           </div>
 
           <div style="background: #f1f5f9; border-radius: 6px; padding: 8px 12px; margin-bottom: 12px; font-size: 12px; color: #334155;">
-            <strong>Chapter Summary:</strong> ${note.summary}
+            <strong>Chapter Summary:</strong> ${escapePrintText(note.summary)}
           </div>
+
+          ${coreTheoryHtml}
 
           <div>
             ${sectionsHtml}
           </div>
+
+          ${solvedExamplesHtml}
 
           ${
             note.points100 && note.points100.length > 0

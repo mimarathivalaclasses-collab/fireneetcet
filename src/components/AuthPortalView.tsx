@@ -100,16 +100,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
       referralEarnings: 120,
     };
 
-    // Save to all students cache
-    try {
-      const stored = localStorage.getItem("mcq_app_all_students_v1");
-      const list: StudentUser[] = stored ? JSON.parse(stored) : [];
-      if (!list.some((s) => s.mobile === demoUser.mobile)) {
-        list.push(demoUser);
-        localStorage.setItem("mcq_app_all_students_v1", JSON.stringify(list));
-      }
-    } catch {}
-
+    saveUserSession(demoUser);
     onLoginSuccess(demoUser);
   };
 

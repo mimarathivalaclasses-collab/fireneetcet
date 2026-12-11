@@ -246,4 +246,83 @@ export const PHYSICS_NOTES_ADDED: TopicNote[] = [
       },
     ]
   },
+
+  // 4. Wave Optics & Superposition of Waves
+  {
+    id: "note_phy_wave_optics_superposition",
+    chapter: "Wave Optics & Superposition of Waves",
+    subject: "Physics",
+    exams: ["MHT_CET", "NEET", "JEE_MAIN"],
+    title: "Huygens' Principle, YDSE Interference, Diffraction, Polarization & Standing Waves",
+    summary: "Complete exam-ready notes covering Huygens' wave theory, Young's Double Slit Experiment (YDSE), Fraunhofer diffraction, Brewster's law & Malus's law, Superposition, Stationary waves in strings & organ pipes, and Beats.",
+    highYieldWeightage: "High",
+    sections: [
+      {
+        title: "1. Huygens' Principle, Coherence & YDSE Interference",
+        points: [
+          "Wavefront: Locus of all points vibrating in the same phase. Point source -> Spherical; Linear source -> Cylindrical; Distant source -> Plane wavefront.",
+          "Coherent Sources: Emit waves of identical frequency/wavelength with a constant (zero or fixed) initial phase difference. Derived from a single parent source (e.g. YDSE, Biprism).",
+          "Resultant Intensity of two interfering waves I₁ and I₂: I = I₁ + I₂ + 2 √(I₁ I₂) cos φ.",
+          "Constructive Interference (Bright fringe): Path difference Δx = n λ, Phase difference Δφ = 2nπ; I_max = (√I₁ + √I₂)².",
+          "Destructive Interference (Dark fringe): Path difference Δx = (2n - 1) λ/2, Phase difference Δφ = (2n - 1)π; I_min = (√I₁ - √I₂)².",
+          "Fringe Width (β): Distance between two successive bright or dark fringes: β = (λ D) / d.",
+          "When YDSE is immersed in a liquid of refractive index μ: Wavelength decreases (λ' = λ/μ), so fringe width shrinks (β' = β / μ).",
+        ],
+        keyFormula: "β = λ D / d | I_max / I_min = [(√I₁ + √I₂) / (√I₁ - √I₂)]² = [(a₁ + a₂)/(a₁ - a₂)]²",
+        keyMnemonic: "Fringe Width β goes UP with D (Distance to screen) and Down with d (slit separation): β = λD/d.",
+        examTip: "In YDSE, optical path shift on introducing a glass plate of thickness t and refractive index μ in front of one slit is (μ - 1)t, shifting the central fringe by Δy = (μ - 1)t·D/d."
+      },
+      {
+        title: "2. Single-Slit Diffraction, Resolving Power & Polarization",
+        points: [
+          "Fraunhofer Diffraction at Single Slit (width a): Minima occur at a sin θ = n λ (Note: Condition reversed compared to YDSE interference!).",
+          "Width of Central Maximum (Linear): W = 2 λ D / a; Angular width = 2 λ / a (Twice the width of secondary maxima).",
+          "Rayleigh Criterion for Resolving Power: RP of Microscope = 2 μ sin θ / (1.22 λ); RP of Telescope = D / (1.22 λ).",
+          "Polarization proves light is a TRANSVERSE electromagnetic wave (longitudinal sound waves cannot be polarized).",
+          "Brewster's Law: At polarizing angle i_p, reflected and refracted rays are perpendicular (i_p + r = 90°), and μ = tan(i_p).",
+          "Malus's Law: Intensity transmitted through analyzer making angle θ with polarizer pass-axis: I = I₀ cos²θ.",
+        ],
+        keyFormula: "W_central = 2λD / a | μ = tan(i_p) (Brewster) | I = I₀ cos²θ (Malus)",
+        examTip: "Unpolarized light of intensity I_unpol passing through the first Polaroid always drops to I_unpol / 2 regardless of orientation; Malus's cos²θ applies ONLY to the second polarizer (analyzer)."
+      },
+      {
+        title: "3. Superposition of Waves, Stationary Waves & Organ Pipes",
+        points: [
+          "Progressive Wave Equation: y(x, t) = A sin(ωt - kx), where k = 2π/λ and wave speed v = ω/k = nλ.",
+          "Stationary (Standing) Wave on Stretched String: y = 2A sin(kx) cos(ωt). Distance between adjacent nodes or antinodes = λ/2; Node to nearest Antinode = λ/4.",
+          "Fundamental Frequency of Stretched String (Sonometer): n = (1 / 2L) √(T / m), where m is linear mass density (mass per unit length).",
+          "Closed Organ Pipe (Closed at one end, Open at other): Node at closed end, Antinode at open end. Only ODD harmonics present (1:3:5...). Fundamental n₁ = v / (4L).",
+          "Open Organ Pipe (Open at both ends): Antinodes at both ends. ALL harmonics present (1:2:3...). Fundamental n₁ = v / (2L).",
+          "End Correction (e): Antinode forms slightly outside open end by e ≈ 0.3 d (d = inner diameter). Effective length: Closed = L + e; Open = L + 2e.",
+          "Beats: Periodic waxing & waning due to slight frequency difference: Beat frequency N = |n₁ - n₂| (Max audible beat limit ≈ 10 Hz).",
+        ],
+        keyFormula: "v = √(T / m) | Closed Pipe n₁ = v / 4L (Odd only) | Open Pipe n₁ = v / 2L (All) | Beats = |n₁ - n₂|",
+        keyMnemonic: "Closed Pipe -> Only ODD Harmonics (1, 3, 5); Open Pipe -> ALL Harmonics (1, 2, 3, 4).",
+        examTip: "Waxing a tuning fork DECREASES its frequency (heavier prongs); Filing a tuning fork INCREASES its frequency (lighter prongs)."
+      },
+    ],
+    quickRevisionPoints: [
+      { en: "YDSE Fringe Width β = λD/d. Inside liquid of refractive index μ, fringe width becomes β/μ." },
+      { en: "Brewster's Law: μ = tan(i_p) where reflected and refracted rays are at 90° to each other." },
+      { en: "Malus's Law: I = I₀ cos²θ; Unpolarized light after first polarizer becomes I_0/2." },
+      { en: "Closed organ pipe yields only odd harmonics (v/4L, 3v/4L); Open organ pipe yields all harmonics (v/2L, 2v/2L)." },
+    ],
+    keyFormulasTable: [
+      { name: "YDSE Fringe Width", formula: "β = λ D / d", description: "Separation between adjacent bright or dark interference fringes" },
+      { name: "Single-Slit Central Max", formula: "W = 2 λ D / a", description: "Linear width of central diffraction maximum" },
+      { name: "Brewster's Law", formula: "μ = tan(i_p)", description: "Relation between refractive index and polarizing angle" },
+      { name: "Sonometer Fundamental", formula: "n = (1 / 2L) √(T / m)", description: "Fundamental frequency of vibrating stretched string" },
+      { name: "Organ Pipes Fundamental", formula: "n_closed = v / 4L | n_open = v / 2L", description: "Fundamental frequencies of closed and open air columns" },
+    ],
+    commonMistakesToAvoid: [
+      {
+        mistake: "Applying YDSE path difference formula (a sin θ = nλ for bright) to Single-Slit Diffraction.",
+        correction: "In Single-Slit Diffraction, a sin θ = nλ gives DARK fringes (MINIMA), opposite to double-slit interference!"
+      },
+      {
+        mistake: "Using I = I₀ cos²θ directly on unpolarized incident light.",
+        correction: "After the FIRST polarizer, unpolarized light becomes I_in/2; then Malus's law I = (I_in/2) cos²θ applies after the analyzer."
+      },
+    ]
+  },
 ];

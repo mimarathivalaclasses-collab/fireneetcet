@@ -71,9 +71,45 @@ async function startServer() {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
   });
 
+function isDummyServerStudent(s: any): boolean {
+  if (!s || typeof s !== "object") return true;
+  const id = String(s.id || "").trim();
+  const name = String(s.name || "").trim().toLowerCase();
+  const digits = String(s.mobile || "").replace(/\D/g, "").slice(-10);
+  if (s.role === "admin" || id === "super_admin_master") return true;
+  if (
+    id.startsWith("demo_") ||
+    id.startsWith("stud_inst_") ||
+    id.startsWith("inst_") ||
+    id.startsWith("vip-") ||
+    /^stud_10\d\d$/.test(id)
+  ) {
+    return true;
+  }
+  if (digits.length < 10 || digits === "9800000000" || digits === "9999999999") return true;
+  if (
+    name === "demo student" ||
+    name === "fast demo student" ||
+    name.startsWith("free demo student") ||
+    name.startsWith("vip student") ||
+    name.includes("topper student") ||
+    name.includes("neet aspirant") ||
+    name === "amit joshi (jee main)"
+  ) {
+    return true;
+  }
+  return false;
+}
+
   // Persistent Server-Side Student Vault Endpoints (Zero Data Loss Backup)
   app.get("/api/students", (_req, res) => {
-    const students = readServerStudents();
+    const raw = readServerStudents();
+    const students = raw
+      .filter((s) => !isDummyServerStudent(s))
+      .map((s) => ({ ...s, name: String(s.name || "Student").replace(/\u0935\u093f\u0926\u094d\u092f\u093e\u0930\u094d\u0925\u0940/g, "Student") }));
+    if (students.length !== raw.length) {
+      writeServerStudents(students);
+    }
     res.json({ success: true, count: students.length, students });
   });
 
@@ -85,7 +121,7 @@ async function startServer() {
         ? [req.body.student]
         : [];
 
-      const existing = readServerStudents();
+      const existing = readServerStudents().filter((s) => !isDummyServerStudent(s));
       const map = new Map<string, any>();
 
       existing.forEach((s) => {
@@ -95,12 +131,14 @@ async function startServer() {
       });
 
       incomingList.forEach((s) => {
-        if (s && typeof s === "object" && (s.name || s.mobile)) {
+        if (!isDummyServerStudent(s)) {
+          const cleanName = String(s.name || "Student").replace(/\u0935\u093f\u0926\u094d\u092f\u093e\u0930\u094d\u0925\u0940/g, "Student").trim();
           const key = normalizeStudentBackupKey(s);
           const prev = map.get(key) || {};
           map.set(key, {
             ...prev,
             ...s,
+            name: cleanName,
             updatedAt: s.updatedAt || Date.now(),
           });
         }
@@ -114,9 +152,26 @@ async function startServer() {
     }
   });
 
+  app.post("/api/students/purge-dummies", (_req, res) => {
+    try {
+      const existing = readServerStudents();
+      const cleaned = existing
+        .filter((s) => !isDummyServerStudent(s))
+        .map((s) => ({ ...s, name: String(s.name || "Student").replace(/\u0935\u093f\u0926\u094d\u092f\u093e\u0930\u094d\u0925\u0940/g, "Student") }));
+      writeServerStudents(cleaned);
+      res.json({
+        success: true,
+        removedCount: existing.length - cleaned.length,
+        count: cleaned.length,
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || "Failed purging dummy entries" });
+    }
+  });
+
   app.delete("/api/students/:id", (req, res) => {
     try {
-      const target = String(req.params.id || "").trim();
+      const target = decodeURIComponent(String(req.params.id || "")).trim();
       const targetDigits = target.replace(/\D/g, "").slice(-10);
       const existing = readServerStudents();
       const filtered = existing.filter((s) => {
