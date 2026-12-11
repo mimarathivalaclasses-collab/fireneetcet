@@ -176,16 +176,17 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
       setRegError("Please enter your full name.");
       return;
     }
-    if (!regMobile.trim() || regMobile.trim().length < 10) {
+    const cleanDigits = regMobile.trim().replace(/\D/g, "");
+    const last10 = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : cleanDigits;
+    if (last10.length < 10) {
       setRegError("Please enter a valid 10-digit mobile number.");
       return;
     }
 
     try {
-      const stored = localStorage.getItem("mcq_app_all_students_v1");
-      const list: StudentUser[] = stored ? JSON.parse(stored) : [];
+      const list = getAllStudentsFromVaults();
 
-      if (list.some((s) => s.mobile === regMobile.trim())) {
+      if (list.some((s) => (s.mobile || "").replace(/\D/g, "").slice(-10) === last10)) {
         setRegError("This mobile number is already registered. Please login.");
         return;
       }
@@ -193,29 +194,43 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
       const newStudent: StudentUser = {
         id: `stud_${Date.now()}`,
         name: regName.trim(),
-        mobile: regMobile.trim(),
+        mobile: last10,
         password: regPassword.trim() || "123456",
+        role: "student",
         examTarget: regExam,
         instituteCode: regInstituteCode.trim().toUpperCase() || undefined,
         primaryDeviceId: getOrCreateDeviceId(),
         primaryDeviceName: getDeviceName(),
-        approvalStatus: "approved",
-        isApproved: true,
-        paymentStatus: "paid",
+        approvalStatus: "pending",
+        isApproved: false,
+        paymentStatus: "unpaid",
+        isFeePaid: false,
         registeredAt: Date.now(),
         lastLoginAt: Date.now(),
-        referralCode: `REF-${regMobile.trim().slice(-6)}`,
+        referralCode: `REF-${last10.slice(-6)}`,
         referredBy: regReferralCode.trim() || undefined,
         totalReferredCount: 0,
         referralEarnings: 0,
       };
 
-      list.push(newStudent);
-      localStorage.setItem("mcq_app_all_students_v1", JSON.stringify(list));
-      setRegSuccess("Registration successful! Opening dashboard...");
+      saveStudentPermanently(newStudent);
+      saveUserSession(newStudent);
+
+      if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+        const phonepeUri = `phonepe://pay?pa=${encodeURIComponent("9307220454@yz")}&pn=${encodeURIComponent(
+          "Mi Marathiwala Classes"
+        )}&am=29&cu=INR&tn=${encodeURIComponent("Mi Marathiwala Classes Registration")}`;
+        const link = document.createElement("a");
+        link.href = phonepeUri;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }
+
+      setRegSuccess("Registration saved! Redirecting to dashboard & PhonePe payment...");
       setTimeout(() => {
         onLoginSuccess(newStudent);
-      }, 500);
+      }, 450);
     } catch (e) {
       setRegError("Registration failed. Please try again.");
     }
@@ -370,7 +385,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
               <form onSubmit={handleStudentLogin} className="space-y-4 animate-in fade-in">
                 <div className="space-y-1">
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-orange-50 border border-orange-200">
-                    <span className="w-2 h-2 rounded-full bg-orange-600 animate-pulse"></span>
+                    <span className="w-2 h-2 rounded-full bg-orange-600"></span>
                     <span className="font-black text-xs text-orange-950">Mi Marathiwala Classes, Ambad • Official Portal</span>
                   </div>
                   <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
@@ -457,7 +472,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
               <form onSubmit={handleStudentRegister} className="space-y-3.5 animate-in fade-in">
                 <div className="space-y-1">
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-orange-50 border border-orange-200">
-                    <span className="w-2 h-2 rounded-full bg-orange-600 animate-pulse"></span>
+                    <span className="w-2 h-2 rounded-full bg-orange-600"></span>
                     <span className="font-black text-xs text-orange-950">Mi Marathiwala Classes, Ambad • Official Registration</span>
                   </div>
                   <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">

@@ -169,7 +169,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       {
         subject: "Physics" as SubjectType,
         chapter: "Rotational Dynamics",
-        chapterMr: "परिवलन गतीशास्त्र",
+        chapterMr: "Rotational Dynamics",
         accuracy: practiceStats.subjectWise["Physics"]?.attempted > 0
           ? Math.round((practiceStats.subjectWise["Physics"].correct / practiceStats.subjectWise["Physics"].attempted) * 100)
           : 0,
@@ -185,7 +185,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       {
         subject: "Chemistry" as SubjectType,
         chapter: "Chemical Thermodynamics",
-        chapterMr: "रासायनिक उष्मागतिकी",
+        chapterMr: "Chemical Thermodynamics",
         accuracy: practiceStats.subjectWise["Chemistry"]?.attempted > 0
           ? Math.round((practiceStats.subjectWise["Chemistry"].correct / practiceStats.subjectWise["Chemistry"].attempted) * 100)
           : 0,
@@ -201,7 +201,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       {
         subject: "Mathematics" as SubjectType,
         chapter: "Vectors & 3D Geometry",
-        chapterMr: "सदिश व त्रिमितीय भूमिती",
+        chapterMr: "Vectors & 3D Geometry",
         accuracy: practiceStats.subjectWise["Mathematics"]?.attempted > 0
           ? Math.round((practiceStats.subjectWise["Mathematics"].correct / practiceStats.subjectWise["Mathematics"].attempted) * 100)
           : 0,
@@ -217,7 +217,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       {
         subject: "Biology" as SubjectType,
         chapter: "Genetics & Molecular Basis",
-        chapterMr: "आनुवंशिकी आणि रेण्वीय आधार",
+        chapterMr: "Genetics & Molecular Basis",
         accuracy: practiceStats.subjectWise["Biology"]?.attempted > 0
           ? Math.round((practiceStats.subjectWise["Biology"].correct / practiceStats.subjectWise["Biology"].attempted) * 100)
           : 0,
@@ -243,7 +243,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               <button
                 onClick={onBack}
                 className="px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer border border-slate-300 mr-1"
-                title="मागे जा"
+                title="Back"
               >
                 <ArrowLeft className="w-3.5 h-3.5 text-purple-700" />
                 <span>← Back</span>
@@ -439,7 +439,6 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
                 <div>
                   <h4 className="text-sm font-black text-slate-900">{item.chapter}</h4>
-                  <p className="text-xs text-slate-500 font-medium">{item.chapterMr}</p>
                 </div>
 
                 <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">

@@ -1,6 +1,6 @@
 {
   "name": "Mi Marathiwala Classes",
-  "description": "NCJ MOCK TEST APP - स्पर्धा परीक्षा (MHT-CET, NEET, JEE Main) सराव पोर्टल. १० ग्रँड मॉक टेस्ट्स, डिजिटल OMR, मराठी व इंग्रजी द्विभाषिक १०० पॉईंट्स नोट्स, PYQ पेपर्स आणि AI स्पष्टीकरण.",
+  "description": "NCJ MOCK TEST APP - Competitive Exam Practice Portal for MHT-CET, NEET & JEE Main with 10 Grand Mock Tests, Digital OMR, 200-Point Chapter Revision Notes, PYQ Archives, and Step-by-Step Explanations.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

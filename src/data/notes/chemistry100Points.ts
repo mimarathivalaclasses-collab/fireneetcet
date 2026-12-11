@@ -23,9 +23,9 @@ export const getChemistry100Points = (noteId: string, chapter: string): ChapterP
       else if (i === 5) { en = "Hybridization formula: Steric Number (SN) = (Valence e⁻ on central atom + Monovalent atoms - Cation charge + Anion charge) / 2."; formula = "SN = (V + M - C + A)/2"; }
       else if (i === 6) { en = "SN = 2: sp (Linear, 180°); SN = 3: sp² (Trigonal planar, 120°); SN = 4: sp³ (Tetrahedral, 109.5°); SN = 5: sp³d (TBP, 90°/120°); SN = 6: sp³d² (Octahedral, 90°)."; }
       else if (i === 7) { en = "Molecular Orbital Theory (MOT): Bond Order (BO) = (1/2) [ N_b - N_a ]. If BO > 0, molecule is stable."; formula = "BO = (N_b - N_a)/2"; }
-      else if (i === 8) { en = "Paramagnetism vs Diamagnetism in MOT: Species with unpaired electrons are Paramagnetic (e.g. O₂ has 2 unpaired e⁻ in π*2p), species with paired electrons are Diamagnetic (e.g. N₂)."; सर्व युग्मित असल्यास प्रतिचुंबकीय."; }
-      else if (i === 9) { en = "Hydrogen Bonding: Strongest with highly electronegative small atoms (F, O, N). Intermolecular H-bonding increases boiling point and solubility in water."; यामुळे उत्कलन बिंदू वाढतो."; }
-      else if (i === 10) { en = "Fajan's Rules: Covalent character increases with: Small cation size, Large anion size, High charge on cation/anion, Pseudo-noble gas configuration of cation.", mr = "फाजानचे नियम: लहान धनायन, मोठा ऋणायन आणि जास्त प्रभार असल्यास सहसंयुज (Covalent) गुणधर्म वाढतात.", formula = "Polarizing Power ∝ Charge/Radius" }
+      else if (i === 8) { en = "Paramagnetism vs Diamagnetism in MOT: Species with unpaired electrons are Paramagnetic (e.g. O₂ has 2 unpaired e⁻ in π*2p), species with paired electrons are Diamagnetic (e.g. N₂)."; }
+      else if (i === 9) { en = "Hydrogen Bonding: Strongest with highly electronegative small atoms (F, O, N). Intermolecular H-bonding increases boiling point and solubility in water."; }
+      else if (i === 10) { en = "Fajan's Rules: Covalent character increases with: Small cation size, Large anion size, High charge on cation/anion, Pseudo-noble gas configuration of cation."; formula = "Polarizing Power ∝ Charge/Radius"; }
       else {
         en = `Chemical Bonding Point #${i}: Resonance energy, percentage ionic character (Pauling equation % ionic = 16|Δχ| + 3.5(Δχ)²), bond angles comparison (NH₃ 107°, H₂O 104.5° due to lone pair repulsion).`;
       }
@@ -35,11 +35,11 @@ export const getChemistry100Points = (noteId: string, chapter: string): ChapterP
       else if (i === 3) { en = "Elevation in Boiling Point: ΔT_b = i · K_b · m (where K_b is Ebullioscopic constant and m is molality)."; formula = "ΔT_b = i K_b m"; }
       else if (i === 4) { en = "Depression in Freezing Point: ΔT_f = i · K_f · m (where K_f is Cryoscopic constant)."; formula = "ΔT_f = i K_f m"; }
       else if (i === 5) { en = "Osmotic Pressure: π = i C R T = i (n / V) R T."; formula = "π = iCRT"; }
-      else if (i === 6) { en = "Van't Hoff Factor i: i = 1 + (n - 1) α for dissociation; i = 1 + (1/n - 1) α for association."; संयोगासाठी i = 1 + (1/n - 1) α."; formula = "i = 1 + (n-1)α"; }
+      else if (i === 6) { en = "Van't Hoff Factor i: i = 1 + (n - 1) α for dissociation; i = 1 + (1/n - 1) α for association."; formula = "i = 1 + (n-1)α"; }
       else if (i === 7) { en = "Ideal Solution conditions: ΔH_mix = 0, ΔV_mix = 0, obeys Raoult's Law at all concentrations (e.g. Benzene + Toluene, n-Hexane + n-Heptane)."; }
       else if (i === 8) { en = "Positive Deviation from Raoult's Law: P_obs > P_calc, ΔH_mix > 0 (endothermic), ΔV_mix > 0 (e.g. Ethanol + Acetone, CS₂ + Acetone). Forms minimum boiling azeotrope."; }
       else if (i === 9) { en = "Negative Deviation: P_obs < P_calc, ΔH_mix < 0 (exothermic), ΔV_mix < 0 (e.g. Chloroform + Acetone, HNO₃ + Water). Forms maximum boiling azeotrope."; }
-      else if (i === 10) { en = "Henry's Law for gas solubility: P = K_H · x. Higher K_H means lower solubility of gas in liquid.", mr = "हेन्रीचा वायू विद्राव्यता नियम: P = K_H · x. K_H जास्त असल्यास विद्राव्यता कमी असते.", formula = "P = K_H x" }
+      else if (i === 10) { en = "Henry's Law for gas solubility: P = K_H · x. Higher K_H means lower solubility of gas in liquid."; formula = "P = K_H x"; }
       else {
         en = `Solutions Point #${i}: Molarity (M = moles/L), Molality (m = moles/kg solvent, temp-independent), Mole Fraction, and reverse osmosis applications.`;
       }
@@ -48,12 +48,12 @@ export const getChemistry100Points = (noteId: string, chapter: string): ChapterP
       else if (i === 2) { en = "Cannizzaro Reaction: Self oxidation-reduction of aldehydes with NO α-hydrogen (e.g. HCHO, C₆H₅CHO) in concentrated 50% KOH."; }
       else if (i === 3) { en = "Clemmensen Reduction: Carbonyl group (>C=O) is reduced to CH₂ using Zn-Hg / conc. HCl."; formula = ">C=O -> >CH₂" }
       else if (i === 4) { en = "Wolff-Kishner Reduction: Carbonyl reduced to CH₂ using Hydrazine (NH₂NH₂) followed by heating with KOH in ethylene glycol."; }
-      else if (i === 5) { en = "Tollens' Test (Silver Mirror): Aldehydes reduce Tollens' reagent [Ag(NH₃)₂]⁺ to metallic Ag mirror. Ketones do not respond (except α-hydroxy ketones)."; केटोन्स ही चाचणी देत नाहीत."; }
-      else if (i === 6) { en = "Fehling's Test: Aliphatic aldehydes reduce Fehling's solution (Cu²⁺) to red precipitate of Cu₂O. Aromatic aldehydes (Benzaldehyde) DO NOT give Fehling's test."; बेंझाल्डीहाइड फेलिंग चाचणी देत नाही."; }
+      else if (i === 5) { en = "Tollens' Test (Silver Mirror): Aldehydes reduce Tollens' reagent [Ag(NH₃)₂]⁺ to metallic Ag mirror. Ketones do not respond (except α-hydroxy ketones)."; }
+      else if (i === 6) { en = "Fehling's Test: Aliphatic aldehydes reduce Fehling's solution (Cu²⁺) to red precipitate of Cu₂O. Aromatic aldehydes (Benzaldehyde) DO NOT give Fehling's test."; }
       else if (i === 7) { en = "Haloform / Iodoform Test: Compounds with CH₃-C=O or CH₃-CH(OH)- group react with I₂/NaOH to give yellow precipitate of CHI₃ (Iodoform)."; }
       else if (i === 8) { en = "Carboxylic Acid Acidity: Electron withdrawing groups (-I, -M like -NO₂, -CN, -Cl) increase acidity; Electron donating (+I, +M like -CH₃, -OCH₃) decrease acidity."; }
       else if (i === 9) { en = "Hell-Volhard-Zelinsky (HVZ) Reaction: Carboxylic acids having α-hydrogen react with Br₂/Red P to give α-bromo carboxylic acids."; }
-      else if (i === 10) { en = "Esterification: RCOOH + R'OH in presence of conc. H₂SO₄ gives fruity smelling ester (RCOOR'). Reversible nucleophilic acyl substitution.", mr = "एस्टरिफिकेशन: आम्ल + अल्कोहोल conc. H₂SO₄ च्या सानिध्यात सुगंधी एस्टर (RCOOR') देतात.", formula = "RCOOH + R'OH ⇌ RCOOR' + H₂O" }
+      else if (i === 10) { en = "Esterification: RCOOH + R'OH in presence of conc. H₂SO₄ gives fruity smelling ester (RCOOR'). Reversible nucleophilic acyl substitution."; formula = "RCOOH + R'OH ⇌ RCOOR' + H₂O"; }
       else {
         en = `Organic Chemistry Point #${i}: Reaction conditions for Grignard reagent (RMgX), Friedel-Crafts acylation, nucleophilic addition mechanism, and acidity orders.`;
       }

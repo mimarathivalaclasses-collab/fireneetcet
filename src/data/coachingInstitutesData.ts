@@ -14,31 +14,28 @@ export const ALL_DEFAULT_INSTITUTES: InstituteProfile[] = [
   {
     id: "inst_plpc_ambad",
     name: "Mi Marathiwala Classes, Ambad (Jalna)",
-    nameMr: "मी मराठीवाला क्लासेस, अंबड",
     instituteCode: "MARATHIWALA-AMBAD",
-    directorName: "प्रा. डी. के. सर (Director - Mi Marathiwala Classes)",
+    directorName: "Prof. D. K. Sir (Director - Mi Marathiwala Classes)",
     contactNumber: "+91 93072 20454",
-    city: "अंबड",
+    city: "Ambad, Dist. Jalna",
     adminPasscode: "marathi123",
     maxStudentsLimit: 2000,
     batches: [
-      "मराठीवाला 12th Toppers Super-50 (PCM)",
-      "मराठीवाला Target NEET 650+ Medico",
-      "मराठीवाला MHT-CET 99+ Percentile",
-      "मराठीवाला 11th Science Foundation Star",
+      "Marathiwala 12th Toppers Super-50 (PCM)",
+      "Marathiwala Target NEET 650+ Medico",
+      "Marathiwala MHT-CET 99+ Percentile",
+      "Marathiwala 11th Science Foundation Star",
     ],
-    bannerNotice: "Mi Marathiwala Classes CBT Portal: Weekly Grand Mock Test is LIVE every Sunday 10:00 AM.",
-    bannerNoticeMr: "📢 मी मराठीवाला क्लासेस ऑनलाईन टेस्ट पॅनल: सर्व बॅचेससाठी दर रविवारी सकाळी १०:०० वाजता महा-मॉक टेस्ट सुरू आहे!",
+    bannerNotice: "Mi Marathiwala Classes CBT Portal: Weekly Grand Mock Test is LIVE every Sunday at 10:00 AM.",
     createdAt: 1704067200000
   },
   {
     id: "inst_mimarathi",
     name: "Mi Marathi Vala Classes & Tech Prep",
-    nameMr: "मी मराठी वाला क्लासेस",
     instituteCode: "MIMARATHI",
-    directorName: "संचालक: प्रा. अमोल पाटील सर",
+    directorName: "Director: Prof. Amol Patil Sir",
     contactNumber: "+91 93072 20454",
-    city: "महाराष्ट्र",
+    city: "Maharashtra",
     adminPasscode: "9307220454",
     maxStudentsLimit: 2000,
     batches: [
@@ -49,17 +46,15 @@ export const ALL_DEFAULT_INSTITUTES: InstituteProfile[] = [
       "11th Foundation Star Batch",
     ],
     bannerNotice: "Online CBT Mock Tests & Live Rank Analysis for all batches.",
-    bannerNoticeMr: "📢 सर्व बॅचेससाठी साप्ताहिक ऑनलाईन टेस्ट दर रविवारी सुरू आहे. टॉप रँक मिळवा!",
     createdAt: 1704067200000
   },
   {
     id: "inst_shree_academy",
     name: "Shree Science & Career Academy",
-    nameMr: "श्री सायन्स व करिअर अकॅडमी (MHT-CET / NEET)",
     instituteCode: "SHREE2026",
-    directorName: "प्रा. ए. के. पाटील सर (M.Sc. Physics)",
+    directorName: "Prof. A. K. Patil Sir (M.Sc. Physics)",
     contactNumber: "+91 98765 43210",
-    city: "लातूर / पुणे",
+    city: "Latur / Pune",
     adminPasscode: "2026",
     maxStudentsLimit: 2000,
     batches: [
@@ -69,54 +64,48 @@ export const ALL_DEFAULT_INSTITUTES: InstituteProfile[] = [
       "MHT-CET FastTrack Crash Batch",
     ],
     bannerNotice: "Weekly Grand Mock Test is LIVE every Sunday.",
-    bannerNoticeMr: "📢 साप्ताहिक युनिट टेस्ट ॲपवर वेळेत द्या. निकाल सोमवारी जाहीर होईल.",
     createdAt: 1704067200000
   },
   {
     id: "inst_royal_academy",
     name: "Royal Science Institute",
-    nameMr: "रॉयल सायन्स इन्स्टिट्यूट व करिअर पॉईंट",
     instituteCode: "ROYAL2026",
-    directorName: "डॉ. आर. व्ही. जोशी सर",
+    directorName: "Dr. R. V. Joshi Sir",
     contactNumber: "+91 94220 98765",
-    city: "छत्रपती संभाजीनगर",
+    city: "Chhatrapati Sambhajinagar",
     adminPasscode: "royal123",
     maxStudentsLimit: 2000,
     batches: ["NEET Elite PCB", "MHT-CET PCM Crash", "11th Science Foundation"],
     bannerNotice: "All batch students must attempt practice tests before 8:00 PM.",
-    bannerNoticeMr: "📢 सायंकाळी ८:०० वाजेपूर्वी सर्व विद्यार्थ्यांनी टेस्ट पूर्ण करावी.",
     createdAt: 1704067200000
   },
   {
     id: "inst_vidyadeep",
     name: "Vidyadeep Career Classes",
-    nameMr: "विद्यादीप करिअर अकॅडमी",
     instituteCode: "VIDYADEEP",
-    directorName: "प्रा. एस. एन. कुलकर्णी सर",
+    directorName: "Prof. S. N. Kulkarni Sir",
     contactNumber: "+91 98900 11223",
-    city: "नांदेड / कोल्हापूर",
+    city: "Nanded / Kolhapur",
     adminPasscode: "vidya2026",
     maxStudentsLimit: 2000,
     batches: ["12th Board + MHT-CET", "NEET Medical Achievers"],
     bannerNotice: "New test series uploaded for chapter-wise preparation.",
-    bannerNoticeMr: "📢 प्रकरणनिहाय नवीन टेस्ट सिरीज ॲपवर जोडण्यात आली आहे.",
     createdAt: 1704067200000
   },
 ];
 
 export const DEFAULT_INSTITUTE: InstituteProfile = ALL_DEFAULT_INSTITUTES[0];
 
-// Generate authentic Maharashtra student names
 const MAHARASHTRA_FIRST_NAMES = [
-  "प्रणव", "आदित्य", "रोहन", "साहिल", "तेजस", "ओमकार", "स्वप्निल", "ऋषिकेश", "अभिषेक", "वैभव",
-  "साक्षी", "अनुजा", "स्नेहा", "पूजा", "रिया", "नेहा", "पल्लवी", "श्रावणी", "ज्ञानेश्वरी", "आकांक्षा",
-  "सिद्धेश", "हर्षल", "यश", "मयूर", "सुशांत", "कार्तिक", "समर्थ", "ओंकार", "विनायक", "गौरव",
-  "अंकिता", "दीपाली", "रुतुजा", "सायली", "प्राजक्ता", "भाग्यश्री", "श्रद्धा", "मानसी", "प्रियांका", "अमृता",
+  "Pranav", "Aditya", "Rohan", "Sahil", "Tejas", "Omkar", "Swapnil", "Rushikesh", "Abhishek", "Vaibhav",
+  "Sakshi", "Anuja", "Sneha", "Pooja", "Riya", "Neha", "Pallavi", "Shravani", "Dnyaneshwari", "Akanksha",
+  "Siddhesh", "Harshal", "Yash", "Mayur", "Sushant", "Kartik", "Samarth", "Onkar", "Vinayak", "Gaurav",
+  "Ankita", "Dipali", "Rutuja", "Sayali", "Prajakta", "Bhagyashri", "Shraddha", "Manasi", "Priyanka", "Amruta",
 ];
 
 const MAHARASHTRA_LAST_NAMES = [
-  "पाटील", "देशमुख", "शिंदे", "कुलकर्णी", "जोशी", "कदम", "गायकवाड", "पवार", "मोरे", "चव्हाण",
-  "जाधव", "भोसले", "माने", "जगताप", "सावंत", "थोरात", "तांबडे", "सूर्यवंशी", "वाघमारे", "कांबळे",
+  "Patil", "Deshmukh", "Shinde", "Kulkarni", "Joshi", "Kadam", "Gaikwad", "Pawar", "More", "Chavan",
+  "Jadhav", "Bhosale", "Mane", "Jagtap", "Sawant", "Thorat", "Tambade", "Suryavanshi", "Waghmare", "Kamble",
 ];
 
 export function generateSampleStudents(
@@ -126,14 +115,13 @@ export function generateSampleStudents(
   batches: string[] = DEFAULT_INSTITUTE.batches
 ): InstituteStudent[] {
   const students: InstituteStudent[] = [];
-  const exams: ExamType[] = ["MHT_CET", "NEET", "JEE_MAIN"];
 
   for (let i = 0; i < count; i++) {
     const fn = MAHARASHTRA_FIRST_NAMES[i % MAHARASHTRA_FIRST_NAMES.length];
     const ln = MAHARASHTRA_LAST_NAMES[(i * 3 + 2) % MAHARASHTRA_LAST_NAMES.length];
     const rollNo = `R-${startRollNo + i}`;
     const batch = batches[i % batches.length];
-    const targetExam = batch.includes("NEET") ? "NEET" : batch.includes("JEE") ? "JEE_MAIN" : "MHT_CET";
+    const targetExam: ExamType = batch.includes("NEET") ? "NEET" : batch.includes("JEE") ? "JEE_MAIN" : "MHT_CET";
     const phone = `9${Math.floor(100000000 + (i * 9876543) % 900000000)}`;
 
     students.push({
@@ -154,7 +142,6 @@ export function generateSampleStudents(
   return students;
 }
 
-// Initial Preloaded Weekly Tests Created by Classes
 export const INITIAL_INSTITUTE_WEEKLY_TESTS: InstituteWeeklyTest[] = [
   {
     id: "inst_test_01",
@@ -179,7 +166,7 @@ export const INITIAL_INSTITUTE_WEEKLY_TESTS: InstituteWeeklyTest[] = [
     questions: INITIAL_QUESTIONS.slice(0, 25),
     status: "active",
     createdAt: Date.now() - 172800000,
-    createdBy: "प्रा. अमोल पाटील सर"
+    createdBy: "Prof. Amol Patil Sir"
   },
   {
     id: "inst_test_02",
@@ -204,7 +191,7 @@ export const INITIAL_INSTITUTE_WEEKLY_TESTS: InstituteWeeklyTest[] = [
     questions: INITIAL_QUESTIONS.filter((q) => q.subject === "Mathematics").slice(0, 25),
     status: "active",
     createdAt: Date.now() - 86400000,
-    createdBy: "प्रा. अमोल पाटील सर"
+    createdBy: "Prof. Amol Patil Sir"
   },
   {
     id: "inst_test_03",
@@ -228,11 +215,10 @@ export const INITIAL_INSTITUTE_WEEKLY_TESTS: InstituteWeeklyTest[] = [
     questions: PYQ_QUESTIONS.filter((q) => q.subject === "Biology").slice(0, 25),
     status: "active",
     createdAt: Date.now() - 43200000,
-    createdBy: "डॉ. सावंत मॅडम (NEET Faculty)"
+    createdBy: "Dr. Sawant Madam (NEET Faculty)"
   },
 ];
 
-// Initial Demo Submissions for Batch Leaderboard
 export const INITIAL_INSTITUTE_SUBMISSIONS: InstituteSubmission[] = [
   {
     id: "sub_01",
@@ -240,7 +226,7 @@ export const INITIAL_INSTITUTE_SUBMISSIONS: InstituteSubmission[] = [
     instituteId: DEFAULT_INSTITUTE.id,
     studentId: "stud_1001",
     studentRollNo: "R-1001",
-    studentName: "प्रणव पाटील",
+    studentName: "Pranav Patil",
     batchName: "12th Science Toppers (PCM)",
     score: 48,
     maxMarks: 50,
@@ -259,7 +245,7 @@ export const INITIAL_INSTITUTE_SUBMISSIONS: InstituteSubmission[] = [
     instituteId: DEFAULT_INSTITUTE.id,
     studentId: "stud_1004",
     studentRollNo: "R-1004",
-    studentName: "साक्षी देशमुख",
+    studentName: "Sakshi Deshmukh",
     batchName: "12th Science Toppers (PCM)",
     score: 46,
     maxMarks: 50,
@@ -278,7 +264,7 @@ export const INITIAL_INSTITUTE_SUBMISSIONS: InstituteSubmission[] = [
     instituteId: DEFAULT_INSTITUTE.id,
     studentId: "stud_1002",
     studentRollNo: "R-1002",
-    studentName: "आदित्य शिंदे",
+    studentName: "Aditya Shinde",
     batchName: "12th Science Toppers (PCM)",
     score: 44,
     maxMarks: 50,
@@ -293,7 +279,6 @@ export const INITIAL_INSTITUTE_SUBMISSIONS: InstituteSubmission[] = [
   },
 ];
 
-// LocalStorage Persistence Keys
 const STORAGE_ALL_INSTITUTES = "mhtcet_all_institutes_v1";
 const STORAGE_INSTITUTE_PROFILE = "mhtcet_institute_profile_v1";
 const STORAGE_INSTITUTE_STUDENTS = "mhtcet_institute_students_v1";
@@ -372,7 +357,6 @@ export function getStoredInstituteProfile(): InstituteProfile {
 export function saveStoredInstituteProfile(profile: InstituteProfile) {
   try {
     localStorage.setItem(STORAGE_INSTITUTE_PROFILE, JSON.stringify(profile));
-    // Also sync with all institutes
     const all = getAllInstitutes();
     const idx = all.findIndex((i) => i.id === profile.id);
     if (idx >= 0) {
@@ -396,12 +380,11 @@ export function getStoredInstituteStudents(instituteId?: string): InstituteStude
     if (data) {
       const parsed: InstituteStudent[] = JSON.parse(data);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        // Self-heal other keys
         try {
           localStorage.setItem(STORAGE_INSTITUTE_STUDENTS, data);
           localStorage.setItem("mhtcet_institute_students_vault_v2", data);
           localStorage.setItem("mhtcet_institute_students_backup_mirror", data);
-        } catch (err) {}
+        } catch {}
         if (instituteId) {
           const matching = parsed.filter((s) => s.instituteId === instituteId);
           if (matching.length > 0) return matching;
@@ -502,9 +485,6 @@ export function setStoredLoggedInstituteStudent(student: InstituteStudent | null
   }
 }
 
-// ----------------------------------------------------------------------------
-// Word / Excel / CSV Text Parser for Coaching Classes Mock Tests
-// ----------------------------------------------------------------------------
 export function parseMockTestFromWordOrExcel(
   rawText: string,
   exam: ExamType = "MHT_CET",
@@ -515,17 +495,15 @@ export function parseMockTestFromWordOrExcel(
   const warnings: string[] = [];
 
   if (!rawText.trim()) {
-    return { questions, warnings: ["कृपया मजकूर प्रविष्ट करा."] };
+    return { questions, warnings: ["Please enter question text."] };
   }
 
-  // Detect CSV / TSV format (lines separated by tabs or commas)
   const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const isTabOrCsv = lines.some((l) => l.includes("\t") || (l.split(",").length >= 5 && l.includes(",")));
 
   if (isTabOrCsv) {
     lines.forEach((line, lineIdx) => {
-      // Skip header if line 0 looks like header
-      if (lineIdx === 0 && (line.toLowerCase().includes("question") || line.toLowerCase().includes("option") || line.includes)) {
+      if (lineIdx === 0 && (line.toLowerCase().includes("question") || line.toLowerCase().includes("option"))) {
         return;
       }
 
@@ -545,7 +523,7 @@ export function parseMockTestFromWordOrExcel(
         else if (ansRaw === "C" || ansRaw === "3") correctIdx = 2;
         else if (ansRaw === "D" || ansRaw === "4") correctIdx = 3;
 
-        const expl = cleanParts[6] || "सविस्तर स्पष्टीकरण: योग्य पर्याय " + ["A", "B", "C", "D"][correctIdx] + " आहे.";
+        const expl = cleanParts[6] || `Detailed Explanation: Correct option is ${["A", "B", "C", "D"][correctIdx]}.`;
         const chapter = cleanParts[7] || defaultChapter;
 
         if (qText) {
@@ -580,20 +558,19 @@ export function parseMockTestFromWordOrExcel(
     const blkLines = trimmed.split("\n").map((l) => l.trim()).filter(Boolean);
     if (blkLines.length === 0) return;
 
-    let questionLines: string[] = [];
-    let options: string[] = ["", "", "", ""];
+    const questionLines: string[] = [];
+    const options: string[] = ["", "", "", ""];
     let correctIdx = 0;
-    let explanation = "योग्य पर्याय योग्य सूत्रावर आधारित आहे.";
+    let explanation = "Correct option is derived from standard formula and concepts.";
     let foundOption = false;
 
     for (const l of blkLines) {
-      // Check for Option A / 1 / (A) / (1)
-      const optAMatch = l.match(/^(?:A|1|\(A\)|\(1\)|अ)\s*[\.\:\-\)]\s*(.*)$/i);
-      const optBMatch = l.match(/^(?:B|2|\(B\)|\(2\)|ब)\s*[\.\:\-\)]\s*(.*)$/i);
-      const optCMatch = l.match(/^(?:C|3|\(C\)|\(3\)|क)\s*[\.\:\-\)]\s*(.*)$/i);
-      const optDMatch = l.match(/^(?:D|4|\(D\)|\(4\)|ड)\s*[\.\:\-\)]\s*(.*)$/i);
-      const ansMatch = l.match(/^(?:Ans|Answer|Correct|Ans\.)\s*[\.\:\-\s]+\s*([A-Da-d1-4])/i);
-      const expMatch = l.match(/^(?:Exp|Explanation|Solution|Sol)\s*[\.\:\-\s]+\s*(.*)$/i);
+      const optAMatch = l.match(/^(?:A|1|\(A\)|\(1\))\s*[.:)-]\s*(.*)$/i);
+      const optBMatch = l.match(/^(?:B|2|\(B\)|\(2\))\s*[.:)-]\s*(.*)$/i);
+      const optCMatch = l.match(/^(?:C|3|\(C\)|\(3\))\s*[.:)-]\s*(.*)$/i);
+      const optDMatch = l.match(/^(?:D|4|\(D\)|\(4\))\s*[.:)-]\s*(.*)$/i);
+      const ansMatch = l.match(/^(?:Ans|Answer|Correct|Ans\.)\s*[.:-\s]+\s*([A-Da-d1-4])/i);
+      const expMatch = l.match(/^(?:Exp|Explanation|Solution|Sol)\s*[.:-\s]+\s*(.*)$/i);
 
       if (optAMatch) {
         options[0] = optAMatch[1].trim();
@@ -622,9 +599,8 @@ export function parseMockTestFromWordOrExcel(
 
     const qText = questionLines.join(" ").trim();
     if (qText && options[0] && options[1]) {
-      // Fill fallback options if empty
-      if (!options[2]) options[2] = "वरीलपैकी दोन्ही";
-      if (!options[3]) options[3] = "वरीलपैकी काहीही नाही";
+      if (!options[2]) options[2] = "Both A and B";
+      if (!options[3]) options[3] = "None of the above";
 
       questions.push({
         id: `word_q_${Date.now()}_${idx}`,
@@ -643,7 +619,7 @@ export function parseMockTestFromWordOrExcel(
   });
 
   if (questions.length === 0) {
-    warnings.push;
+    warnings.push("Could not parse valid questions. Please ensure each question includes Options A, B, C, D and Answer.");
   }
 
   return { questions, warnings };

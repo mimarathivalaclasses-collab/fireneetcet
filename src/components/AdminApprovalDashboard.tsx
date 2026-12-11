@@ -56,14 +56,16 @@ import {
 } from "../types";
 import { getOrCreateDeviceId, getDeviceName } from "../utils/deviceSecurity";
 import {
-  saveStudentToCloud,
-  fetchStudentsFromCloud,
   updateStudentApprovalInCloud,
-  deleteStudentFromCloud,
   fetchFeedbackReportsFromCloud,
   updateFeedbackReportStatusInCloud,
   deleteFeedbackReportFromCloud,
   fetchStudentTestSubmissionsFromCloud,
+  testCloudConnection,
+  getCloudSyncHealth,
+  FIREBASE_STATUS_EVENT,
+  RECOMMENDED_FIRESTORE_RULES,
+  CloudSyncHealth,
 } from "../services/firebase";
 import { AdminStudentProgressView } from "./AdminStudentProgressView";
 import {
@@ -131,14 +133,39 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
   const [newStudentClassName, setNewStudentClassName] = useState<string>("");
 
   const [editingStudent, setEditingStudent] = useState<StudentUser | null>(null);
-  const [editingAgent, setEditingAgent] = useState<AgentUser | null>(null);
+
+  // Cloud Sync Diagnostic & Bulk Recovery Modals
+  const [cloudHealth, setCloudHealth] = useState<CloudSyncHealth>(() => getCloudSyncHealth());
+  const [showCloudRulesModal, setShowCloudRulesModal] = useState<boolean>(false);
+  const [showBulkRecoverModal, setShowBulkRecoverModal] = useState<boolean>(false);
+  const [bulkRecoveryText, setBulkRecoveryText] = useState<string>("");
+  const [bulkRecoveryExam, setBulkRecoveryExam] = useState<ExamType>("MHT_CET");
+  const [bulkRecoveryPassword, setBulkRecoveryPassword] = useState<string>("123456");
+
+  // Inline Delete Confirmation & Payout UTR Modals (replaces window.confirm / prompt)
+  const [pendingDeleteConfirm, setPendingDeleteConfirm] = useState<{
+    type: "student" | "feedback" | "payout" | "payment";
+    id: string;
+    label: string;
+  } | null>(null);
+  const [payoutUtrModal, setPayoutUtrModal] = useState<{ payoutId: string; agentName: string } | null>(null);
+  const [payoutUtrValue, setPayoutUtrValue] = useState<string>("");
 
   // Toast Notification
   const [toastMessage, setToastMessage] = useState<string>("");
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(""), 3500);
+    setTimeout(() => setToastMessage(""), 4000);
   };
+
+  useEffect(() => {
+    const onFirebaseUpdate = (e: any) => {
+      if (e?.detail) setCloudHealth(e.detail);
+      else setCloudHealth(getCloudSyncHealth());
+    };
+    window.addEventListener(FIREBASE_STATUS_EVENT, onFirebaseUpdate);
+    return () => window.removeEventListener(FIREBASE_STATUS_EVENT, onFirebaseUpdate);
+  }, []);
 
   // Lockout countdown
   useEffect(() => {
@@ -155,36 +182,26 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
   const [isCloudSyncing, setIsCloudSyncing] = useState<boolean>(false);
   const restoreFileInputRef = React.useRef<HTMLInputElement | null>(null);
 
-  // Refresh data from Multi-Vaults & Firebase Cloud
+  // Refresh data from Multi-Vaults, Server Backup & Firebase Cloud
   const loadAllData = async () => {
     try {
-      // 1. Recover from all redundant vaults (Primary, Permanent Vault, Emergency Mirror, Institute)
-      let localStudents = getAllStudentsFromVaults();
-
-      // 2. Merge with Firebase Cloud Students
-      try {
-        const cloudStudents = await fetchStudentsFromCloud();
-        if (cloudStudents && cloudStudents.length > 0) {
-          const map = new Map<string, StudentUser>();
-          localStudents.forEach((s) => map.set(s.mobile || s.id, s));
-          cloudStudents.forEach((cs) => {
-            const key = cs.mobile || cs.id;
-            map.set(key, { ...(map.get(key) || {}), ...cs });
-          });
-          localStudents = Array.from(map.values());
-          saveAllStudentsPermanently(localStudents);
-        }
-      } catch (cloudErr) {
-        console.warn("Cloud student sync warning:", cloudErr);
-      }
-      setStudents(localStudents);
+      const syncResult = await syncAndHealWithCloud();
+      setCloudHealth(getCloudSyncHealth());
+      const unifiedStudents = getAllStudentsFromVaults();
+      setStudents(unifiedStudents);
 
       // If no pending approvals exist, immediately show all existing students so user sees their data
-      const pendingCount = localStudents.filter(
+      const pendingCount = unifiedStudents.filter(
         (s) => s.approvalStatus === "pending" || (!s.isApproved && s.approvalStatus !== "rejected")
       ).length;
-      if (pendingCount === 0 && localStudents.length > 0) {
+      if (pendingCount === 0 && unifiedStudents.length > 0) {
         setActiveTab("all_students");
+      }
+
+      if (syncResult.restoredFromServer > 0 || syncResult.restoredFromCloud > 0) {
+        showToast(
+          `Recovered ${syncResult.restoredFromCloud} from Cloud & ${syncResult.restoredFromServer} from Server Backup.`
+        );
       }
 
       // Load Feedback & Error Reports
@@ -230,24 +247,91 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
   const handleManualCloudSync = async () => {
     setIsCloudSyncing(true);
     try {
+      await testCloudConnection();
       const result = await syncAndHealWithCloud();
-      await loadAllData();
-      showToast(
-        `✅ Data Recovered & Synced! (${result.totalStudents} total students active in Permanent Vault, ${result.restoredFromCloud} restored from cloud)`
-      );
-    } catch (e) {
-      showToast("Cloud sync completed. Local permanent vault is 100% secure.");
+      setCloudHealth(getCloudSyncHealth());
+      setStudents(getAllStudentsFromVaults());
+      if (result.cloudStatus === "permission_denied") {
+        showToast(
+          `Local & Server Vault synced (${result.totalStudents} students). Firebase Cloud returned PERMISSION_DENIED — update Firestore Rules.`
+        );
+      } else {
+        showToast(
+          `Synced ${result.totalStudents} students (${result.restoredFromCloud} from Cloud, ${result.restoredFromServer} from Server).`
+        );
+      }
+    } catch {
+      showToast("Local and Server Vault sync complete.");
     } finally {
       setIsCloudSyncing(false);
     }
+  };
+
+  // Bulk Paste Student Recovery (Name, Mobile per line)
+  const handleBulkRecoverStudents = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const lines = bulkRecoveryText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length === 0) {
+      showToast("Please paste at least one line with student name and 10-digit mobile.");
+      return;
+    }
+
+    const recovered: StudentUser[] = [];
+    const now = Date.now();
+    lines.forEach((line, index) => {
+      const mobileMatch = line.match(/(\+91[\s-]?)?([6-9]\d{9})|\b(\d{10})\b/);
+      const digits = mobileMatch ? (mobileMatch[2] || mobileMatch[3] || "").replace(/\D/g, "") : "";
+      if (digits.length !== 10) return;
+
+      const cleanedName = line
+        .replace(/(\+91[\s-]?)?[6-9]\d{9}|\b\d{10}\b/g, "")
+        .replace(/[,;\t|/-]+/g, " ")
+        .trim();
+
+      recovered.push({
+        id: `rec_${now}_${index}_${digits.slice(-4)}`,
+        name: cleanedName || `Student ${digits.slice(-4)}`,
+        mobile: digits,
+        password: bulkRecoveryPassword.trim() || "123456",
+        role: "student",
+        examTarget: bulkRecoveryExam,
+        className: "Recovered Student",
+        coachingClass: "Mi Marathiwala Classes",
+        primaryDeviceId: getOrCreateDeviceId(),
+        primaryDeviceName: "Recovered Record",
+        approvalStatus: "approved",
+        isApproved: true,
+        isFeePaid: true,
+        paymentStatus: "paid",
+        registeredAt: now,
+        lastLoginAt: now,
+      });
+    });
+
+    if (recovered.length === 0) {
+      showToast("No valid 10-digit mobile numbers found. Example: Rahul Patil, 9876543210");
+      return;
+    }
+
+    for (const s of recovered) {
+      await saveStudentPermanently(s);
+    }
+    setStudents(getAllStudentsFromVaults());
+    setBulkRecoveryText("");
+    setShowBulkRecoverModal(false);
+    setActiveTab("all_students");
+    showToast(`Restored and approved ${recovered.length} student(s) permanently!`);
   };
 
   // Download complete JSON backup
   const handleDownloadBackup = () => {
     try {
       const res = exportAllDataAsJsonBackup();
-      showToast(`💾 All data downloaded safely in JSON file (${res.filename})!`);
-    } catch (err) {
+      showToast(`All data downloaded safely in JSON file (${res.filename}).`);
+    } catch {
       showToast("Error creating backup file.");
     }
   };
@@ -263,38 +347,43 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
         const res = await restoreAllDataFromJson(content);
         if (res.success) {
           await loadAllData();
-          showToast(`✅ Data restored! (${res.restoredStudentsCount} students safely restored)`);
+          showToast(`Data restored! (${res.restoredStudentsCount} students safely restored)`);
         } else {
-          alert(`Restore failed: ${res.message}`);
+          showToast(`Restore failed: ${res.message}`);
         }
       } catch (err: any) {
-        alert("Error reading backup file: " + err.message);
+        showToast("Error reading backup file: " + (err?.message || "Invalid JSON"));
       }
     };
     reader.readAsText(file);
     e.target.value = "";
   };
 
-  // 1-Click WhatsApp Approval Notification
-  const sendWhatsAppApprovalNotification = (student: StudentUser) => {
-    if (!student.mobile) {
-      showToast("Student mobile number not available.");
-      return;
-    }
-    const cleanNumber = student.mobile.replace(/\D/g, "");
+  // Build WhatsApp Approval Notification URL (used inside <a href>)
+  const getWhatsAppApprovalUrl = (student: StudentUser): string => {
+    const cleanNumber = (student.mobile || "").replace(/\D/g, "");
     const formattedNumber = cleanNumber.length === 10 ? `91${cleanNumber}` : cleanNumber;
     const message = encodeURIComponent(
-      `🎓 *Congratulations ${student.name}!* \n\n` +
-      `Your *MHT-CET / NEET / JEE Practice App* account has been *Approved* by the admin! 🎉\n\n` +
-      `📱 *Login Mobile:* ${student.mobile}\n` +
-      `🔑 *Password:* ${student.password || "The password you set during registration"}\n` +
-      `🎯 *Target Exam:* ${student.examTarget}\n` +
-      `⚡ *All Tests Unlocked:* 25,000+ Questions, Grand Tests, PYQs, and Notes are now fully accessible!\n\n` +
-      `Open the app now and log in from any mobile to start practicing!\n` +
-      `Best of luck! 🏆`
+      `Congratulations ${student.name}!\n\n` +
+        `Your Mi Marathiwala Classes (${student.examTarget}) Practice App account has been APPROVED by the Admin.\n\n` +
+        `Login Mobile: ${student.mobile}\n` +
+        `Password: ${student.password || "The password you set during registration"}\n` +
+        `All Mock Tests, PYQs, and 200-Point Notes are now unlocked.\n\n` +
+        `Open the app and log in with your mobile number to start practicing!`
     );
-    window.open(`https://wa.me/${formattedNumber}?text=${message}`, "_blank");
-    showToast("WhatsApp notification window opened!");
+    return `https://wa.me/${formattedNumber}?text=${message}`;
+  };
+
+  const getWhatsAppFeedbackUrl = (report: UserFeedbackReport): string => {
+    const cleanNumber = (report.studentMobile || "").replace(/\D/g, "");
+    const formattedNumber = cleanNumber.length === 10 ? `91${cleanNumber}` : cleanNumber;
+    const message = encodeURIComponent(
+      `Hello ${report.studentName || "Student"},\n\n` +
+        `Your reported issue regarding "${report.subject} - ${report.issueCategory}" has been verified and resolved.\n\n` +
+        `Reported Issue: "${report.description}"\n\n` +
+        `Thank you for your feedback! Keep practicing on the app.`
+    );
+    return `https://wa.me/${formattedNumber}?text=${message}`;
   };
 
   useEffect(() => {
@@ -408,15 +497,41 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
     showToast("Student blocked / rejected.");
   };
 
-  const handleDeleteStudent = async (studentId: string, name: string) => {
-    if (window.confirm(`Are you sure you want to permanently delete student '${name}' from the database?`)) {
-      const targetStudent = students.find((s) => s.id === studentId);
-      const identifier = targetStudent?.mobile || studentId;
-      await deleteStudentPermanently(identifier);
+  const handleDeleteStudent = (studentId: string, name: string) => {
+    setPendingDeleteConfirm({
+      type: "student",
+      id: studentId,
+      label: `student "${name}"`,
+    });
+  };
 
-      const updated = students.filter((s) => s.id !== studentId && s.mobile !== targetStudent?.mobile);
-      setStudents(updated);
-      showToast(`Student '${name}' has been deleted.`);
+  const executeConfirmedDelete = async () => {
+    if (!pendingDeleteConfirm) return;
+    const { type, id, label } = pendingDeleteConfirm;
+    setPendingDeleteConfirm(null);
+
+    if (type === "student") {
+      const targetStudent = students.find((s) => s.id === id);
+      const identifier = targetStudent?.mobile || id;
+      await deleteStudentPermanently(identifier);
+      setStudents((prev) => prev.filter((s) => s.id !== id && s.mobile !== targetStudent?.mobile));
+      showToast(`Deleted ${label}.`);
+    } else if (type === "feedback") {
+      const updated = feedbackReports.filter((f) => f.id !== id);
+      setFeedbackReports(updated);
+      localStorage.setItem("mcq_app_user_feedbacks_v1", JSON.stringify(updated));
+      await deleteFeedbackReportFromCloud(id);
+      showToast("Feedback report deleted.");
+    } else if (type === "payout") {
+      const updated = agentPayouts.filter((p) => p.id !== id);
+      setAgentPayouts(updated);
+      localStorage.setItem("mcq_app_agent_payouts_v1", JSON.stringify(updated));
+      showToast("Withdrawal request deleted.");
+    } else if (type === "payment") {
+      const updated = payments.filter((p) => p.id !== id);
+      setPayments(updated);
+      localStorage.setItem("mcq_app_payment_receipts_v1", JSON.stringify(updated));
+      showToast("Payment receipt deleted.");
     }
   };
 
@@ -437,7 +552,7 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
         if (cur.id === editingStudent.id || cur.mobile === editingStudent.mobile) {
           localStorage.setItem("mcq_app_current_student_user_v1", JSON.stringify(editingStudent));
         }
-      } catch (e) {}
+      } catch {}
     }
 
     setEditingStudent(null);
@@ -446,14 +561,16 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
 
   const handleCreateStudent = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newStudentName.trim() || !newStudentMobile.trim()) {
-      alert("Please fill student name and mobile number.");
+    const digits = newStudentMobile.replace(/\D/g, "");
+    const cleanMobile = digits.length >= 10 ? digits.slice(-10) : digits;
+    if (!newStudentName.trim() || cleanMobile.length !== 10) {
+      showToast("Please enter a valid student name and 10-digit mobile number.");
       return;
     }
     const newStudent: StudentUser = {
       id: `stud_${Date.now()}`,
       name: newStudentName.trim(),
-      mobile: newStudentMobile.trim(),
+      mobile: cleanMobile,
       password: newStudentPassword.trim() || "123456",
       role: "student",
       examTarget: newStudentExam,
@@ -494,35 +611,17 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
     showToast(newStatus === "resolved" ? "✅ Marked as fixed!" : "⏳ Marked as pending.");
   };
 
-  const handleDeleteFeedback = async (reportId: string) => {
-    if (confirm("Are you sure you want to delete this feedback / report?")) {
-      const updated = feedbackReports.filter((f) => f.id !== reportId);
-      setFeedbackReports(updated);
-      localStorage.setItem("mcq_app_user_feedbacks_v1", JSON.stringify(updated));
-      await deleteFeedbackReportFromCloud(reportId);
-      showToast("Report deleted.");
-    }
-  };
-
-  const sendWhatsAppFeedbackReply = (report: UserFeedbackReport) => {
-    if (!report.studentMobile) {
-      showToast("Student contact number not available.");
-      return;
-    }
-    const cleanNumber = report.studentMobile.replace(/\D/g, "");
-    const formattedNumber = cleanNumber.length === 10 ? `91${cleanNumber}` : cleanNumber;
-    const message = encodeURIComponent(
-      `Hello *${report.studentName || "Student"}*,\n\n` +
-      `Your reported issue regarding *"${report.subject} - ${report.issueCategory}"* has been verified and fixed. ✅\n\n` +
-      `📝 *Reported Issue:* "${report.description}"\n\n` +
-      `🙏 Thank you for your feedback! Keep practicing on the app.`
-    );
-    window.open(`https://wa.me/${formattedNumber}?text=${message}`, "_blank");
+  const handleDeleteFeedback = (reportId: string) => {
+    setPendingDeleteConfirm({
+      type: "feedback",
+      id: reportId,
+      label: "this feedback report",
+    });
   };
 
   // Agent Payout Actions
   const handleApprovePayout = (payoutId: string, utrInput?: string) => {
-    const utr = utrInput || prompt("Please enter the transferred bank UTR number:") || `UTR${Date.now()}`;
+    const utr = (utrInput || "").trim() || `UTR${Date.now()}`;
     const updated = agentPayouts.map((p) =>
       p.id === payoutId
         ? {
@@ -535,25 +634,25 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
     );
     setAgentPayouts(updated);
     localStorage.setItem("mcq_app_agent_payouts_v1", JSON.stringify(updated));
+    setPayoutUtrModal(null);
+    setPayoutUtrValue("");
     showToast("Withdrawal payout approved and marked as paid!");
   };
 
   const handleDeletePayout = (payoutId: string) => {
-    if (window.confirm("Are you sure you want to delete this withdrawal request?")) {
-      const updated = agentPayouts.filter((p) => p.id !== payoutId);
-      setAgentPayouts(updated);
-      localStorage.setItem("mcq_app_agent_payouts_v1", JSON.stringify(updated));
-      showToast("Withdrawal request deleted.");
-    }
+    setPendingDeleteConfirm({
+      type: "payout",
+      id: payoutId,
+      label: "this withdrawal request",
+    });
   };
 
   const handleDeletePayment = (paymentId: string) => {
-    if (window.confirm("Are you sure you want to delete this payment receipt?")) {
-      const updated = payments.filter((p) => p.id !== paymentId);
-      setPayments(updated);
-      localStorage.setItem("mcq_app_payment_receipts_v1", JSON.stringify(updated));
-      showToast("Payment receipt deleted.");
-    }
+    setPendingDeleteConfirm({
+      type: "payment",
+      id: paymentId,
+      label: "this payment receipt",
+    });
   };
 
   // Filtered Students
@@ -695,7 +794,7 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
                   <span>Pending Approvals</span>
                 </div>
                 {pendingStudents.length > 0 && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white animate-pulse">
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-rose-500 text-white font-mono tabular-nums">
                     {pendingStudents.length}
                   </span>
                 )}
@@ -845,18 +944,35 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
               </div>
             </header>
 
-            {/* Zero Data Loss Security Banner & Multi-Vault Backup Hub */}
+            {/* Zero Data Loss Security Banner, Cloud Sync Diagnostics & Multi-Vault Backup Hub */}
             <div className="bg-slate-900 text-white px-3 py-2 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[11px] font-bold">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                  Data Vault Active: {students.length} Student Records Protected
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold font-mono tabular-nums">
+                  <Database className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Vault: {students.length} Students</span>
                 </span>
-                <span className="hidden lg:inline text-slate-400 text-[11px]">
-                  (Triple Local Vaults + Cloud Sync)
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowCloudRulesModal(true)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-bold cursor-pointer transition-colors ${
+                    cloudHealth.status === "connected"
+                      ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                      : cloudHealth.status === "permission_denied"
+                      ? "bg-rose-500/20 text-rose-200 border-rose-500/40 hover:bg-rose-500/30"
+                      : "bg-amber-500/15 text-amber-200 border-amber-500/30"
+                  }`}
+                >
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  <span>
+                    {cloudHealth.status === "connected"
+                      ? `Firebase Cloud Connected (${cloudHealth.projectId})`
+                      : cloudHealth.status === "permission_denied"
+                      ? "Firebase Cloud: PERMISSION_DENIED (Fix Rules)"
+                      : "Firebase Cloud: Checking / Local Backup Active"}
+                  </span>
+                </button>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <input
                   type="file"
                   accept=".json"
@@ -866,12 +982,21 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
                 />
                 <button
                   type="button"
+                  onClick={() => setShowBulkRecoverModal(true)}
+                  className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] flex items-center gap-1.5 cursor-pointer transition-all shadow-xs"
+                  title="Paste student Name & Mobile lines to bulk restore old students"
+                >
+                  <PlusCircle className="w-3.5 h-3.5" />
+                  <span>Bulk Recover List</span>
+                </button>
+                <button
+                  type="button"
                   onClick={handleDownloadBackup}
                   className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-bold text-[11px] flex items-center gap-1.5 border border-slate-700 cursor-pointer transition-all shadow-xs"
                   title="Download complete JSON backup of all students and submissions"
                 >
                   <Download className="w-3.5 h-3.5 text-amber-400" />
-                  <span>💾 Backup File</span>
+                  <span>Backup JSON</span>
                 </button>
                 <button
                   type="button"
@@ -880,20 +1005,42 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
                   title="Restore students and submissions from JSON backup file"
                 >
                   <Upload className="w-3.5 h-3.5 text-blue-400" />
-                  <span>📥 Restore File</span>
+                  <span>Restore JSON</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleManualCloudSync}
                   disabled={isCloudSyncing}
                   className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1.5 cursor-pointer transition-all shadow-xs disabled:opacity-50"
-                  title="Re-sync and recover all students from cloud and vaults"
+                  title="Re-sync and recover all students from cloud, server, and vaults"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isCloudSyncing ? "animate-spin" : ""}`} />
-                  <span>{isCloudSyncing ? "Syncing..." : "☁️ Sync & Recover"}</span>
+                  <span>{isCloudSyncing ? "Syncing..." : "Sync & Recover"}</span>
                 </button>
               </div>
             </div>
+
+            {cloudHealth.status === "permission_denied" && (
+              <div className="bg-rose-50 border-b border-rose-200 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-rose-900">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold">Why old students may be missing across devices:</span> Firebase project{" "}
+                    <code className="font-mono font-bold bg-rose-100 px-1 rounded">{cloudHealth.projectId}</code>{" "}
+                    returned <code className="font-mono font-bold">PERMISSION_DENIED</code>. Server backup is active on this app, and pasting the updated rules in Firebase Console unlocks full cross-device sync (including Vercel).
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowCloudRulesModal(true)}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] cursor-pointer"
+                  >
+                    View & Copy Firestore Rules
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Mobile Tab Scroller */}
             <div className="md:hidden bg-slate-900 text-white flex items-center gap-1 p-1.5 overflow-x-auto text-xs font-bold shrink-0">
@@ -1013,22 +1160,23 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
 
                           <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
                             <button
-                              onClick={() => {
-                                handleApprove(std.id);
-                                sendWhatsAppApprovalNotification(std);
-                              }}
+                              onClick={() => handleApprove(std.id)}
                               className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
                             >
                               <CheckCircle2 className="w-4 h-4" />
-                              <span>Approve (Send WhatsApp)</span>
+                              <span>Approve Student</span>
                             </button>
-                            <button
-                              onClick={() => sendWhatsAppApprovalNotification(std)}
-                              className="p-2 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-800 cursor-pointer"
-                              title="Send approval message on WhatsApp"
-                            >
-                              <MessageCircle className="w-4 h-4" />
-                            </button>
+                            {std.mobile && (
+                              <a
+                                href={getWhatsAppApprovalUrl(std)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="p-2 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-800 cursor-pointer"
+                                title="Send approval message on WhatsApp"
+                              >
+                                <MessageCircle className="w-4 h-4" />
+                              </a>
+                            )}
                             <button
                               onClick={() => setEditingStudent(std)}
                               className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
@@ -1144,10 +1292,7 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
                         <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100">
                           {std.approvalStatus !== "approved" || !std.isApproved ? (
                             <button
-                              onClick={() => {
-                                handleApprove(std.id);
-                                sendWhatsAppApprovalNotification(std);
-                              }}
+                              onClick={() => handleApprove(std.id)}
                               className="flex-1 py-1.5 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />
@@ -1162,13 +1307,17 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
                               <span>Block</span>
                             </button>
                           )}
-                          <button
-                            onClick={() => sendWhatsAppApprovalNotification(std)}
-                            className="p-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 cursor-pointer"
-                            title="Contact via WhatsApp"
-                          >
-                            <MessageCircle className="w-3.5 h-3.5" />
-                          </button>
+                          {std.mobile && (
+                            <a
+                              href={getWhatsAppApprovalUrl(std)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="p-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 cursor-pointer"
+                              title="Contact via WhatsApp"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                            </a>
+                          )}
                           <button
                             onClick={() => setEditingStudent(std)}
                             className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
@@ -1322,13 +1471,17 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               <span>{report.status === "resolved" ? "Keep Pending" : "Mark as Fixed"}</span>
                             </button>
-                            <button
-                              onClick={() => sendWhatsAppFeedbackReply(report)}
-                              className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-1 cursor-pointer"
-                            >
-                              <MessageCircle className="w-3.5 h-3.5" />
-                              <span>WhatsApp Reply</span>
-                            </button>
+                            {report.studentMobile && (
+                              <a
+                                href={getWhatsAppFeedbackUrl(report)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" />
+                                <span>WhatsApp Reply</span>
+                              </a>
+                            )}
                             <button
                               onClick={() => handleDeleteFeedback(report.id)}
                               className="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer"
@@ -1372,8 +1525,11 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
                           <div className="flex items-center gap-2">
                             {po.status === "pending" ? (
                               <button
-                                onClick={() => handleApprovePayout(po.id)}
-                                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold"
+                                onClick={() => {
+                                  setPayoutUtrValue("");
+                                  setPayoutUtrModal({ payoutId: po.id, agentName: po.agentName });
+                                }}
+                                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold cursor-pointer"
                               >
                                 Approve & Mark Paid
                               </button>
@@ -1614,6 +1770,196 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* MODAL: BULK RECOVER STUDENTS FROM LIST */}
+      {showBulkRecoverModal && (
+        <div className="fixed inset-0 z-60 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 max-w-lg w-full shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-black text-slate-900">Bulk Recover & Approve Students</h3>
+              <button onClick={() => setShowBulkRecoverModal(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Paste your old student list below (one student per line, with Name and 10-digit Mobile Number). All pasted students will be approved immediately and stored in Local Vault, Server Backup, and Firebase Cloud.
+            </p>
+            <form onSubmit={handleBulkRecoverStudents} className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Student List (Name, Mobile per line):</label>
+                <textarea
+                  rows={5}
+                  required
+                  placeholder={"Rahul Patil, 9876543210\nSneha Deshmukh 9123456789"}
+                  value={bulkRecoveryText}
+                  onChange={(e) => setBulkRecoveryText(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono outline-none focus:border-indigo-600"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Default Exam:</label>
+                  <select
+                    value={bulkRecoveryExam}
+                    onChange={(e) => setBulkRecoveryExam(e.target.value as ExamType)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white outline-none"
+                  >
+                    <option value="MHT_CET">MHT-CET</option>
+                    <option value="NEET">NEET</option>
+                    <option value="JEE_MAIN">JEE Main</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Default Password:</label>
+                  <input
+                    type="text"
+                    value={bulkRecoveryPassword}
+                    onChange={(e) => setBulkRecoveryPassword(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-indigo-600"
+                  />
+                </div>
+              </div>
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black cursor-pointer"
+                >
+                  Restore & Approve All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowBulkRecoverModal(false)}
+                  className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: FIREBASE CLOUD DIAGNOSTIC & COPY RULES */}
+      {showCloudRulesModal && (
+        <div className="fixed inset-0 z-60 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 max-w-xl w-full shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-black text-slate-900">
+                Firebase Cloud Sync Diagnostic ({cloudHealth.projectId})
+              </h3>
+              <button onClick={() => setShowCloudRulesModal(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className={`p-3 rounded-xl border text-xs ${
+              cloudHealth.status === "connected"
+                ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                : "bg-rose-50 border-rose-200 text-rose-900"
+            }`}>
+              <p className="font-bold">Status: {cloudHealth.status.toUpperCase()}</p>
+              <p className="mt-1">{cloudHealth.message || "Ready to sync."}</p>
+            </div>
+            <div className="text-xs text-slate-700 space-y-1">
+              <p className="font-bold">How to enable Firebase sync for Vercel &amp; all devices:</p>
+              <ol className="list-decimal pl-4 space-y-1">
+                <li>Open Firebase Console and select project <strong>{cloudHealth.projectId}</strong>.</li>
+                <li>Go to <strong>Firestore Database &rarr; Rules</strong>.</li>
+                <li>Paste the rules below and click <strong>Publish</strong>, then click <strong>Sync &amp; Recover</strong> here.</li>
+              </ol>
+            </div>
+            <textarea
+              readOnly
+              rows={8}
+              value={RECOMMENDED_FIRESTORE_RULES}
+              className="w-full p-3 rounded-xl bg-slate-950 text-emerald-300 font-mono text-[11px] border border-slate-800 outline-none"
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(RECOMMENDED_FIRESTORE_RULES);
+                  showToast("Firestore rules copied! Paste them into Firebase Console -> Rules and click Publish.");
+                }}
+                className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Copy className="w-4 h-4" />
+                <span>Copy Firestore Rules</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCloudRulesModal(false)}
+                className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: INLINE DELETE CONFIRMATION */}
+      {pendingDeleteConfirm && (
+        <div className="fixed inset-0 z-60 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl space-y-4">
+            <h3 className="text-sm font-black text-slate-900">Confirm Permanent Deletion</h3>
+            <p className="text-xs text-slate-600">
+              Are you sure you want to permanently delete {pendingDeleteConfirm.label}?
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={executeConfirmedDelete}
+                className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-black cursor-pointer"
+              >
+                Delete Permanently
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingDeleteConfirm(null)}
+                className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: AGENT PAYOUT UTR INPUT */}
+      {payoutUtrModal && (
+        <div className="fixed inset-0 z-60 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl space-y-4">
+            <h3 className="text-sm font-black text-slate-900">
+              Approve Payout for {payoutUtrModal.agentName}
+            </h3>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Bank / UPI UTR Reference Number:</label>
+              <input
+                type="text"
+                placeholder="e.g. 412345678901"
+                value={payoutUtrValue}
+                onChange={(e) => setPayoutUtrValue(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono outline-none focus:border-indigo-600"
+              />
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => handleApprovePayout(payoutUtrModal.payoutId, payoutUtrValue)}
+                className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black cursor-pointer"
+              >
+                Mark as Paid
+              </button>
+              <button
+                type="button"
+                onClick={() => setPayoutUtrModal(null)}
+                className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         </div>
       )}

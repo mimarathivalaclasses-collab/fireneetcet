@@ -126,8 +126,6 @@ export const TestResultView: React.FC<TestResultViewProps> = ({
     } else {
       const textToSpeak = `Explanation: ${q.explanation}`;
 
-      const isMr = Boolean(q.explanationMr);
-
       speakExplanation(textToSpeak, {
         lang: "en-IN",
         onStart: () => setPlayingQId(q.id),
@@ -617,18 +615,15 @@ export const TestResultView: React.FC<TestResultViewProps> = ({
                           <span className="font-bold shrink-0">{optLetter}.</span>
                           <div className="flex-1 leading-snug">
                             <div>{opt}</div>
-                            {q.optionsMr?.[optI] && (
-                              <div className="text-[11px] opacity-80">({q.optionsMr[optI]})</div>
-                            )}
                           </div>
                           {isCorrectOpt && (
                             <span className="text-[10px] uppercase font-bold text-emerald-800 bg-emerald-200/80 px-1.5 py-0.5 rounded-sm shrink-0">
-                              योग्य उत्तर
+                              Correct Answer
                             </span>
                           )}
                           {isUserChoice && !isCorrectOpt && (
                             <span className="text-[10px] uppercase font-bold text-rose-800 bg-rose-200/80 px-1.5 py-0.5 rounded-sm shrink-0">
-                              तुमची निवड
+                              Your Selection
                             </span>
                           )}
                         </div>

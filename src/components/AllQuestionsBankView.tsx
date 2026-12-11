@@ -2,7 +2,6 @@ import React, { useState, useMemo } from "react";
 import {
   BookOpen,
   Search,
-  Filter,
   CheckCircle2,
   Bookmark,
   BookmarkCheck,
@@ -10,17 +9,11 @@ import {
   ChevronUp,
   Sparkles,
   Layers,
-  Award,
-  Play,
   RotateCcw,
-  Zap,
   HelpCircle,
-  Clock,
   Eye,
   EyeOff,
   Download,
-  Printer,
-  FileText,
   ArrowLeft,
 } from "lucide-react";
 import { ExamType, SubjectType, Question, LanguageMode, DifficultyLevel } from "../types";
@@ -43,7 +36,6 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
   language,
   onToggleBookmark,
   bookmarkedIds,
-  onStartPracticeWithQuestion,
   onBack,
 }) => {
   const [selectedExamFilter, setSelectedExamFilter] = useState<ExamType | "All">(currentExam);
@@ -64,7 +56,6 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
     return getSubjectsForExam(selectedExamFilter);
   }, [selectedExamFilter]);
 
-  // Exam specific chapters
   const availableChapters = useMemo(() => {
     return CHAPTERS_DATA.filter((ch) => {
       const matchExam = selectedExamFilter === "All" || ch.exams.includes(selectedExamFilter);
@@ -73,7 +64,6 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
     });
   }, [selectedExamFilter, selectedSubject]);
 
-  // Filtered Questions
   const filteredQuestions = useMemo(() => {
     return questions.filter((q) => {
       if (selectedExamFilter !== "All" && q.exam !== selectedExamFilter) return false;
@@ -86,20 +76,16 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase();
         const textEn = q.questionText.toLowerCase();
-        const textMr = (q.questionTextMr || "").toLowerCase();
         const chap = q.chapter.toLowerCase();
         const topic = (q.topic || "").toLowerCase();
         const expl = q.explanation.toLowerCase();
-        const explMr = (q.explanationMr || "").toLowerCase();
         const optionsStr = q.options.join(" ").toLowerCase();
 
         return (
           textEn.includes(query) ||
-          textMr.includes(query) ||
           chap.includes(query) ||
           topic.includes(query) ||
           expl.includes(query) ||
-          explMr.includes(query) ||
           optionsStr.includes(query)
         );
       }
@@ -108,7 +94,6 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
     });
   }, [questions, selectedExamFilter, selectedSubject, selectedChapter, selectedDifficulty, selectedSource, searchQuery]);
 
-  // Pagination
   const totalPages = Math.ceil(filteredQuestions.length / itemsPerPage) || 1;
   const paginatedQuestions = useMemo(() => {
     const start = (currentPage - 1) * itemsPerPage;
@@ -134,7 +119,6 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
     setExpandedExplanations(newMap);
   };
 
-  // Reset filters
   const handleResetFilters = () => {
     setSelectedSubject("All");
     setSelectedChapter("All");
@@ -154,31 +138,30 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
               <button
                 onClick={onBack}
                 className="px-3 py-1 rounded-full bg-white/20 hover:bg-white/30 text-white text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ring-1 ring-white/30"
-                title="मागे जा"
+                title="Back"
               >
                 <ArrowLeft className="w-3.5 h-3.5 text-indigo-300" />
-                <span>← मागे जा</span>
+                <span>Back</span>
               </button>
             )}
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs font-semibold">
               <BookOpen className="w-3.5 h-3.5 text-indigo-400" />
-              <span>अधिकृत संपूर्ण प्रश्नसंच (Official Master Question Repository)</span>
+              <span>Official Master Question Repository</span>
             </div>
           </div>
           <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            {currentExam} संपूर्ण प्रश्नसंच व स्पष्टीकरणे
+            {currentExam.replace("_", "-")} Complete Question Bank & Solutions
           </h2>
           <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            येथे ॲपमधील सर्व प्रश्न, अचूक उत्तरे, मराठी व इंग्रजी अनुवाद, सूत्रे आणि पायरीनुसार स्पष्टीकरणे एकाच ठिकाणी उपलब्ध आहेत. कोणताही प्रश्न सहज शोधा आणि त्याचा अभ्यास करा.
+            Browse verified questions, answer keys, formulas, and step-by-step explanations in one place. Search by keyword, filter by chapter or difficulty, and export PDF sets.
           </p>
 
-          {/* Key Counter Badges */}
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <div className="px-3 py-1.5 rounded-xl bg-white/10 border border-white/20 text-xs font-extrabold flex items-center gap-2">
               <Layers className="w-4 h-4 text-cyan-300" />
               <span>
-                एकूण प्रश्न: <strong className="text-white">{filteredQuestions.length}</strong>
-                <span className="text-slate-300 font-normal"> / {questions.length} (एकूण बॅंक)</span>
+                Filtered: <strong className="text-white">{filteredQuestions.length}</strong>
+                <span className="text-slate-300 font-normal"> / {questions.length} total</span>
               </span>
             </div>
             {availableSubjects.map((sub) => {
@@ -200,7 +183,6 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
 
       {/* Filter and Search Toolbar */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-xs">
-        {/* Search Bar */}
         <div className="relative">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
@@ -210,7 +192,7 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
               setSearchQuery(e.target.value);
               setCurrentPage(1);
             }}
-            placeholder="प्रश्नाचा कोणताही शब्द, चॅप्टर, सूत्र किंवा संकल्पना शोधा (Search in English or Marathi)..."
+            placeholder="Search any question keyword, chapter, formula, or concept..."
             className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all font-medium"
           />
           {searchQuery && (
@@ -223,45 +205,42 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
           )}
         </div>
 
-        {/* Filters Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 pt-1">
-          {/* Exam Filter */}
           <div>
             <label className="block text-[11px] font-bold text-slate-600 mb-1">
-              परीक्षा (Exam):
+              Exam:
             </label>
             <select
               value={selectedExamFilter}
               onChange={(e) => {
-                setSelectedExamFilter(e.target.value as any);
+                setSelectedExamFilter(e.target.value as ExamType | "All");
                 setSelectedSubject("All");
                 setSelectedChapter("All");
                 setCurrentPage(1);
               }}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 font-semibold"
             >
-              <option value="All">सर्व परीक्षा (All Exams Bank)</option>
+              <option value="All">All Exams</option>
               <option value="MHT_CET">MHT-CET</option>
               <option value="NEET">NEET (Medical)</option>
               <option value="JEE_MAIN">JEE Main (Engineering)</option>
             </select>
           </div>
 
-          {/* Subject Filter */}
           <div>
             <label className="block text-[11px] font-bold text-slate-600 mb-1">
-              विषय (Subject):
+              Subject:
             </label>
             <select
               value={selectedSubject}
               onChange={(e) => {
-                setSelectedSubject(e.target.value as any);
+                setSelectedSubject(e.target.value as SubjectType | "All");
                 setSelectedChapter("All");
                 setCurrentPage(1);
               }}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 font-semibold"
             >
-              <option value="All">सर्व विषय (All Subjects)</option>
+              <option value="All">All Subjects</option>
               {availableSubjects.map((sub) => (
                 <option key={sub} value={sub}>
                   {sub}
@@ -270,10 +249,9 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
             </select>
           </div>
 
-          {/* Chapter Filter */}
           <div>
             <label className="block text-[11px] font-bold text-slate-600 mb-1">
-              चॅप्टर / टॉपिक (Chapter):
+              Chapter:
             </label>
             <select
               value={selectedChapter}
@@ -283,7 +261,7 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
               }}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 font-semibold truncate"
             >
-              <option value="All">सर्व चॅप्टर्स (All Chapters)</option>
+              <option value="All">All Chapters</option>
               {availableChapters.map((ch) => (
                 <option key={ch.name} value={ch.name}>
                   {ch.name}
@@ -292,60 +270,56 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
             </select>
           </div>
 
-          {/* Difficulty Filter */}
           <div>
             <label className="block text-[11px] font-bold text-slate-600 mb-1">
-              काठिण्य पातळी (Difficulty):
+              Difficulty:
             </label>
             <select
               value={selectedDifficulty}
               onChange={(e) => {
-                setSelectedDifficulty(e.target.value as any);
+                setSelectedDifficulty(e.target.value as DifficultyLevel | "All");
                 setCurrentPage(1);
               }}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 font-semibold"
             >
-              <option value="All">सर्व स्तर (All Levels)</option>
-              <option value="Easy">सोपे (Easy)</option>
-              <option value="Medium">मध्यम (Medium)</option>
-              <option value="Hard">कठीण (Hard)</option>
+              <option value="All">All Levels</option>
+              <option value="Easy">Easy</option>
+              <option value="Medium">Medium</option>
+              <option value="Hard">Hard</option>
             </select>
           </div>
 
-          {/* Source / PYQ Filter */}
           <div>
             <label className="block text-[11px] font-bold text-slate-600 mb-1">
-              प्रकार (Source Type):
+              Source Type:
             </label>
             <select
               value={selectedSource}
               onChange={(e) => {
-                setSelectedSource(e.target.value as any);
+                setSelectedSource(e.target.value as "All" | "PYQ" | "Master");
                 setCurrentPage(1);
               }}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 font-semibold"
             >
-              <option value="All">सर्व प्रश्न (All Questions)</option>
-              <option value="PYQ">मागील वर्षांचे प्रश्न (PYQs Only)</option>
-              <option value="Master">मास्टर सराव प्रश्न (Master Bank)</option>
+              <option value="All">All Questions</option>
+              <option value="PYQ">Previous Year (PYQs Only)</option>
+              <option value="Master">Master Practice Bank</option>
             </select>
           </div>
         </div>
 
-        {/* Toolbar Footer Actions */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
           <div className="text-xs text-slate-600 font-medium flex items-center gap-2">
             <span>
-              एकूण सापडलेले प्रश्न: <strong className="text-slate-900">{filteredQuestions.length}</strong>
+              Matching questions: <strong className="text-slate-900">{filteredQuestions.length}</strong>
             </span>
             <span>•</span>
             <span>
-              पान {currentPage} / {totalPages}
+              Page {currentPage} of {totalPages}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* PDF Export Button */}
             <button
               id="btn-export-question-bank-pdf"
               onClick={() => {
@@ -356,10 +330,10 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
                 printQuestionsBankReport(filteredQuestions, title, language);
               }}
               className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black transition-all flex items-center gap-1.5 shadow-xs cursor-pointer"
-              title="सध्या फिल्टर केलेले सर्व प्रश्न आणि स्पष्टीकरणे PDF मध्ये सेव्ह / प्रिंट करा"
+              title="Export filtered questions and solutions to PDF"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>प्रश्नसंच PDF डाऊनलोड करा ({filteredQuestions.length})</span>
+              <span>Download PDF ({filteredQuestions.length})</span>
             </button>
 
             <button
@@ -369,12 +343,12 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
               {showAllExplanations ? (
                 <>
                   <EyeOff className="w-3.5 h-3.5" />
-                  <span>सर्व स्पष्टीकरणे लपवा</span>
+                  <span>Hide All Solutions</span>
                 </>
               ) : (
                 <>
                   <Eye className="w-3.5 h-3.5" />
-                  <span>सर्व स्पष्टीकरणे उघडा</span>
+                  <span>Show All Solutions</span>
                 </>
               )}
             </button>
@@ -389,7 +363,7 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
                 className="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold transition-all flex items-center gap-1 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>फिल्टर्स रिसेट करा</span>
+                <span>Reset Filters</span>
               </button>
             )}
           </div>
@@ -403,16 +377,16 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
             <HelpCircle className="w-7 h-7" />
           </div>
           <h3 className="text-base font-bold text-slate-800">
-            निवडलेल्या निकषांनुसार एकही प्रश्न सापडला नाही
+            No matching questions found
           </h3>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            कृपया वेगळा विषय, चॅप्टर निवडा किंवा सर्च क्वेरी साफ करा.
+            Try choosing a different subject or chapter, or clear your search query.
           </p>
           <button
             onClick={handleResetFilters}
             className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition-colors cursor-pointer"
           >
-            सर्व प्रश्न दाखवा
+            Show All Questions
           </button>
         </div>
       ) : (
@@ -422,17 +396,12 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
             const isBookmarked = bookmarkedIds.has(q.id);
             const isExplanationOpen = expandedExplanations[q.id] ?? showAllExplanations;
 
-            const isMr = language === "mr";
-            const isEn = language === "en";
-            const isBilingual = language === "bilingual";
-
             return (
               <div
                 key={q.id}
                 id={`q-card-${q.id}`}
                 className="bg-white rounded-2xl border border-slate-200 hover:border-indigo-300 p-5 space-y-4 shadow-xs transition-all hover:shadow-md"
               >
-                {/* Card Header & Badges */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="w-7 h-7 rounded-lg bg-slate-900 text-white font-extrabold text-xs flex items-center justify-center font-mono-numbers">
@@ -467,7 +436,6 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
                     )}
                   </div>
 
-                  {/* Bookmark Button */}
                   <button
                     onClick={() => onToggleBookmark(q)}
                     className={`p-2 rounded-xl border transition-all cursor-pointer ${
@@ -475,7 +443,7 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
                         ? "bg-amber-50 border-amber-300 text-amber-600"
                         : "bg-slate-50 border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-100"
                     }`}
-                    title={isBookmarked ? "सेव्ह केलेले काढून टाका" : "हा प्रश्न सेव्ह (Bookmark) करा"}
+                    title={isBookmarked ? "Remove bookmark" : "Bookmark this question"}
                   >
                     {isBookmarked ? (
                       <BookmarkCheck className="w-4 h-4 fill-amber-500 text-amber-600" />
@@ -485,34 +453,15 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
                   </button>
                 </div>
 
-                {/* Question Statement */}
                 <div className="space-y-2">
-                  {/* Marathi Text */}
-                  {(isBilingual || isMr) && q.questionTextMr && (
-                    <p className="text-sm sm:text-base font-bold text-slate-900 leading-relaxed">
-                      {q.questionTextMr}
-                    </p>
-                  )}
-
-                  {/* English Text */}
-                  {(isBilingual || isEn || !q.questionTextMr) && (
-                    <p
-                      className={`text-xs sm:text-sm leading-relaxed ${
-                        isBilingual && q.questionTextMr
-                          ? "text-slate-600 font-medium italic"
-                          : "text-slate-900 font-bold text-sm sm:text-base"
-                      }`}
-                    >
-                      {q.questionText}
-                    </p>
-                  )}
+                  <p className="text-sm sm:text-base font-bold text-slate-900 leading-relaxed">
+                    {q.questionText}
+                  </p>
                 </div>
 
-                {/* 4 Options Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                   {q.options.map((optEn, optIdx) => {
                     const isCorrect = q.correctOption === optIdx;
-                    const optMr = q.optionsMr ? q.optionsMr[optIdx] : optEn;
                     const letter = String.fromCharCode(65 + optIdx);
 
                     return (
@@ -535,20 +484,9 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
                         </span>
 
                         <div className="space-y-0.5 flex-1 text-xs sm:text-sm">
-                          {(isBilingual || isMr) && optMr && (
-                            <div className={isCorrect ? "font-bold text-emerald-950" : "text-slate-800"}>
-                              {optMr}
-                            </div>
-                          )}
-                          {(isBilingual || isEn || !optMr) && (
-                            <div
-                              className={`text-[11px] ${
-                                isCorrect ? "text-emerald-800 font-semibold" : "text-slate-500"
-                              }`}
-                            >
-                              {optEn}
-                            </div>
-                          )}
+                          <div className={isCorrect ? "font-bold text-emerald-950" : "text-slate-800"}>
+                            {optEn}
+                          </div>
                         </div>
 
                         {isCorrect && (
@@ -559,7 +497,6 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
                   })}
                 </div>
 
-                {/* Explanation Toggle & Content */}
                 <div className="pt-2 border-t border-slate-100">
                   <button
                     onClick={() => toggleExplanation(q.id)}
@@ -568,7 +505,7 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
                     <span className="flex items-center gap-1.5 text-indigo-700">
                       <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
                       <span>
-                        {isExplanationOpen ? "सविस्तर स्पष्टीकरण व सूत्र लपवा" : "सविस्तर स्पष्टीकरण, सूत्र व पायऱ्या बघा"}
+                        {isExplanationOpen ? "Hide Solution & Formula" : "View Step-by-Step Solution & Formula"}
                       </span>
                     </span>
                     {isExplanationOpen ? (
@@ -578,14 +515,12 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
                     )}
                   </button>
 
-                  {/* Expanded Explanation Box */}
                   {isExplanationOpen && (
                     <div className="mt-3 p-4 rounded-xl bg-gradient-to-br from-indigo-50/60 to-slate-50 border border-indigo-200 space-y-3 text-xs animate-in fade-in">
-                      {/* Formula if present */}
                       {q.formula && (
                         <div className="p-2.5 rounded-lg bg-white border border-indigo-100 space-y-1">
                           <span className="text-[10px] font-extrabold uppercase text-indigo-900 block tracking-wider">
-                            महत्त्वाचे सूत्र (Formula):
+                            Key Formula:
                           </span>
                           <code className="text-xs font-mono font-bold text-indigo-700 block">
                             {q.formula}
@@ -593,25 +528,13 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
                         </div>
                       )}
 
-                      {/* Explanation Texts */}
                       <div className="space-y-2 leading-relaxed">
-                        {q.explanationMr && (
-                          <div>
-                            <span className="font-bold text-slate-900 block mb-0.5">
-                              मराठी स्पष्टीकरण (Step-by-step Solution):
-                            </span>
-                            <p className="text-slate-700 text-[11px] sm:text-xs">
-                              {q.explanationMr}
-                            </p>
-                          </div>
-                        )}
-
                         {q.explanation && (
                           <div>
                             <span className="font-bold text-slate-900 block mb-0.5">
-                              English Solution:
+                              Step-by-Step Solution:
                             </span>
-                            <p className="text-slate-600 text-[11px]">
+                            <p className="text-slate-700 text-[11px] sm:text-xs">
                               {q.explanation}
                             </p>
                           </div>
@@ -637,7 +560,7 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
             disabled={currentPage === 1}
             className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-800 text-xs font-bold transition-all cursor-pointer disabled:cursor-not-allowed"
           >
-            ← मागील पान (Previous)
+            ← Previous
           </button>
 
           <div className="flex items-center gap-1.5 overflow-x-auto">
@@ -667,7 +590,7 @@ export const AllQuestionsBankView: React.FC<AllQuestionsBankViewProps> = ({
             disabled={currentPage === totalPages}
             className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold transition-all cursor-pointer disabled:cursor-not-allowed"
           >
-            पुढील पान (Next) →
+            Next →
           </button>
         </div>
       )}

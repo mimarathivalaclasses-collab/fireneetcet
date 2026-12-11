@@ -20,12 +20,12 @@ export const getMaths100Points = (noteId: string, chapter: string): ChapterPoint
       else if (i === 2) { en = "Product Rule: d/dx [u · v] = u (dv/dx) + v (du/dx). Quotient Rule: d/dx [u / v] = [ v (du/dx) - u (dv/dx) ] / v²."; formula = "(u/v)' = (vu' - uv')/v²"; }
       else if (i === 3) { en = "Chain Rule: If y = f(g(x)), then dy/dx = f'(g(x)) · g'(x)."; formula = "dy/dx = (dy/du) · (du/dx)"; }
       else if (i === 4) { en = "Logarithmic Differentiation: Used for y = [f(x)]^[g(x)] => dy/dx = y [ g'(x) ln f(x) + g(x) f'(x) / f(x) ]."; }
-      else if (i === 5) { en = "Parametric Differentiation: If x = f(t) and y = g(t), then dy/dx = (dy/dt) / (dx/dt), and d²y/dx² = [ d/dt (dy/dx) ] / (dx/dt)."; d²y/dx² काढताना छेदामध्ये dx/dt ने भागणे विसरू नका."; formula = "dy/dx = (dy/dt)/(dx/dt)"; }
+      else if (i === 5) { en = "Parametric Differentiation: If x = f(t) and y = g(t), then dy/dx = (dy/dt) / (dx/dt), and d²y/dx² = [ d/dt (dy/dx) ] / (dx/dt)."; formula = "dy/dx = (dy/dt)/(dx/dt)"; }
       else if (i === 6) { en = "Equation of Tangent to y = f(x) at (x₁, y₁): y - y₁ = m (x - x₁), where m = [dy/dx]_{(x₁, y₁)}."; formula = "y - y₁ = m(x - x₁)"; }
       else if (i === 7) { en = "Equation of Normal at (x₁, y₁): y - y₁ = (-1/m) (x - x₁). (m_tangent · m_normal = -1)."; formula = "m_T · m_N = -1"; }
       else if (i === 8) { en = "Rolle's Theorem: If f(x) is continuous on [a, b], differentiable on (a, b), and f(a) = f(b), then there exists at least one c ∈ (a, b) such that f'(c) = 0."; formula = "f'(c) = 0"; }
       else if (i === 9) { en = "Lagrange's Mean Value Theorem (LMVT): If continuous on [a, b] & differentiable on (a, b), then f'(c) = [ f(b) - f(a) ] / (b - a)."; formula = "f'(c) = [f(b) - f(a)]/(b - a)"; }
-      else if (i === 10) { en = "Maxima and Minima: At local extremum, f'(x) = 0. If f''(x) < 0 => Local Maximum; If f''(x) > 0 => Local Minimum.", f''(x) > ० असल्यास Local Minimum.", formula = "f'(x) = 0; f''(x) sign test" }
+      else if (i === 10) { en = "Maxima and Minima: At local extremum, f'(x) = 0. If f''(x) < 0 => Local Maximum; If f''(x) > 0 => Local Minimum."; formula = "f'(x) = 0; f''(x) sign test"; }
       else {
         en = `Calculus Point #${i}: Integration standard forms ∫ (1 / √(a² - x²)) dx = sin⁻¹(x/a), Integration by parts ∫ u v dx = u ∫ v dx - ∫ [ u' (∫ v dx) ] dx, and definite integral King's property ∫₀ᵃ f(x) dx = ∫₀ᵃ f(a - x) dx.`;
       }
@@ -34,7 +34,7 @@ export const getMaths100Points = (noteId: string, chapter: string): ChapterPoint
       else if (i === 2) { en = "Cross Product: a × b = |a| |b| sin θ n̂. If a ∥ b, then a × b = 0. |a × b| gives area of parallelogram."; formula = "a × b = |a||b|sin θ n̂"; }
       else if (i === 3) { en = "Scalar Triple Product (Box Product): [a b c] = a · (b × c). Represents Volume of Parallelepiped. If vectors are coplanar, [a b c] = 0."; formula = "[a b c] = det([a; b; c])"; }
       else if (i === 4) { en = "Direction Cosines (l, m, n): l = cos α, m = cos β, n = cos γ. Identity: l² + m² + n² = 1 (and sin² α + sin² β + sin² γ = 2)."; formula = "l² + m² + n² = 1"; }
-      else if (i === 5) { en = "Equation of a Line in 3D: Vector: r = a + λ b; Cartesian: (x - x₁) / a = (y - y₁) / b = (z - z₁) / c."; कार्टेशियन रूप: (x - x₁)/a = (y - y₁)/b = (z - z₁)/c."; formula = "(x-x₁)/a = (y-y₁)/b = (z-z₁)/c"; }
+      else if (i === 5) { en = "Equation of a Line in 3D: Vector: r = a + λ b; Cartesian: (x - x₁) / a = (y - y₁) / b = (z - z₁) / c."; formula = "(x-x₁)/a = (y-y₁)/b = (z-z₁)/c"; }
       else if (i === 6) { en = "Shortest Distance between skew lines: d = | (a₂ - a₁) · (b₁ × b₂) | / |b₁ × b₂|."; formula = "d = |(a₂-a₁)·(b₁×b₂)| / |b₁×b₂|"; }
       else if (i === 7) { en = "Equation of Plane: Vector: r · n = d or r · n̂ = p; Cartesian: a x + b y + c z + d = 0 (where a, b, c are direction ratios of normal)."; formula = "ax + by + cz + d = 0"; }
       else {

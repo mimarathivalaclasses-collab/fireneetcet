@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Download, Smartphone, X, Check, Share, PlusSquare, ArrowUpRight } from "lucide-react";
+import { Download, X, Check, Share, PlusSquare } from "lucide-react";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -14,18 +14,15 @@ export const PWAInstallPrompt: React.FC<{ mini?: boolean }> = ({ mini = false })
   const [isDismissed, setIsDismissed] = useState<boolean>(false);
 
   useEffect(() => {
-    // Check if already installed as standalone
     if (window.matchMedia("(display-mode: standalone)").matches || (window.navigator as any).standalone === true) {
       setIsInstalled(true);
       return;
     }
 
-    // Detect iOS
     const userAgent = window.navigator.userAgent.toLowerCase();
     const isIosDevice = /iphone|ipad|ipod/.test(userAgent);
     setIsIOS(isIosDevice);
 
-    // Listen for beforeinstallprompt (Android / Chrome)
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
@@ -33,7 +30,6 @@ export const PWAInstallPrompt: React.FC<{ mini?: boolean }> = ({ mini = false })
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstall);
 
-    // Check if app was installed
     window.addEventListener("appinstalled", () => {
       setIsInstalled(true);
       setDeferredPrompt(null);
@@ -55,7 +51,6 @@ export const PWAInstallPrompt: React.FC<{ mini?: boolean }> = ({ mini = false })
     } else if (isIOS) {
       setShowIOSModal(true);
     } else {
-      // Fallback for browsers that don't support beforeinstallprompt
       setShowIOSModal(true);
     }
   };
@@ -68,7 +63,7 @@ export const PWAInstallPrompt: React.FC<{ mini?: boolean }> = ({ mini = false })
         <button
           onClick={handleInstallClick}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/40 text-xs font-black transition-all cursor-pointer hover:scale-105 active:scale-95 shadow-sm"
-          title="NCJ MOCK TEST APP इन्स्टॉल करा"
+          title="Install NCJ MOCK TEST APP"
         >
           <img
             src="/ncj-logo.png"
@@ -76,13 +71,11 @@ export const PWAInstallPrompt: React.FC<{ mini?: boolean }> = ({ mini = false })
             referrerPolicy="no-referrer"
             className="w-4 h-4 rounded-md object-cover ring-1 ring-amber-400/60"
           />
-          <Download className="w-3.5 h-3.5 text-amber-400 animate-bounce" />
-          <span>NCJ ॲप इन्स्टॉल करा</span>
+          <Download className="w-3.5 h-3.5 text-amber-400" />
+          <span>Install NCJ App</span>
         </button>
 
-        {showIOSModal && (
-          <IOSInstallModal onClose={() => setShowIOSModal(false)} />
-        )}
+        {showIOSModal && <IOSInstallModal onClose={() => setShowIOSModal(false)} />}
       </>
     );
   }
@@ -101,15 +94,13 @@ export const PWAInstallPrompt: React.FC<{ mini?: boolean }> = ({ mini = false })
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h4 className="font-black text-xs sm:text-sm text-amber-300 tracking-wide">
-                NCJ MOCK TEST APP
-              </h4>
+              <h4 className="font-black text-xs sm:text-sm text-amber-300 tracking-wide">NCJ MOCK TEST APP</h4>
               <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/30 text-[10px] font-black text-amber-200">
                 Official PWA
               </span>
             </div>
             <p className="text-[11px] text-slate-200 mt-0.5 font-medium">
-              डाऊनलोड केल्यावर फोनवर <strong>'NCJ MOCK TEST APP'</strong> नावाने सेव्ह होईल.
+              Saves directly to your device home screen as <strong>&apos;NCJ MOCK TEST APP&apos;</strong>.
             </p>
           </div>
         </div>
@@ -120,7 +111,7 @@ export const PWAInstallPrompt: React.FC<{ mini?: boolean }> = ({ mini = false })
             className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-black text-xs flex items-center justify-center gap-2 shadow-md shadow-orange-500/30 transition-all cursor-pointer active:scale-95"
           >
             <Download className="w-4 h-4 text-slate-950" />
-            <span>ॲप डाऊनलोड करा (Install)</span>
+            <span>Install App</span>
           </button>
           <button
             onClick={() => setIsDismissed(true)}
@@ -132,9 +123,7 @@ export const PWAInstallPrompt: React.FC<{ mini?: boolean }> = ({ mini = false })
         </div>
       </div>
 
-      {showIOSModal && (
-        <IOSInstallModal onClose={() => setShowIOSModal(false)} />
-      )}
+      {showIOSModal && <IOSInstallModal onClose={() => setShowIOSModal(false)} />}
     </>
   );
 };
@@ -155,7 +144,7 @@ const IOSInstallModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             </div>
             <div>
               <h3 className="font-black text-sm text-white">NCJ MOCK TEST APP</h3>
-              <p className="text-[10px] text-amber-300 font-bold">मोबाईलवर सेव्ह करा</p>
+              <p className="text-[10px] text-amber-300 font-bold">Save to Mobile Home Screen</p>
             </div>
           </div>
           <button
@@ -167,15 +156,15 @@ const IOSInstallModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         </div>
 
         <div className="space-y-3 text-xs text-slate-300">
-          <p className="font-bold text-amber-300">iPhone / iPad (Safari) साठी सोप्या २ स्टेप्स:</p>
-          
+          <p className="font-bold text-amber-300">2 quick steps for iPhone / iPad (Safari):</p>
+
           <div className="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-950 border border-slate-800">
             <div className="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 font-black text-xs">
               1
             </div>
             <div>
-              <p className="font-bold text-white flex items-center gap-1">
-                Safari ब्राऊझरमध्ये खालील <Share className="w-3.5 h-3.5 text-amber-400 inline" /> (Share) आयकॉन दाबा.
+              <p className="font-bold text-white flex items-center gap-1 flex-wrap">
+                Tap the <Share className="w-3.5 h-3.5 text-amber-400 inline" /> (Share) icon in Safari.
               </p>
             </div>
           </div>
@@ -185,15 +174,18 @@ const IOSInstallModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               2
             </div>
             <div>
-              <p className="font-bold text-white flex items-center gap-1">
-                खाली स्क्रोल करून <PlusSquare className="w-3.5 h-3.5 text-amber-400 inline" /> <strong>"Add to Home Screen"</strong> निवडा.
+              <p className="font-bold text-white flex items-center gap-1 flex-wrap">
+                Scroll down and select <PlusSquare className="w-3.5 h-3.5 text-amber-400 inline" />{" "}
+                <strong>&quot;Add to Home Screen&quot;</strong>.
               </p>
             </div>
           </div>
 
           <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-300 text-[11px] flex items-center gap-2.5">
             <Check className="w-4 h-4 shrink-0 text-emerald-400" />
-            <span>स्क्रीनवर <strong>"NCJ MOCK TEST APP"</strong> या नावाने व नवीन लोगोसह ॲप सेव्ह होईल!</span>
+            <span>
+              The app will appear on your home screen as <strong>&quot;NCJ MOCK TEST APP&quot;</strong>.
+            </span>
           </div>
         </div>
 
@@ -201,7 +193,7 @@ const IOSInstallModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           onClick={onClose}
           className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-black text-xs transition-all cursor-pointer shadow-md"
         >
-          समजले (Got it)
+          Got It
         </button>
       </div>
     </div>

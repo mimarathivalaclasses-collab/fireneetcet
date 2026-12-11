@@ -105,11 +105,11 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
                 <div className="flex items-center gap-2">
                   <h2 className="text-xl font-black text-white">{currentUser.name}</h2>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-                    प्रमाणित विद्यार्थी
+                    Verified Student
                   </span>
                 </div>
                 <p className="text-xs text-slate-300 mt-0.5">
-                  मोबाईल: <strong>{currentUser.mobile}</strong> · टार्गेट:{" "}
+                  Mobile: <strong>{currentUser.mobile}</strong> · Target:{" "}
                   <strong className="text-amber-400">{currentUser.examTarget}</strong>
                 </p>
               </div>
@@ -117,11 +117,11 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
 
             {/* Quick Streak Badge */}
             <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-white/10 border border-white/20">
-              <Flame className="w-5 h-5 text-orange-400 animate-pulse fill-orange-400" />
+              <Flame className="w-5 h-5 text-orange-400 fill-orange-400" />
               <div>
-                <div className="text-[10px] text-slate-300 uppercase font-bold">सलग अभ्यास</div>
+                <div className="text-[10px] text-slate-300 uppercase font-bold">Daily Streak</div>
                 <div className="text-sm font-black text-orange-300 font-mono-numbers">
-                  {streakData.currentStreak} दिवस Streak
+                  {streakData.currentStreak} Day{streakData.currentStreak === 1 ? "" : "s"}
                 </div>
               </div>
             </div>
@@ -133,25 +133,25 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
           {/* Quick Statistics Bar */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-center">
-              <span className="text-[10px] font-bold text-slate-500 block">एकूण सोडवलेले</span>
+              <span className="text-[10px] font-bold text-slate-500 block">Questions Solved</span>
               <span className="text-lg font-black text-slate-900 font-mono-numbers">
                 {practiceStats.totalAttempted}
               </span>
             </div>
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-center">
-              <span className="text-[10px] font-bold text-slate-500 block">अचूक उत्तरे</span>
+              <span className="text-[10px] font-bold text-slate-500 block">Correct Answers</span>
               <span className="text-lg font-black text-emerald-600 font-mono-numbers">
                 {practiceStats.totalCorrect}
               </span>
             </div>
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-center">
-              <span className="text-[10px] font-bold text-slate-500 block">ॲक्युरसी</span>
+              <span className="text-[10px] font-bold text-slate-500 block">Accuracy</span>
               <span className="text-lg font-black text-amber-600 font-mono-numbers">
                 {accuracy}%
               </span>
             </div>
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-center">
-              <span className="text-[10px] font-bold text-slate-500 block">अनलॉक बॅजेस</span>
+              <span className="text-[10px] font-bold text-slate-500 block">Unlocked Badges</span>
               <span className="text-lg font-black text-indigo-600 font-mono-numbers">
                 {unlockedCount} / {badges.length}
               </span>
@@ -164,11 +164,11 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
               <div className="flex items-center gap-2">
                 <Trophy className="w-5 h-5 text-amber-500" />
                 <h3 className="text-sm font-black text-slate-900">
-                  विद्यार्थी गौरव बॅजेस व यश (Achievements & Badges)
+                  Student Achievements & Badges
                 </h3>
               </div>
               <span className="text-xs font-bold text-indigo-600">
-                {unlockedCount} अनलॉक झाले
+                {unlockedCount} Unlocked
               </span>
             </div>
 
@@ -195,11 +195,11 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center justify-between gap-1">
                       <h4 className="text-xs font-black text-slate-900 truncate">
-                        {badge.titleMr}
+                        {badge.title}
                       </h4>
                       {badge.isUnlocked ? (
                         <span className="px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 text-[9px] font-black uppercase">
-                          ✓ अनलॉक
+                          Unlocked
                         </span>
                       ) : (
                         <span className="text-[10px] font-mono font-bold text-slate-500">
@@ -209,7 +209,7 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
                     </div>
 
                     <p className="text-[11px] text-slate-500 leading-tight">
-                      {badge.descriptionMr}
+                      {badge.description}
                     </p>
 
                     {/* Progress Bar for Locked */}
@@ -232,10 +232,10 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
             <div className="space-y-0.5">
               <div className="text-xs font-black text-emerald-950 flex items-center gap-1.5">
                 <Sparkles className="w-4 h-4 text-emerald-600" />
-                <span>१० मित्रांना जोडा = १००% फी रिफंड!</span>
+                <span>Refer 10 Friends = 100% Fee Refund!</span>
               </div>
               <p className="text-[11px] text-emerald-800">
-                तुमचा रेफरल कोड: <strong className="font-mono">{currentUser.referralCode || `REF-${currentUser.mobile.slice(-6)}`}</strong>
+                Your Referral Code: <strong className="font-mono">{currentUser.referralCode || `REF-${currentUser.mobile.slice(-6)}`}</strong>
               </p>
             </div>
             <button
@@ -245,7 +245,7 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
               }}
               className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-xs"
             >
-              <span>रेफर पोर्टल उघडा</span>
+              <span>Open Refer Portal</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -254,10 +254,10 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
           <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs text-slate-600">
             <div className="flex items-center gap-1.5 font-bold text-slate-800">
               <Smartphone className="w-4 h-4 text-indigo-600" />
-              <span>सुरक्षित डिव्हाइस बाइंडिंग माहिती:</span>
+              <span>Bound Device Details:</span>
             </div>
             <p className="text-[11px] leading-relaxed">
-              डिव्हाइस: <strong className="font-mono">{currentUser.primaryDeviceName || "Default Device"}</strong> · 
+              Device: <strong className="font-mono">{currentUser.primaryDeviceName || "Default Device"}</strong> · 
               ID: <span className="font-mono text-slate-500">{currentUser.primaryDeviceId.slice(0, 16)}...</span>
             </p>
           </div>
@@ -271,7 +271,7 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
             className="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>लॉग आऊट (Logout)</span>
+            <span>Logout</span>
           </button>
 
           <button
@@ -279,7 +279,7 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
             onClick={onClose}
             className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-colors cursor-pointer"
           >
-            बंद करा
+            Close
           </button>
         </div>
       </div>

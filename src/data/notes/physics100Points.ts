@@ -4,7 +4,7 @@ export const getPhysics100Points = (noteId: string, chapter: string): ChapterPoi
   const points: ChapterPointItem[] = [];
 
   if (noteId.includes("rotational") || chapter.toLowerCase().includes("rotational")) {
-    const raw: [string, string, ChapterPointItem["category"], string?][] = [
+    const raw: [string, ChapterPointItem["category"], string?][] = [
       ["Angular displacement θ is measured in radians. 1 rev = 2π rad = 360°.", "Definition", "θ = s/r"],
       ["Angular velocity ω = dθ/dt. Vector direction is given by right-hand thumb rule along the axis of rotation.", "Concept", "ω = 2πn = 2π/T"],
       ["Linear velocity v and angular velocity relation: v = r ω (vector form: v = ω × r).", "Formula", "v = rω"],
@@ -111,8 +111,8 @@ export const getPhysics100Points = (noteId: string, chapter: string): ChapterPoi
       points.push({
         id: idx + 1,
         point: r[0],
-        category: r[2],
-        formula: r[3],
+        category: r[1],
+        formula: r[2],
         badge: idx < 15 ? "Core Formula" : idx < 40 ? "MI & Theorems" : idx < 70 ? "Rolling Dynamics" : "NEET/CET Trends"
       });
     });
@@ -144,12 +144,12 @@ export const generateGeneric100Points = (chapter: string, subject: string, noteI
       else if (i === 2) { en = "Work done in Isobaric process (constant pressure): W = P ΔV = n R ΔT."; formula = "W = P(V₂ - V₁)"; }
       else if (i === 3) { en = "Work done in Isothermal process (constant temp): W = n R T ln(V₂ / V₁) = 2.303 n R T log₁₀(P₁ / P₂)."; formula = "W = 2.303 nRT log(V₂/V₁)"; }
       else if (i === 4) { en = "Work done in Adiabatic process (ΔQ = 0): W = (P₁ V₁ - P₂ V₂) / (γ - 1) = n R (T₁ - T₂) / (γ - 1)."; formula = "W = (P₁V₁ - P₂V₂)/(γ - 1)"; }
-      else if (i === 5) { en = "Molar heat capacity at constant volume: C_v = (f/2) R. At constant pressure: C_p = C_v + R = (f/2 + 1) R."; स्थिर दाबाची C_p = C_v + R."; formula = "C_p - C_v = R"; }
+      else if (i === 5) { en = "Molar heat capacity at constant volume: C_v = (f/2) R. At constant pressure: C_p = C_v + R = (f/2 + 1) R."; formula = "C_p - C_v = R"; }
       else if (i === 6) { en = "Adiabatic index γ = C_p / C_v = 1 + 2/f. Monatomic gas γ = 5/3 = 1.67, Diatomic gas γ = 7/5 = 1.40."; formula = "γ = 1 + 2/f"; }
       else if (i === 7) { en = "Carnot Engine efficiency: η = 1 - (T_C / T_H) = 1 - (Q_C / Q_H). Temperatures MUST be in Kelvin."; formula = "η = 1 - T_2/T_1"; }
       else if (i === 8) { en = "RMS speed of gas molecules: v_rms = √(3 R T / M) = √(3 k_B T / m) = √(3 P / ρ)."; formula = "v_rms = √(3RT/M)"; }
-      else if (i === 9) { en = "Average speed: v_avg = √(8 R T / π M) ≈ 0.92 v_rms. Most probable speed: v_mp = √(2 R T / M) ≈ 0.816 v_rms."; सर्वाधिक संभाव्य वेग v_mp = √(2RT/M)."; formula = "v_mp < v_avg < v_rms"; }
-      else if (i === 10) { en = "Mean free path λ = 1 / (√2 π n d²), where n is number density and d is molecular diameter.", mr = "सरासरी मुक्त मार्ग λ = 1 / (√2 π n d²).", formula = "λ = 1/(√2 π n d²)" }
+      else if (i === 9) { en = "Average speed: v_avg = √(8 R T / π M) ≈ 0.92 v_rms. Most probable speed: v_mp = √(2 R T / M) ≈ 0.816 v_rms."; formula = "v_mp < v_avg < v_rms"; }
+      else if (i === 10) { en = "Mean free path λ = 1 / (√2 π n d²), where n is number density and d is molecular diameter."; formula = "λ = 1/(√2 π n d²)"; }
       else {
         en = `Thermodynamics & Kinetic Theory Point #${i}: Property, cyclic PV indicator diagrams, slope of adiabatic curve = γ × slope of isothermal curve, and entropy relations.`;
       }
@@ -163,7 +163,7 @@ export const generateGeneric100Points = (chapter: string, subject: string, noteI
       else if (i === 7) { en = "Kirchhoff's Current Law (KCL): Σ I_junction = 0 (Conservation of Charge)."; formula = "Σ I = 0"; }
       else if (i === 8) { en = "Kirchhoff's Voltage Law (KVL): Σ ΔV_loop = 0 (Conservation of Energy)."; formula = "Σ V = 0"; }
       else if (i === 9) { en = "Wheatstone Bridge balance condition: P / Q = R / S. Galvanometer current I_g = 0."; formula = "P/Q = R/S"; }
-      else if (i === 10) { en = "Potentiometer principle: Potential gradient k = V / L. Comparison of EMF: E₁ / E₂ = l₁ / l₂.", mr = "पोटेन्शियोमीटर तत्त्व: विभव प्रवणता k = V/L. EMF तुलना: E₁/E₂ = l₁/l₂.", formula = "E₁/E₂ = l₁/l₂" }
+      else if (i === 10) { en = "Potentiometer principle: Potential gradient k = V / L. Comparison of EMF: E₁ / E₂ = l₁ / l₂."; formula = "E₁/E₂ = l₁/l₂"; }
       else {
         en = `Electrostatics & Current Point #${i}: High-yield rule covering capacitor combinations, grouping of cells (series/parallel), temperature coefficient of resistance α, and meter bridge calculations.`;
       }

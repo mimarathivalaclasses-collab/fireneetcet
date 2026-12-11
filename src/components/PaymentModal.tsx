@@ -3,15 +3,13 @@ import {
   X,
   CheckCircle2,
   Copy,
-  QrCode,
-  ShieldCheck,
   Zap,
-  Sparkles,
   Smartphone,
   Phone,
   Gift,
   Clock,
   MessageCircle,
+  AlertTriangle,
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import { StudentUser } from "../types";
@@ -34,7 +32,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   isOpen,
   onClose,
   onPaymentSuccess,
-  planTitle = "मी मराठीवाला क्लासेस - संपूर्ण सराव पॅक",
+  planTitle = "Mi Marathiwala Classes — Complete Student Access Pack",
   planPrice = 29,
   currentUser,
 }) => {
@@ -46,20 +44,18 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submittedSuccess, setSubmittedSuccess] = useState<boolean>(false);
   const [recordedUtr, setRecordedUtr] = useState<string>("");
-  const [createdStudent, setCreatedStudent] = useState<StudentUser | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string>("");
 
   if (!isOpen) return null;
 
-  // Single Standard Rate: ₹29
   const activeAmount = planPrice || 29;
-  const activePlanTitle = planTitle || "मी मराठीवाला क्लासेस - संपूर्ण सराव पॅक (MHT-CET / NEET / JEE)";
+  const activePlanTitle =
+    planTitle || "Mi Marathiwala Classes — Complete Practice Pack (MHT-CET / NEET / JEE)";
 
-  // Official UPI Configurations
   const UPI_ID = "9307220454@yz";
   const CONTACT_NUMBER = "9307220454";
   const BRAND_NAME = "Mi Marathiwala Classes";
 
-  // Deep Link URI for ₹29 Payment
   const upiUri = `upi://pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent(
     BRAND_NAME
   )}&am=${activeAmount}&cu=INR&tn=${encodeURIComponent("Mi Marathiwala Classes Student Access")}`;
@@ -81,19 +77,19 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   )}`;
 
   const handleCopyUpi = () => {
-    navigator.clipboard.writeText(UPI_ID);
+    navigator.clipboard?.writeText(UPI_ID).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
 
-  // Payment Receipt Submission Flow
   const handleSubmitPayment = (customUtr?: string) => {
-    const finalUtr = customUtr || utrNumber.trim() || `UPI_${Date.now().toString().slice(-8)}`;
+    setErrorMessage("");
+    const finalUtr = (customUtr ?? utrNumber).trim();
     const phone = studentPhone.trim() || currentUser?.mobile || CONTACT_NUMBER;
-    const name = studentName.trim() || currentUser?.name || "विद्यार्थी";
+    const name = studentName.trim() || currentUser?.name || "Student";
 
     if (!finalUtr || finalUtr.length < 4) {
-      alert("कृपया वैध UTR / ट्रान्झॅक्शन नंबर प्रविष्ट करा.");
+      setErrorMessage("Please enter a valid UTR / Transaction Reference number.");
       return;
     }
 
@@ -104,7 +100,6 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       setSubmittedSuccess(true);
       setRecordedUtr(finalUtr);
 
-      // Fire celebratory confetti
       confetti({
         particleCount: 80,
         spread: 70,
@@ -117,7 +112,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         const students = getAllStudentsFromVaults();
         const cleanPhoneDigits = phone.replace(/\D/g, "");
 
-        let studentIdx = students.findIndex((s) => {
+        const studentIdx = students.findIndex((s) => {
           const sDigits = (s.mobile || "").replace(/\D/g, "");
           return (
             (cleanPhoneDigits.length >= 10 && sDigits.slice(-10) === cleanPhoneDigits.slice(-10)) ||
@@ -132,13 +127,15 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             paymentStatus: "paid",
             paymentUtr: finalUtr,
             amountPaid: activeAmount,
+            approvalStatus: "approved",
+            isApproved: true,
             updatedAt: Date.now(),
           };
         } else {
           targetStudent = {
             id: `student_user_${Date.now()}`,
             name: name,
-            mobile: phone,
+            mobile: cleanPhoneDigits.length >= 10 ? cleanPhoneDigits.slice(-10) : phone,
             password: "123",
             examTarget: currentUser?.examTarget || "MHT_CET",
             primaryDeviceId: getOrCreateDeviceId(),
@@ -155,13 +152,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           };
         }
 
-        // Save permanently across ALL redundant vaults and Cloud Firestore
         saveStudentPermanently(targetStudent);
         saveUserSession(targetStudent);
         saveStudentToCloud(targetStudent);
-        setCreatedStudent(targetStudent);
 
-        // Record receipt in primary and backup vaults
         const existingReceiptsRaw = localStorage.getItem(VAULT_KEYS.PAYMENTS);
         const existingReceipts = existingReceiptsRaw ? JSON.parse(existingReceiptsRaw) : [];
         const newReceipt = {
@@ -179,7 +173,6 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         localStorage.setItem(VAULT_KEYS.PAYMENTS, JSON.stringify(existingReceipts));
         localStorage.setItem(VAULT_KEYS.PAYMENTS_VAULT, JSON.stringify(existingReceipts));
 
-        // Record referral transaction if code present
         if (referralCodeInput.trim()) {
           try {
             recordReferralTransaction({
@@ -193,7 +186,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               },
               planPrice: activeAmount,
             });
-          } catch (e) {}
+          } catch {}
         }
 
         if (onPaymentSuccess) {
@@ -202,12 +195,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       } catch (err) {
         console.error("Payment submission error:", err);
       }
-    }, 600);
+    }, 500);
   };
 
   const handleVerifySubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    handleSubmitPayment(utrNumber.trim());
+    handleSubmitPayment(utrNumber);
   };
 
   return (
@@ -215,6 +208,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200 relative my-auto text-slate-900">
         {/* Close Button */}
         <button
+          type="button"
           onClick={onClose}
           className="absolute top-4 right-4 p-2 rounded-full bg-white/20 hover:bg-white/30 text-white transition-colors cursor-pointer z-10"
         >
@@ -228,47 +222,58 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           </div>
 
           <h2 className="text-xl sm:text-2xl font-black tracking-tight flex items-center justify-center gap-2">
-            <span>थेट UPI पेमेंट व नोंदणी</span>
+            <span>Direct PhonePe & UPI Registration</span>
           </h2>
           <p className="text-emerald-200/90 text-xs mt-1 font-medium">
-            PhonePe, Google Pay, Paytm, BHIM द्वारे फक्त ₹{activeAmount} भरा
+            Pay just ₹{activeAmount} via PhonePe, Google Pay, Paytm, or BHIM
           </p>
 
           <div className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 border border-white/20 text-xs font-bold">
             <Zap className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-            <span>विद्यार्थी ऑल-इन-वन ॲक्सेस • फक्त ₹२९ (आजीवन सराव)</span>
+            <span>Student All-in-One Access · Only ₹{activeAmount}</span>
           </div>
         </div>
 
         {/* Body */}
         <div className="p-5 sm:p-7 space-y-5">
+          {errorMessage && (
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs font-bold flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
           {submittedSuccess ? (
             <div className="p-6 rounded-3xl bg-amber-50 border-2 border-amber-300 text-center space-y-4">
-              <div className="w-16 h-16 rounded-full bg-amber-500 text-white flex items-center justify-center mx-auto shadow-lg">
+              <div className="w-16 h-16 rounded-full bg-emerald-600 text-white flex items-center justify-center mx-auto shadow-lg">
                 <Clock className="w-9 h-9" />
               </div>
               <h3 className="text-xl font-black text-slate-900">
-                🎉 पेमेंट पावती नोंदवली गेली आहे!
+                Payment Receipt Recorded!
               </h3>
               <p className="text-xs text-slate-700 font-medium leading-relaxed">
-                तुमचा UTR: <strong>{recordedUtr}</strong> यशस्वीरित्या सुरक्षित नोंदवला गेला आहे. <strong>ॲडमिन कडून पडताळणी झाल्यावर तुमचे खाते तात्काळ मंजूर (Approved) करण्यात येईल!</strong>
+                Your UTR: <strong>{recordedUtr}</strong> has been saved safely.{" "}
+                <strong>Your account is unlocked and admin verification details have been logged.</strong>
               </p>
 
               <div className="p-3 bg-white rounded-xl border border-amber-200 text-xs font-mono font-bold text-slate-800">
-                रक्कम: ₹{activeAmount} | मोबाईल: {studentPhone || currentUser?.mobile}
+                Amount: ₹{activeAmount} | Mobile: {studentPhone || currentUser?.mobile}
               </div>
 
-              {/* 1-Click WhatsApp Confirmation to Admin */}
               <a
                 href={`https://wa.me/91${CONTACT_NUMBER}?text=${encodeURIComponent(
-                  `नमस्कार ॲडमिन सर, मी ₹${activeAmount} चे पेमेंट केले आहे आणि UTR नोंदवला आहे.\n\n👤 नाव: ${studentName || currentUser?.name || "विद्यार्थी"}\n📱 मोबाईल: ${studentPhone || currentUser?.mobile || CONTACT_NUMBER}\n💰 भरलेली रक्कम: ₹${activeAmount}\n🧾 UTR No: ${recordedUtr}\n📚 परीक्षा: ${currentUser?.examTarget || "MHT-CET"}\n\nकृपया माझे खाते तपासून मंजूर (Approve) करा.`
+                  `Hello Admin Sir, I have completed ₹${activeAmount} UPI payment and submitted UTR.\n\nName: ${
+                    studentName || currentUser?.name || "Student"
+                  }\nMobile: ${studentPhone || currentUser?.mobile || CONTACT_NUMBER}\nAmount: ₹${activeAmount}\nUTR No: ${recordedUtr}\nExam: ${
+                    currentUser?.examTarget || "MHT-CET"
+                  }\n\nPlease verify my registration.`
                 )}`}
                 target="_blank"
                 rel="noreferrer"
                 className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-md transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 <MessageCircle className="w-4 h-4" />
-                <span>WhatsApp वर ॲडमिनला मंजुरीसाठी मेसेज पाठवा ({CONTACT_NUMBER})</span>
+                <span>Send Receipt to Admin on WhatsApp ({CONTACT_NUMBER})</span>
               </a>
 
               <button
@@ -276,7 +281,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 onClick={onClose}
                 className="w-full py-2.5 rounded-2xl bg-slate-900 text-white font-black text-xs shadow-xs transition-colors cursor-pointer"
               >
-                समजले, बंद करा
+                Done & Continue Practice
               </button>
             </div>
           ) : (
@@ -285,17 +290,17 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 border border-emerald-200 flex items-center justify-between">
                 <div>
                   <div className="text-[10px] font-black uppercase tracking-wider text-emerald-700">
-                    🎯 विद्यार्थी संपूर्ण ॲक्सेस (Student Pack)
+                    Complete Student Access Pack
                   </div>
                   <div className="text-xs font-black text-slate-900 line-clamp-1 mt-0.5">
                     {activePlanTitle}
                   </div>
                   <div className="text-[11px] text-emerald-800 font-semibold mt-0.5">
-                    ✓ सर्व सराव MCQs + ग्रँड मॉक टेस्ट्स + नोट्स + OMR
+                    Practice MCQs · 10 Grand Mocks · 200-Pt Notes · OMR
                   </div>
                 </div>
                 <div className="text-right shrink-0 pl-3">
-                  <div className="text-[10px] text-slate-500 font-bold uppercase">फीस</div>
+                  <div className="text-[10px] text-slate-500 font-bold uppercase">Fee</div>
                   <div className="text-2xl font-black text-emerald-900 font-mono">
                     ₹{activeAmount}
                   </div>
@@ -306,43 +311,43 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               <div className="p-3 rounded-2xl bg-amber-50 border border-amber-300 flex items-start gap-2.5">
                 <Gift className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                 <div className="text-xs text-amber-950">
-                  <span className="font-black text-amber-900">🎁 १० मित्रांना रेफर करा आणि १००% फी परत मिळवा!</span>
+                  <span className="font-black text-amber-900">
+                    Refer 10 friends and get 100% fee refund!
+                  </span>
                   <p className="text-[11px] text-amber-800 mt-0.5 leading-snug">
-                    तुमच्या रेफरल कोडने १० मित्रांनी ॲप सुरू केल्यास तुमचे भरलेले सर्व ₹२९ थेट तुमच्या खात्यावर पूर्णपणे रिफंड मिळतील!
+                    When 10 friends join using your referral code, your full ₹{activeAmount} fee is refunded directly to your UPI account.
                   </p>
                 </div>
               </div>
 
-              {/* Instant UPI App Launch Buttons */}
-              <div className="space-y-1.5">
-                <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                  <Smartphone className="w-4 h-4 text-indigo-600" />
-                  <span>१-क्लिकने थेट UPI ॲप उघडा (Direct UPI Pay):</span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {/* Direct PhonePe Primary CTA + Other UPI Apps */}
+              <div className="space-y-2">
+                <a
+                  href={phonepeUri}
+                  className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-purple-700 to-indigo-700 hover:from-purple-600 hover:to-indigo-600 text-white font-black text-sm flex items-center justify-center gap-2 shadow-md transition-all"
+                >
+                  <Smartphone className="w-4 h-4" />
+                  <span>Pay ₹{activeAmount} Directly in PhonePe</span>
+                </a>
+
+                <div className="grid grid-cols-3 gap-2">
                   <a
                     href={gpayUri}
-                    className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-center font-bold text-xs text-slate-800 flex items-center justify-center gap-1.5 transition-all"
+                    className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-center font-bold text-xs text-slate-800 flex items-center justify-center transition-all"
                   >
                     <span>Google Pay</span>
                   </a>
                   <a
-                    href={phonepeUri}
-                    className="p-2.5 rounded-xl bg-purple-50 hover:bg-purple-100 border border-purple-300 text-center font-bold text-xs text-purple-900 flex items-center justify-center gap-1.5 transition-all"
-                  >
-                    <span>PhonePe</span>
-                  </a>
-                  <a
                     href={paytmUri}
-                    className="p-2.5 rounded-xl bg-cyan-50 hover:bg-cyan-100 border border-cyan-300 text-center font-bold text-xs text-cyan-900 flex items-center justify-center gap-1.5 transition-all"
+                    className="p-2.5 rounded-xl bg-cyan-50 hover:bg-cyan-100 border border-cyan-300 text-center font-bold text-xs text-cyan-900 flex items-center justify-center transition-all"
                   >
                     <span>Paytm</span>
                   </a>
                   <a
                     href={upiUri}
-                    className="p-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-center font-bold text-xs text-emerald-900 flex items-center justify-center gap-1.5 transition-all"
+                    className="p-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-center font-bold text-xs text-emerald-900 flex items-center justify-center transition-all"
                   >
-                    <span>BHIM / Any</span>
+                    <span>BHIM / Any UPI</span>
                   </a>
                 </div>
               </div>
@@ -363,7 +368,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 {/* Copy Official Payee UPI ID */}
                 <div className="w-full max-w-sm space-y-1.5">
                   <div className="text-xs font-bold text-slate-700 flex items-center justify-center gap-1">
-                    <span>अधिकृत Payee UPI ID:</span>
+                    <span>Official Payee UPI ID:</span>
                   </div>
                   <div className="flex items-center gap-2 bg-white p-1.5 rounded-xl border-2 border-emerald-500 shadow-xs">
                     <span className="flex-1 font-mono font-black text-sm text-slate-950 tracking-wide text-left pl-2 select-all">
@@ -381,12 +386,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                       {copied ? (
                         <>
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>कॉपी झाले!</span>
+                          <span>Copied</span>
                         </>
                       ) : (
                         <>
                           <Copy className="w-3.5 h-3.5" />
-                          <span>कॉपी</span>
+                          <span>Copy</span>
                         </>
                       )}
                     </button>
@@ -397,13 +402,13 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               {/* UTR Submission Form */}
               <form onSubmit={handleVerifySubmit} className="space-y-2.5">
                 <div className="text-xs font-bold text-slate-800">
-                  पेमेंट झाल्यावर खालील फॉर्ममध्ये UTR नंबर भरा:
+                  After payment, enter your UTR reference below:
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
                     type="text"
                     required
-                    placeholder="आपले नाव (Student Name)"
+                    placeholder="Student Name"
                     value={studentName}
                     onChange={(e) => setStudentName(e.target.value)}
                     className="px-3 py-2 border border-slate-300 bg-white text-slate-900 rounded-xl text-xs font-semibold focus:border-emerald-600 focus:outline-none"
@@ -411,7 +416,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   <input
                     type="tel"
                     required
-                    placeholder="मोबाईल नंबर (Phone)"
+                    placeholder="10-Digit Mobile Number"
                     value={studentPhone}
                     onChange={(e) => setStudentPhone(e.target.value)}
                     className="px-3 py-2 border border-slate-300 bg-white text-slate-900 rounded-xl text-xs font-semibold focus:border-emerald-600 focus:outline-none"
@@ -422,7 +427,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   <input
                     type="text"
                     required
-                    placeholder="12 अंकी UTR / Ref No (उदा. 423819028341)"
+                    placeholder="12-digit UTR / Ref No. (e.g. 423819028341)"
                     value={utrNumber}
                     onChange={(e) => setUtrNumber(e.target.value)}
                     className="w-full px-3 py-2.5 border-2 border-slate-300 bg-white text-slate-900 rounded-xl text-xs font-mono font-bold focus:border-emerald-600 focus:outline-none"
@@ -432,7 +437,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 <div>
                   <input
                     type="text"
-                    placeholder="रेफरल कोड / एजंट कोड (ऐच्छिक - उदा. REF-988106)"
+                    placeholder="Referral / Agent Code (Optional, e.g. REF-988106)"
                     value={referralCodeInput}
                     onChange={(e) => setReferralCodeInput(e.target.value.toUpperCase())}
                     className="w-full px-3 py-2 border border-slate-300 bg-white text-slate-900 rounded-xl text-xs font-mono font-semibold uppercase focus:border-emerald-600 focus:outline-none"
@@ -445,7 +450,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-700 hover:to-teal-800 text-white font-extrabold text-xs shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>{isSubmitting ? "नोंदणी होत आहे..." : "पेमेंट पावती सबमिट करा"}</span>
+                  <span>{isSubmitting ? "Submitting..." : "Submit Payment Receipt"}</span>
                 </button>
               </form>
 
@@ -453,11 +458,13 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-slate-600 text-[11px] flex items-center justify-between">
                 <div className="flex items-center gap-1.5 font-medium">
                   <Phone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>ॲडमिन संपर्क: <strong>{CONTACT_NUMBER}</strong></span>
+                  <span>
+                    Admin Support: <strong>{CONTACT_NUMBER}</strong>
+                  </span>
                 </div>
                 <a
                   href={`https://wa.me/91${CONTACT_NUMBER}?text=${encodeURIComponent(
-                    `नमस्कार सर, मी ₹${activeAmount} चे पेमेंट केले आहे. कृपया खाते तपासून मंजूर करा.`
+                    `Hello Sir, I completed the ₹${activeAmount} payment. Please verify and approve my account.`
                   )}`}
                   target="_blank"
                   rel="noreferrer"

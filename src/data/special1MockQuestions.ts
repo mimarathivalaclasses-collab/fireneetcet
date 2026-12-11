@@ -1678,6 +1678,6 @@ export const SPECIAL_1_GRAND_TEST_ITEM: GrandMockTestItem = {
     "COEP Pune / VJTI Mumbai",
     "IIT Bombay / NIT Nagpur",
   ],
-  descriptionMr: "NEET, JEE आणि MHT-CET या तिन्ही प्रमुख स्पर्धा परीक्षांसाठी अत्यंत महत्त्वाचे १०० द्विभाषिक प्रश्न. भौतिकशास्त्र २५, रसायनशास्त्र २५, जीवशास्त्र २५ व गणित २५ प्रश्न सविस्तर स्पष्टीकरणासह!",
+  description: "100 high-yield special exam questions across NEET, JEE Main, and MHT-CET covering Physics (25), Chemistry (25), Biology (25), and Mathematics (25) with step-by-step solutions.",
   fixedQuestions: SPECIAL_1_QUESTIONS
 };

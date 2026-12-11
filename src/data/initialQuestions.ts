@@ -1356,7 +1356,7 @@ function deduplicateBaseQuestions(list: Question[]): Question[] {
   const out: Question[] = [];
   for (const q of list) {
     if (!q || !q.questionText) continue;
-    const textSig = `${q.questionText} ${q.questionTextMr || ""}`.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").slice(0, 160);
+    const textSig = q.questionText.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").slice(0, 160);
     const key = `${q.id}__${textSig}`;
     if (!seen.has(key) && !seen.has(textSig)) {
       seen.add(key);

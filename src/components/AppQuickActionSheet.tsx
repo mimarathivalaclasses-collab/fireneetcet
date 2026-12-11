@@ -36,6 +36,7 @@ export const AppQuickActionSheet: React.FC<AppQuickActionSheetProps> = ({
   mistakesCount = 0,
 }) => {
   const [isOpen, setIsOpen] = useState<boolean>(false);
+  const [sheetNotice, setSheetNotice] = useState<string | null>(null);
 
   const handleOpen = () => {
     triggerHaptic("medium");
@@ -45,28 +46,30 @@ export const AppQuickActionSheet: React.FC<AppQuickActionSheetProps> = ({
   const handleClose = () => {
     triggerHaptic("light");
     setIsOpen(false);
+    setSheetNotice(null);
   };
 
   const handleAction = (tab: NavigationTab) => {
     triggerHaptic("selection");
     onNavigate(tab);
     setIsOpen(false);
+    setSheetNotice(null);
   };
 
   const handleShare = () => {
     triggerHaptic("success");
-    const shareText = `🎯 Mi Marathiwala Classes (Ambad) - NCJ MOCK TEST APP\n🔥 MHT-CET, NEET & JEE Practice App! 10 Grand Mock Tests, Digital OMR & Notes!\n👉 Start Free Practice Now: ${window.location.origin}`;
+    const shareText = `Mi Marathiwala Classes (Ambad) - NCJ MOCK TEST APP\nMHT-CET, NEET & JEE Practice App! 10 Grand Mock Tests, Digital OMR & Notes.\nStart Practice: ${window.location.origin}`;
     if (navigator.share) {
       navigator.share({
         title: "NCJ MOCK TEST APP - Mi Marathiwala Classes",
         text: shareText,
         url: window.location.origin,
       }).catch(() => {});
+      setIsOpen(false);
     } else {
-      navigator.clipboard.writeText(shareText);
-      alert("App link copied! You can now paste and send it on WhatsApp.");
+      navigator.clipboard?.writeText(shareText).catch(() => {});
+      setSheetNotice("App link copied! Paste it into WhatsApp to share.");
     }
-    setIsOpen(false);
   };
 
   return (
@@ -79,7 +82,7 @@ export const AppQuickActionSheet: React.FC<AppQuickActionSheetProps> = ({
           aria-label="Quick App Menu"
           className="group flex items-center gap-2 px-3.5 py-2.5 rounded-full bg-gradient-to-r from-orange-600 via-amber-500 to-orange-600 text-white font-black text-xs shadow-xl shadow-orange-600/30 hover:shadow-orange-600/50 hover:scale-105 active:scale-90 transition-all duration-200 cursor-pointer border border-amber-300/40"
         >
-          <Sparkles className="w-4 h-4 animate-spin-slow text-amber-100" />
+          <Sparkles className="w-4 h-4 text-amber-100" />
           <span className="tracking-wide">Quick Menu</span>
           <ChevronUp className="w-3.5 h-3.5 group-hover:-translate-y-0.5 transition-transform" />
         </button>
@@ -127,6 +130,19 @@ export const AppQuickActionSheet: React.FC<AppQuickActionSheetProps> = ({
               </button>
             </div>
 
+            {sheetNotice && (
+              <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs font-bold flex items-center justify-between gap-2">
+                <span>{sheetNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setSheetNotice(null)}
+                  className="font-black cursor-pointer"
+                >
+                  ×
+                </button>
+              </div>
+            )}
+
             {/* Action Grid */}
             <div className="grid grid-cols-3 gap-2.5">
               {/* 1. Grand Tests */}
@@ -147,7 +163,7 @@ export const AppQuickActionSheet: React.FC<AppQuickActionSheetProps> = ({
                 className="flex flex-col items-center justify-center p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 transition-all active:scale-95 cursor-pointer"
               >
                 <BookOpen className="w-6 h-6 text-emerald-500 mb-1" />
-                <span className="text-xs font-black">100 Notes</span>
+                <span className="text-xs font-black">200-Pt Notes</span>
                 <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold">Revision Sheets</span>
               </button>
 

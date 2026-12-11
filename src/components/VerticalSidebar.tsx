@@ -345,7 +345,7 @@ export const VerticalSidebar: React.FC<VerticalSidebarProps> = ({
               <span>Master Admin Panel</span>
             </div>
             {pendingApprovalsCount > 0 && (
-              <span className="px-1.5 py-0.5 text-[10px] font-black bg-amber-400 text-slate-950 rounded-full animate-pulse">
+              <span className="px-1.5 py-0.5 text-[10px] font-black bg-amber-400 text-slate-950 rounded-full">
                 {pendingApprovalsCount}
               </span>
             )}

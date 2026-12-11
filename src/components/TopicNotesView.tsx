@@ -464,9 +464,9 @@ export const TopicNotesView: React.FC<TopicNotesViewProps> = ({
                           }`}
                         >
                           <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                          <span>💯 100 High-Yield Points</span>
+                          <span>200 High-Yield Points</span>
                           <span className="bg-white/20 text-white px-1.5 py-0.2 rounded-md text-[10px] ml-0.5">
-                            {note.points100?.length || 100}
+                            {note.points100?.length || 200}
                           </span>
                         </button>
 
@@ -496,7 +496,7 @@ export const TopicNotesView: React.FC<TopicNotesViewProps> = ({
                       </div>
 
                       <div className="text-[11px] font-bold text-slate-500 hidden sm:block">
-                        100 Points Revision Pack • MHT-CET / NEET / JEE
+                        200 Points Revision Pack • MHT-CET / NEET / JEE
                       </div>
                     </div>
 
@@ -507,7 +507,6 @@ export const TopicNotesView: React.FC<TopicNotesViewProps> = ({
                         chapterTitle={note.title}
                         subject={note.subject}
                         points={note.points100 || []}
-                        language="en"
                       />
                     )}
 
@@ -643,14 +642,14 @@ export const TopicNotesView: React.FC<TopicNotesViewProps> = ({
                     {/* Card Footer Single PDF Download Button */}
                     <div className="pt-2 flex items-center justify-between border-t border-slate-100 text-xs">
                       <span className="text-slate-500 font-semibold">
-                        💯 100 Points • {note.sections.length} Sections • {note.keyFormulasTable.length} Formulas
+                        {note.points100?.length || 200} Points · {note.sections.length} Sections · {note.keyFormulasTable.length} Formulas
                       </span>
                       <button
                         onClick={() => handleExportSinglePdf(note)}
                         className="px-4 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer hover:scale-105"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        <span>Download 100 Points PDF</span>
+                        <span>Download {note.points100?.length || 200} Points PDF</span>
                       </button>
                     </div>
                   </div>

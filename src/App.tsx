@@ -4,6 +4,7 @@ import {
   LanguageMode,
   NavigationTab,
   Question,
+  SubjectType,
   TestResultData,
   MistakeItem,
   StudentUser,
@@ -121,6 +122,12 @@ export default function App() {
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState<boolean>(false);
   const [isAdminDashboardOpen, setIsAdminDashboardOpen] = useState<boolean>(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
+  const [confirmModal, setConfirmModal] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
   const [deviceApprovalRequests, setDeviceApprovalRequests] = useState<DeviceApprovalRequest[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.DEVICE_REQUESTS);
@@ -169,6 +176,8 @@ export default function App() {
   // 4. Active View Navigation (Defaults to "home" guidance)
   const [activeTab, setActiveTab] = useState<NavigationTab>("home");
   const [historyStack, setHistoryStack] = useState<NavigationTab[]>([]);
+  const [practiceInitialSubject, setPracticeInitialSubject] = useState<SubjectType | "All">("All");
+  const [practiceInitialChapter, setPracticeInitialChapter] = useState<string>("All");
 
   // Active Referral Banner State (when someone opens a shared link)
   const [activeReferralBanner, setActiveReferralBanner] = useState<{ type: "agent" | "student"; code: string } | null>(() => {
@@ -257,6 +266,16 @@ export default function App() {
     setActiveTab(nextTab);
     setCurrentTestResult(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleNavigateToPractice = (subject?: SubjectType | "All", chapter?: string) => {
+    setPracticeInitialSubject(subject || "All");
+    setPracticeInitialChapter(chapter || "All");
+    if (activeTab !== "practice") {
+      handleNavigateTab("practice");
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   };
 
   const handleBackNavigation = () => {
@@ -398,10 +417,6 @@ export default function App() {
   }, [language]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.QUESTIONS, JSON.stringify(questions));
-  }, [questions]);
-
-  useEffect(() => {
     localStorage.setItem(
       STORAGE_KEYS.BOOKMARKS,
       JSON.stringify(Array.from(bookmarkedIds))
@@ -533,9 +548,12 @@ export default function App() {
   };
 
   const handleClearMistakes = () => {
-    if (window.confirm("Are you sure you want to clear all recorded mistakes?")) {
-      setMistakes([]);
-    }
+    setConfirmModal({
+      title: "Clear Recorded Mistakes?",
+      message: "Are you sure you want to clear all recorded mistakes from your notebook?",
+      confirmLabel: "Clear Mistakes",
+      onConfirm: () => setMistakes([]),
+    });
   };
 
   const handleUpdatePracticeStats = (subject: string, isCorrect: boolean) => {
@@ -598,7 +616,7 @@ export default function App() {
     const targetCount = config.questionCount || cleanQuestions.length;
     if (cleanQuestions.length < targetCount) {
       const seenSigs = new Set<string>(
-        cleanQuestions.map((q) => normalizeQuestionSignature(q.questionText, q.questionTextMr))
+        cleanQuestions.map((q) => normalizeQuestionSignature(q.questionText))
       );
       const deficit = targetCount - cleanQuestions.length;
       const topUp = buildGuaranteedNonRepeatingMock(
@@ -754,20 +772,25 @@ export default function App() {
   };
 
   const handleClearHistory = () => {
-    if (window.confirm("Are you sure you want to reset all test history and statistics?")) {
-      setTestHistory([]);
-      setPracticeStats({
-        totalAttempted: 0,
-        totalCorrect: 0,
-        totalWrong: 0,
-        subjectWise: {
-          Physics: { attempted: 0, correct: 0 },
-          Chemistry: { attempted: 0, correct: 0 },
-          Mathematics: { attempted: 0, correct: 0 },
-          Biology: { attempted: 0, correct: 0 },
-        },
-      });
-    }
+    setConfirmModal({
+      title: "Reset Test History?",
+      message: "Are you sure you want to reset all test history and performance statistics?",
+      confirmLabel: "Reset History",
+      onConfirm: () => {
+        setTestHistory([]);
+        setPracticeStats({
+          totalAttempted: 0,
+          totalCorrect: 0,
+          totalWrong: 0,
+          subjectWise: {
+            Physics: { attempted: 0, correct: 0 },
+            Chemistry: { attempted: 0, correct: 0 },
+            Mathematics: { attempted: 0, correct: 0 },
+            Biology: { attempted: 0, correct: 0 },
+          },
+        });
+      },
+    });
   };
 
   const unresolvedMistakesCount = mistakes.filter((m) => !m.resolved).length;
@@ -811,17 +834,22 @@ export default function App() {
   }, []);
 
   const handleLogout = () => {
-    if (window.confirm("Are you sure you want to log out from your account?")) {
-      clearUserSession();
-      try {
-        localStorage.removeItem(VAULT_KEYS.CURRENT_STUDENT);
-        localStorage.removeItem(VAULT_KEYS.CURRENT_USER_LEGACY);
-        localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
-        sessionStorage.clear();
-      } catch (e) {}
-      setCurrentUser(null);
-      setActiveTab("home");
-    }
+    setConfirmModal({
+      title: "Log Out?",
+      message: "Are you sure you want to log out from your account?",
+      confirmLabel: "Log Out",
+      onConfirm: () => {
+        clearUserSession();
+        try {
+          localStorage.removeItem(VAULT_KEYS.CURRENT_STUDENT);
+          localStorage.removeItem(VAULT_KEYS.CURRENT_USER_LEGACY);
+          localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+          sessionStorage.clear();
+        } catch (e) {}
+        setCurrentUser(null);
+        setActiveTab("home");
+      },
+    });
   };
 
   const handleStartDemoTest = (exam: ExamType, demoIndex: number = 1) => {
@@ -1136,6 +1164,10 @@ export default function App() {
                     onSelectExam={(exam) => setCurrentExam(exam)}
                     language={language}
                     onNavigate={handleNavigateTab}
+                    onNavigateToPractice={handleNavigateToPractice}
+                    totalQuestionsCount={questions.filter((q) => q.exam === currentExam).length}
+                    bookmarkCount={bookmarkedIds.size}
+                    mistakesCount={unresolvedMistakesCount}
                     currentUser={currentUser}
                     trialSecondsRemaining={trialSecondsRemaining}
                     onOpenAuthModal={() => setIsAuthModalOpen(true)}
@@ -1205,7 +1237,7 @@ export default function App() {
                     currentExam={currentExam}
                     language={language}
                     onNavigateToPractice={(subject, chapter) => {
-                      handleNavigateTab("practice");
+                      handleNavigateToPractice(subject || "All", chapter || "All");
                     }}
                     onBack={handleBackNavigation}
                   />
@@ -1217,6 +1249,8 @@ export default function App() {
                     currentExam={currentExam}
                     questions={questions}
                     language={language}
+                    initialSubject={practiceInitialSubject}
+                    initialChapter={practiceInitialChapter}
                     onToggleBookmark={handleToggleBookmark}
                     bookmarkedIds={bookmarkedIds}
                     onRecordAttempt={(subject, isCorrect) => {
@@ -1262,8 +1296,17 @@ export default function App() {
                 {/* 4. Digital OMR Sheet Mode */}
                 {activeTab === "omr" && (
                   <OmrSheetView
+                    questions={questions}
                     currentExam={currentExam}
                     language={language}
+                    bookmarkedIds={bookmarkedIds}
+                    onToggleBookmark={(id) => {
+                      const q = questions.find((item) => item.id === id);
+                      if (q) handleToggleBookmark(q);
+                    }}
+                    onRecordMistake={(q, selectedOpt) =>
+                      handleRecordMistake(q, selectedOpt, "Digital OMR Sheet")
+                    }
                     onBack={handleBackNavigation}
                   />
                 )}
@@ -1286,7 +1329,10 @@ export default function App() {
                     language={language}
                     currentExam={currentExam}
                     bookmarkedIds={bookmarkedIds}
-                    onToggleBookmark={handleToggleBookmark}
+                    onToggleBookmark={(id) => {
+                      const q = questions.find((item) => item.id === id);
+                      if (q) handleToggleBookmark(q);
+                    }}
                     onToggleResolveMistake={handleToggleResolveMistake}
                     onRemoveMistake={handleDeleteMistake}
                     onClearAllMistakes={handleClearMistakes}
@@ -1453,6 +1499,38 @@ export default function App() {
               </div>
             </div>
           </footer>
+          {/* In-App Confirmation Modal (Replaces window.confirm) */}
+          {confirmModal && (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs animate-in fade-in">
+              <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-700 space-y-4">
+                <h3 className="text-base font-black text-slate-900 dark:text-white">
+                  {confirmModal.title}
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {confirmModal.message}
+                </p>
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmModal(null)}
+                    className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      confirmModal.onConfirm();
+                      setConfirmModal(null);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black cursor-pointer shadow-xs"
+                  >
+                    {confirmModal.confirmLabel}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>

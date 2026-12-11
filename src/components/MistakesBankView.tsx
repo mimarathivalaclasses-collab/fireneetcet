@@ -45,6 +45,7 @@ export const MistakesBankView: React.FC<MistakesBankViewProps> = ({
   const [selectedSubject, setSelectedSubject] = useState<string>("all");
   const [filterStatus, setFilterStatus] = useState<"all" | "unresolved" | "resolved">("unresolved");
   const [searchQuery, setSearchQuery] = useState("");
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const filteredMistakes = useMemo(() => {
     return mistakes.filter((m) => {
@@ -284,18 +285,34 @@ export const MistakesBankView: React.FC<MistakesBankViewProps> = ({
           </div>
 
           {mistakes.length > 0 && (
-            <button
-              onClick={() => {
-                if (window.confirm("Are you sure? All recorded mistakes will be cleared.")) {
-                  onClearAllMistakes();
-                }
-              }}
-              className="px-2.5 py-1.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 font-bold text-xs flex items-center gap-1 transition-colors cursor-pointer"
-              title="Clear all mistakes"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Clear All</span>
-            </button>
+            confirmClear ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => {
+                    onClearAllMistakes();
+                    setConfirmClear(false);
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs cursor-pointer"
+                >
+                  Confirm Clear
+                </button>
+                <button
+                  onClick={() => setConfirmClear(false)}
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 font-bold text-xs cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={() => setConfirmClear(true)}
+                className="px-2.5 py-1.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 font-bold text-xs flex items-center gap-1 transition-colors cursor-pointer"
+                title="Clear all mistakes"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Clear All</span>
+              </button>
+            )
           )}
         </div>
       </div>

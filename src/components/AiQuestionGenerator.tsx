@@ -3,13 +3,9 @@ import {
   Sparkles,
   Loader2,
   CheckCircle2,
-  BookOpen,
   PlusCircle,
   Play,
-  RotateCcw,
   Zap,
-  GraduationCap,
-  Lightbulb,
   ArrowLeft,
 } from "lucide-react";
 import { ExamType, SubjectType, DifficultyLevel, LanguageMode, Question } from "../types";
@@ -33,7 +29,7 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
   const [chapter, setChapter] = useState<string>("All Chapters");
   const [customTopic, setCustomTopic] = useState<string>("");
   const [difficulty, setDifficulty] = useState<DifficultyLevel>("Medium");
-  const [language, setLanguage] = useState<LanguageMode>(initialLanguage);
+  const [language] = useState<LanguageMode>("en");
   const [count, setCount] = useState<number>(5);
   const [questionType, setQuestionType] = useState<string>("concept_and_numerical");
 
@@ -64,7 +60,7 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
           subject,
           chapter: chapterQuery,
           difficulty,
-          language,
+          language: initialLanguage || language,
           count,
           questionType,
         }),
@@ -75,10 +71,10 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
       if (data.success && Array.isArray(data.questions) && data.questions.length > 0) {
         setGeneratedQuestions(data.questions);
       } else {
-        setErrorMsg(data.error || "प्रश्न तयार करताना त्रुटी आली. कृपया पुन्हा प्रयत्न करा.");
+        setErrorMsg(data.error || "Failed to generate questions. Please try again.");
       }
-    } catch (err: any) {
-      setErrorMsg("सर्व्हरशी संपर्क होऊ शकला नाही. कृपया इंटरनेट तपासा.");
+    } catch {
+      setErrorMsg("Unable to connect to the server. Please check your internet connection.");
     } finally {
       setIsLoading(false);
     }
@@ -100,22 +96,22 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
               <button
                 onClick={onBack}
                 className="px-3 py-1 rounded-full bg-white/20 hover:bg-white/30 text-white text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ring-1 ring-white/30"
-                title="मागे जा"
+                title="Back"
               >
                 <ArrowLeft className="w-3.5 h-3.5 text-amber-300" />
-                <span>← मागे जा</span>
+                <span>Back</span>
               </button>
             )}
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/20 text-purple-300 text-xs font-semibold border border-purple-400/30">
               <Sparkles className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />
-              <span>AI पॉवर्ड अमर्याद प्रश्न बँक (Unlimited AI Questions)</span>
+              <span>AI Question Generator</span>
             </div>
           </div>
           <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            कोणत्याही विषयावर आणि अध्यायावर झटपट नवीन MCQs तयार करा
+            Generate Fresh Exam-Grade MCQs on Any Chapter Instantly
           </h2>
           <p className="text-xs sm:text-sm text-purple-200/90 leading-relaxed">
-            NEET, JEE आणि MHT-CET साठी मराठी व इंग्रजीत सविस्तर स्टेप-बाय-स्टेप स्पष्टीकरणे, सूत्रे आणि काठिण्य पातळीसह हजारो ताजे प्रश्न जनरेट करा.
+            Create original English NEET, JEE Main, and MHT-CET multiple-choice questions complete with key formulas and step-by-step explanations.
           </p>
         </div>
 
@@ -127,13 +123,13 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
       {/* Generator Form */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 space-y-6 shadow-xs">
         <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider border-b border-slate-100 pb-3">
-          नवीन प्रश्नांचे निकष निवडा (Customize Question Parameters)
+          Customize Question Parameters
         </h3>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 text-xs">
           {/* Exam Selection */}
           <div className="space-y-1.5">
-            <label className="block font-bold text-slate-700">परीक्षा (Target Exam):</label>
+            <label className="block font-bold text-slate-700">Target Exam:</label>
             <div className="grid grid-cols-3 gap-1.5">
               {(["NEET", "JEE_MAIN", "MHT_CET"] as ExamType[]).map((e) => (
                 <button
@@ -141,7 +137,6 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
                   type="button"
                   onClick={() => {
                     setExam(e);
-                    // Reset subject if not available in target exam
                     const subs = getSubjectsForExam(e);
                     if (!subs.includes(subject)) {
                       setSubject(subs[0]);
@@ -161,7 +156,7 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
 
           {/* Subject Selection */}
           <div className="space-y-1.5">
-            <label className="block font-bold text-slate-700">विषय (Subject):</label>
+            <label className="block font-bold text-slate-700">Subject:</label>
             <select
               value={subject}
               onChange={(e) => {
@@ -180,13 +175,13 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
 
           {/* Chapter Selection */}
           <div className="space-y-1.5">
-            <label className="block font-bold text-slate-700">अध्याय (Chapter):</label>
+            <label className="block font-bold text-slate-700">Chapter:</label>
             <select
               value={chapter}
               onChange={(e) => setChapter(e.target.value)}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-800 font-medium focus:outline-hidden focus:ring-2 focus:ring-purple-500"
             >
-              <option value="All Chapters">सर्व अध्याय (Mixed Chapters)</option>
+              <option value="All Chapters">Mixed Chapters</option>
               {availableChapters.map((ch) => (
                 <option key={ch.name} value={ch.name}>
                   {ch.name}
@@ -198,20 +193,20 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
           {/* Custom Specific Topic */}
           <div className="space-y-1.5">
             <label className="block font-bold text-slate-700">
-              किंवा विशिष्ट सब-टॉपिक (Optional Custom Topic):
+              Custom Sub-Topic (Optional):
             </label>
             <input
               type="text"
               value={customTopic}
               onChange={(e) => setCustomTopic(e.target.value)}
-              placeholder="उदा. Rolling on incline, Cannizzaro, Integrals..."
+              placeholder="e.g., Rolling on incline, Cannizzaro, Integrals..."
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-800 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-purple-500"
             />
           </div>
 
           {/* Difficulty Level */}
           <div className="space-y-1.5">
-            <label className="block font-bold text-slate-700">काठिण्य पातळी (Difficulty):</label>
+            <label className="block font-bold text-slate-700">Difficulty:</label>
             <div className="grid grid-cols-3 gap-1.5">
               {(["Easy", "Medium", "Hard"] as DifficultyLevel[]).map((d) => (
                 <button
@@ -224,32 +219,7 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
                       : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
                   }`}
                 >
-                  {d === "Easy" ? "सोपे" : d === "Medium" ? "मध्यम" : "कठीण"}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Language Preference */}
-          <div className="space-y-1.5">
-            <label className="block font-bold text-slate-700">भाषा (Language):</label>
-            <div className="grid grid-cols-3 gap-1.5">
-              {[
-                { id: "bilingual", label: "द्विभाषिक" },
-                { id: "mr", label: "मराठी" },
-                { id: "en", label: "English" },
-              ].map((l) => (
-                <button
-                  key={l.id}
-                  type="button"
-                  onClick={() => setLanguage(l.id as any)}
-                  className={`py-2 px-1 rounded-xl font-bold border transition-all text-center ${
-                    language === l.id
-                      ? "bg-purple-600 text-white border-purple-600 shadow-xs"
-                      : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
-                  }`}
-                >
-                  {l.label}
+                  {d}
                 </button>
               ))}
             </div>
@@ -257,7 +227,7 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
 
           {/* Question Count */}
           <div className="space-y-1.5">
-            <label className="block font-bold text-slate-700">प्रश्नांची संख्या (Count):</label>
+            <label className="block font-bold text-slate-700">Question Count:</label>
             <div className="grid grid-cols-3 gap-1.5">
               {[3, 5, 10].map((c) => (
                 <button
@@ -277,9 +247,9 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
           </div>
 
           {/* Question Type */}
-          <div className="space-y-1.5 sm:col-span-2">
-            <label className="block font-bold text-slate-700">प्रश्नांचे स्वरूप (Question Nature):</label>
-            <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
+            <label className="block font-bold text-slate-700">Question Style:</label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setQuestionType("concept_and_numerical")}
@@ -289,7 +259,7 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
                     : "bg-slate-50 border-slate-200 text-slate-700"
                 }`}
               >
-                संकल्पना + संख्यात्मक (Numerical & Conceptual)
+                Conceptual & Numerical Mix
               </button>
               <button
                 type="button"
@@ -300,7 +270,7 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
                     : "bg-slate-50 border-slate-200 text-slate-700"
                 }`}
               >
-                मागील वर्षांच्या परीक्षा पॅटर्न (PYQ High-Yield)
+                High-Yield PYQ Exam Pattern
               </button>
             </div>
           </div>
@@ -312,23 +282,22 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
             id="btn-generate-ai-mcqs"
             disabled={isLoading}
             onClick={handleGenerate}
-            className="w-full py-4 rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full py-4 rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             {isLoading ? (
               <>
                 <Loader2 className="w-5 h-5 animate-spin" />
-                <span>AI द्वारा नवीन प्रश्न तयार होत आहेत... कृपया काही सेकंद थांबा</span>
+                <span>Generating fresh questions... Please wait a moment</span>
               </>
             ) : (
               <>
                 <Sparkles className="w-5 h-5 text-amber-300 fill-amber-300" />
-                <span>नवीन प्रश्न जनरेट करा (Generate {count} MCQs with AI)</span>
+                <span>Generate {count} New MCQs</span>
               </>
             )}
           </button>
         </div>
 
-        {/* Error message */}
         {errorMsg && (
           <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium">
             {errorMsg}
@@ -342,9 +311,9 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <div>
               <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
                 <h3 className="text-base font-bold text-slate-900">
-                  तयार झालेले नवीन {generatedQuestions.length} प्रश्न
+                  Generated {generatedQuestions.length} New Questions
                 </h3>
               </div>
               <p className="text-xs text-slate-500">
@@ -352,13 +321,12 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
               </p>
             </div>
 
-            {/* Action buttons */}
             <div className="flex items-center gap-2">
               <button
                 id="btn-save-ai-questions"
                 disabled={isSaved}
                 onClick={() => handleSaveToBank(false)}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                   isSaved
                     ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
                     : "bg-slate-900 hover:bg-slate-800 text-white shadow-xs"
@@ -367,12 +335,12 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
                 {isSaved ? (
                   <>
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span>प्रश्न बँकेत जोडले गेले!</span>
+                    <span>Saved to Bank!</span>
                   </>
                 ) : (
                   <>
                     <PlusCircle className="w-4 h-4" />
-                    <span>प्रश्न बँकेत सेव्ह करा</span>
+                    <span>Save to Question Bank</span>
                   </>
                 )}
               </button>
@@ -380,15 +348,14 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
               <button
                 id="btn-practice-ai-questions-now"
                 onClick={() => handleSaveToBank(true)}
-                className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-xs flex items-center gap-1.5 transition-colors"
+                className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Play className="w-4 h-4 fill-white" />
-                <span>आता लगेच सराव करा</span>
+                <span>Practice Now</span>
               </button>
             </div>
           </div>
 
-          {/* List of generated questions */}
           <div className="space-y-6">
             {generatedQuestions.map((q, idx) => (
               <div
@@ -397,21 +364,15 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
               >
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-bold text-purple-900 bg-purple-100 px-2.5 py-0.5 rounded-md">
-                    प्रश्न {idx + 1}
+                    Question {idx + 1}
                   </span>
                   <span className="text-[11px] font-semibold text-slate-500">
-                    योग्य उत्तर: पर्याय {String.fromCharCode(65 + q.correctOption)}
+                    Answer: Option {String.fromCharCode(65 + q.correctOption)}
                   </span>
                 </div>
 
                 <div className="text-sm font-semibold text-slate-900">{q.questionText}</div>
-                {q.questionTextMr && (
-                  <div className="text-xs text-slate-700 bg-amber-50/60 p-2.5 rounded-lg border border-amber-100">
-                    <strong>मराठी:</strong> {q.questionTextMr}
-                  </div>
-                )}
 
-                {/* Options */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                   {q.options.map((opt, optI) => {
                     const isCorrect = optI === q.correctOption;
@@ -428,7 +389,7 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
                         <span>{opt}</span>
                         {isCorrect && (
                           <span className="ml-auto text-[10px] text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-sm">
-                            योग्य
+                            Correct
                           </span>
                         )}
                       </div>
@@ -436,19 +397,13 @@ export const AiQuestionGenerator: React.FC<AiQuestionGeneratorProps> = ({
                   })}
                 </div>
 
-                {/* Formula & Solution */}
                 <div className="p-3 rounded-xl bg-white border border-slate-200 space-y-1.5 text-xs">
                   {q.formula && (
                     <div className="font-mono text-[11px] text-blue-800 font-semibold">
-                      सूत्र: {q.formula}
+                      Formula: {q.formula}
                     </div>
                   )}
                   <p className="text-slate-700 leading-relaxed">{q.explanation}</p>
-                  {q.explanationMr && (
-                    <p className="text-amber-900 bg-amber-50/50 p-2 rounded-md leading-relaxed text-[11px]">
-                      {q.explanationMr}
-                    </p>
-                  )}
                 </div>
               </div>
             ))}

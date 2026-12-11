@@ -270,6 +270,7 @@ export interface GrandMockTestItem {
     marks: number;
   }[];
   predictedCollegeTargets: string[];
+  description?: string;
   fixedQuestions?: Question[];
 }
 

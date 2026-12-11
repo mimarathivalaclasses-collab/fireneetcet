@@ -137,7 +137,6 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
   const [showCreateTestModal, setShowCreateTestModal] = useState<boolean>(false);
   const [createTestMode, setCreateTestMode] = useState<"random_bank" | "excel_upload" | "word_paste">("random_bank");
   const [newTestTitle, setNewTestTitle] = useState<string>("");
-  const [newTestTitleMr, setNewTestTitleMr] = useState<string>("");
   const [newTestExam, setNewTestExam] = useState<ExamType>("MHT_CET");
   const [newTestSubject, setNewTestSubject] = useState<SubjectType | "All">("All");
   const [newTestBatch, setNewTestBatch] = useState<string>("All Batches");
@@ -215,14 +214,13 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
         setNewTestQuestionsCount(result.questions.length);
         if (!newTestTitle) {
           setNewTestTitle(`Uploaded Test (${result.questions.length} Questions)`);
-          setNewTestTitleMr(`अपलोड केलेली टेस्ट (${result.questions.length} प्रश्न)`);
         }
-        showToast(`🎉 एक्सेल फाईलमधून ${result.questions.length} प्रश्न यशस्वीरित्या वाचले!`);
+        showToast(`Loaded ${result.questions.length} questions from Excel file!`);
       } else {
-        setUploadErrors(result.errors.length > 0 ? result.errors : ["कोणतेही वैध प्रश्न सापडले नाहीत."]);
+        setUploadErrors(result.errors.length > 0 ? result.errors : ["No valid questions found."]);
       }
     } catch (err: any) {
-      setUploadErrors([`त्रुटी: ${err?.message || "File parse error"}`]);
+      setUploadErrors([`Error: ${err?.message || "File parse error"}`]);
     } finally {
       setIsParsingFile(false);
     }
@@ -231,7 +229,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
   // Handle Word / Text paste parsing
   const handleParsePastedWordText = () => {
     if (!pastedWordText.trim()) {
-      showToast("कृपया वर्ड फाईलमधील मजकूर पेस्ट करा.");
+      showToast("Please paste question text from your Word or document file.");
       return;
     }
 
@@ -247,11 +245,10 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
       setNewTestQuestionsCount(result.questions.length);
       if (!newTestTitle) {
         setNewTestTitle(`Word Question Bank Test (${result.questions.length} Q)`);
-        setNewTestTitleMr(`वर्ड प्रश्न बँक टेस्ट (${result.questions.length} प्रश्न)`);
       }
-      showToast(`🎉 वर्ड मजकुरामधून ${result.questions.length} प्रश्न डिजिटल फॉरमॅटमध्ये रूपांतरित झाले!`);
+      showToast(`Converted ${result.questions.length} questions from pasted text!`);
     } else {
-      setUploadErrors(result.errors.length > 0 ? result.errors : ["प्रश्न फॉरमॅट ओळखता आला नाही."]);
+      setUploadErrors(result.errors.length > 0 ? result.errors : ["Could not recognize question format."]);
     }
   };
 
@@ -261,9 +258,9 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
     if (adminPassInput === profile.adminPasscode || adminPassInput === "admin123" || adminPassInput === "class2026") {
       setIsAdminUnlocked(true);
       setAdminPassError("");
-      showToast("क्लासेस संचालक डॅशबोर्ड अनलॉक झाला आहे!");
+      showToast("Institute Director dashboard unlocked!");
     } else {
-      setAdminPassError("चुकीचा पासवर्ड! कृपया योग्य ॲडमिन पासवर्ड टाका.");
+      setAdminPassError("Incorrect passcode! Please enter the valid admin passcode.");
     }
   };
 
@@ -271,7 +268,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
   const handleStudentLogin = (rollOrPhone: string) => {
     const clean = rollOrPhone.trim().toLowerCase();
     if (!clean) {
-      setStudentLoginError("कृपया रोल नंबर किंवा मोबाईल नंबर टाका");
+      setStudentLoginError("Please enter your roll number or mobile number.");
       return;
     }
     const found = students.find(
@@ -281,9 +278,9 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
       setCurrentStudent(found);
       setStoredLoggedInstituteStudent(found);
       setStudentLoginError("");
-      showToast(`स्वागत आहे, ${found.name}!`);
+      showToast(`Welcome, ${found.name}!`);
     } else {
-      setStudentLoginError("या रोल नंबरचा विद्यार्थी सापडला नाही. शिक्षकांशी संपर्क साधा किंवा खालील डेमो विद्यार्थ्यांपैकी निवडा.");
+      setStudentLoginError("No student found with this roll number. Contact faculty or select from quick login below.");
     }
   };
 
@@ -291,14 +288,14 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
   const handleStudentLogout = () => {
     setCurrentStudent(null);
     setStoredLoggedInstituteStudent(null);
-    showToast("विद्यार्थी लॉगिन समाप्त झाले.");
+    showToast("Logged out from student portal.");
   };
 
   // Bulk Students Generator (Scale to 2,000 students)
   const handleBulkGenerateStudents = (addCount: number) => {
     const currentCount = students.length;
     if (currentCount >= profile.maxStudentsLimit) {
-      showToast(`आपली कमाल क्षमता ${profile.maxStudentsLimit} पूर्ण भरली आहे!`);
+      showToast(`Maximum capacity of ${profile.maxStudentsLimit} students reached!`);
       return;
     }
     const safeAdd = Math.min(addCount, profile.maxStudentsLimit - currentCount);
@@ -307,14 +304,14 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
     const updated = [...students, ...generated];
     setStudents(updated);
     saveStoredInstituteStudents(updated);
-    showToast(`यशस्वीरित्या ${safeAdd} नवीन विद्यार्थी नोंदणीकृत झाले! एकूण विद्यार्थी: ${updated.length}`);
+    showToast(`Added ${safeAdd} students successfully! Total students: ${updated.length}`);
   };
 
   // Create Single Student
   const handleCreateSingleStudent = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newStudentName.trim() || !newStudentRoll.trim()) {
-      showToast("कृपया नाव आणि रोल नंबर भरा.");
+      showToast("Please enter both student name and roll number.");
       return;
     }
     const cleanPhone = newStudentMobile.trim() || `98${Math.floor(10000000 + Math.random() * 90000000)}`;
@@ -344,8 +341,8 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
       password: "123",
       role: "student",
       examTarget: newStudentExam,
-      className: profile.nameMr || profile.name,
-      coachingClass: profile.nameMr || profile.name,
+      className: profile.name,
+      coachingClass: profile.name,
       instituteId: profile.id,
       instituteCode: profile.instituteCode,
       primaryDeviceId: getOrCreateDeviceId(),
@@ -363,7 +360,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
     setNewStudentName("");
     setNewStudentRoll("");
     setNewStudentMobile("");
-    showToast(`विद्यार्थी ${newSt.name} (${newSt.rollNo}) ॲड झाला व लॉगिन सुरक्षित झाले! (डिफॉल्ट पासवर्ड: 123)`);
+    showToast(`Student ${newSt.name} (${newSt.rollNo}) added and saved! Default passcode: 123`);
   };
 
   // Helper to open Add Student modal with auto-suggested roll number
@@ -386,14 +383,14 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
     } else {
       deleteStudentPermanently(id);
     }
-    showToast("विद्यार्थी हटवला गेला.");
+    showToast("Student removed.");
   };
 
   // Create New Weekly Test
   const handleCreateNewTest = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTestTitle.trim()) {
-      showToast("कृपया चाचणीचे शीर्षक भरा.");
+      showToast("Please enter a test title.");
       return;
     }
 
@@ -435,7 +432,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
     }
 
     if (selectedQ.length === 0) {
-      showToast("कृपया किमान १ प्रश्न निवडा किंवा फाईल अपलोड करा.");
+      showToast("Please select at least 1 question or upload a file.");
       return;
     }
 
@@ -451,11 +448,10 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
       instituteId: profile.id,
       testCode: `WT-${Math.floor(10 + Math.random() * 90)}-${newTestSubject.substring(0, 3).toUpperCase()}`,
       title: newTestTitle.trim(),
-      titleMr: newTestTitleMr.trim() || newTestTitle.trim(),
       exam: newTestExam,
       subject: newTestSubject,
-      chapters: newTestChapters.length > 0 ? newTestChapters : ["All Chapters - सर्व घटक"],
-      topicsDescription: "साप्ताहिक चाचणी - सर्व महत्त्वाचे घटक व न्यूमेरिकल्स",
+      chapters: newTestChapters.length > 0 ? newTestChapters : ["All Chapters"],
+      topicsDescription: "Weekly Assessment — High-yield concepts & numericals",
       batchAssigned: newTestBatch,
       scheduledDate: new Date().toISOString().split("T")[0],
       durationMinutes: newTestDurationMin,
@@ -478,17 +474,16 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
     saveStoredInstituteWeeklyTests(updated);
     setShowCreateTestModal(false);
     setNewTestTitle("");
-    setNewTestTitleMr("");
     setUploadedQuestions([]);
     setPastedWordText("");
     setUploadErrors([]);
-    showToast(`साप्ताहिक चाचणी "${newTest.title}" (${selectedQ.length} प्रश्न) तयार झाली!`);
+    showToast(`Weekly test "${newTest.title}" (${selectedQ.length} questions) created!`);
   };
 
   // Approve student requesting to join this class
   const handleApprovePendingStudent = (st: StudentUser) => {
     if (students.length >= profile.maxStudentsLimit) {
-      showToast(`आपली कमाल क्षमता ${profile.maxStudentsLimit} पूर्ण भरली आहे!`);
+      showToast(`Maximum capacity of ${profile.maxStudentsLimit} students reached!`);
       return;
     }
 
@@ -525,20 +520,20 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
       console.error(e);
     }
 
-    showToast(`विद्यार्थी ${st.name} रोल नंबर ${nextRoll} सह मंजूर झाला!`);
+    showToast(`Student ${st.name} approved with Roll No ${nextRoll}!`);
   };
 
   // Launch Weekly Test for Student
   const handleLaunchWeeklyTest = (test: InstituteWeeklyTest) => {
     onStartCustomTest({
-      title: `${profile.name} : ${test.titleMr || test.title}`,
+      title: `${profile.name} : ${test.title}`,
       exam: test.exam,
       subject: test.subject,
       durationMinutes: test.durationMinutes,
       selectedQuestions: test.questions,
       perQuestionTimerSeconds: test.perQuestionTimerSeconds,
       enforcePerQuestionTimer: test.enforcePerQuestionTimer,
-      instituteName: profile.nameMr || profile.name,
+      instituteName: profile.name,
     });
   };
 
@@ -547,7 +542,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
     const updated = weeklyTests.filter((t) => t.id !== testId);
     setWeeklyTests(updated);
     saveStoredInstituteWeeklyTests(updated);
-    showToast("चाचणी हटवली गेली.");
+    showToast("Test deleted.");
   };
 
   return (
@@ -572,30 +567,30 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                 <button
                   onClick={onBack}
                   className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ring-1 ring-white/20"
-                  title="मागे जा"
+                  title="Back"
                 >
                   <ArrowLeft className="w-3.5 h-3.5 text-amber-400" />
-                  <span>← मागे जा</span>
+                  <span>Back</span>
                 </button>
               )}
               <span className="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-xs">
                 <Building2 className="w-3.5 h-3.5" />
-                <span>अधिकृत क्लासेस पोर्टल (Institute Hub)</span>
+                <span>Official Institute Hub</span>
               </span>
               <span className="px-3 py-1 rounded-full bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 text-xs font-mono font-bold">
-                कोड: {profile.instituteCode}
+                Code: {profile.instituteCode}
               </span>
               <span className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-bold flex items-center gap-1">
                 <Users className="w-3 h-3" />
-                <span>{students.length} / {profile.maxStudentsLimit} विद्यार्थी क्षमता</span>
+                <span>{students.length} / {profile.maxStudentsLimit} Student Capacity</span>
               </span>
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              {profile.nameMr}
+              {profile.name}
             </h1>
             <p className="text-sm text-indigo-200/80 font-medium">
-              संचालक: {profile.directorName} • {profile.city} • संपर्क: {profile.contactNumber}
+              Director: {profile.directorName} • {profile.city} • Contact: {profile.contactNumber}
             </p>
           </div>
 
@@ -604,10 +599,10 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
             <button
               onClick={handleOpenAddStudentModal}
               className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-lg transition-all cursor-pointer hover:scale-105 border border-emerald-300"
-              title="नवीन विद्यार्थी जोडा"
+              title="Add New Student"
             >
               <UserPlus className="w-4 h-4 text-slate-950" />
-              <span>+ विद्यार्थी जोडा (Add Student)</span>
+              <span>+ Add Student</span>
             </button>
 
             <div className="flex items-center bg-slate-900/80 p-1.5 rounded-2xl border border-indigo-400/40 shadow-inner">
@@ -620,7 +615,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                 }`}
               >
                 <GraduationCap className="w-4 h-4" />
-                <span>विद्यार्थी लॉगिन (Student)</span>
+                <span>Student Login</span>
               </button>
               <button
                 onClick={() => setActiveRole("teacher_admin")}
@@ -631,23 +626,23 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                 }`}
               >
                 <Lock className="w-4 h-4" />
-                <span>क्लासेस Admin / शिक्षक</span>
+                <span>Faculty / Admin</span>
               </button>
             </div>
           </div>
         </div>
 
         {/* Announcement Notice Banner */}
-        {profile.bannerNoticeMr && (
+        {profile.bannerNotice && (
           <div className="mt-5 p-3.5 rounded-2xl bg-amber-500/15 border border-amber-400/30 text-amber-200 text-xs sm:text-sm font-medium flex items-center gap-2.5">
             <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
-            <span>{profile.bannerNoticeMr}</span>
+            <span>{profile.bannerNotice}</span>
           </div>
         )}
       </div>
 
       {/* ======================================================== */}
-      {/* 1. STUDENT VIEW (विद्यार्थी पोर्टल) */}
+      {/* 1. STUDENT VIEW */}
       {/* ======================================================== */}
       {activeRole === "student" && (
         <div className="space-y-6">
@@ -659,13 +654,13 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                 <div className="space-y-2">
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold">
                     <LogIn className="w-3.5 h-3.5" />
-                    <span>क्लासेस विद्यार्थी पडताळणी</span>
+                    <span>Student Verification</span>
                   </div>
                   <h2 className="text-xl sm:text-2xl font-black text-slate-900">
-                    तुमचा रोल नंबर किंवा मोबाईल नंबर टाका
+                    Enter your Roll Number or Mobile Number
                   </h2>
                   <p className="text-sm text-slate-600">
-                    {profile.nameMr} मधील तुमच्या अधिकृत रोल नंबरने लॉगिन करा आणि साप्ताहिक परीक्षा द्या.
+                    Log in with your official {profile.name} roll number to access weekly tests.
                   </p>
                 </div>
 
@@ -678,13 +673,13 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                 >
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      रोल नंबर किंवा नोंदणीकृत मोबाईल (Roll No / Mobile)
+                      Roll Number or Registered Mobile
                     </label>
                     <div className="relative">
                       <Search className="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                       <input
                         type="text"
-                        placeholder="उदा. R-1001 किंवा 9876543210"
+                        placeholder="e.g. R-1001 or 9876543210"
                         value={studentRollInput}
                         onChange={(e) => setStudentRollInput(e.target.value)}
                         className="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-slate-200 focus:border-indigo-600 focus:outline-hidden text-sm font-semibold text-slate-900"
@@ -703,18 +698,18 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                     className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer hover:scale-[1.01]"
                   >
                     <LogIn className="w-4 h-4" />
-                    <span>लॉगिन करा व परीक्षा सुरू करा</span>
+                    <span>Login &amp; Start Test</span>
                   </button>
 
                   <div className="pt-2 flex items-center justify-between">
-                    <span className="text-xs text-slate-500 font-medium">तुमचे नाव रोस्टरमध्ये नाही का?</span>
+                    <span className="text-xs text-slate-500 font-medium">Not in the roster yet?</span>
                     <button
                       type="button"
                       onClick={handleOpenAddStudentModal}
                       className="text-xs font-black text-emerald-600 hover:text-emerald-700 flex items-center gap-1 cursor-pointer underline underline-offset-2"
                     >
                       <UserPlus className="w-3.5 h-3.5" />
-                      <span>+ नवीन विद्यार्थी नोंदणी / Add Student</span>
+                      <span>+ Register / Add Student</span>
                     </button>
                   </div>
                 </form>
@@ -723,10 +718,10 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                 <div className="pt-4 border-t border-slate-100 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-slate-500 uppercase tracking-wider">
-                      ⚡ १-क्लिक जलद निवड (नोंदणीकृत २००० विद्यार्थ्यांपैकी नमुना):
+                      Quick 1-Click Select (Sample Registered Students):
                     </span>
                     <span className="text-xs text-indigo-600 font-bold">
-                      एकूण {students.length} विद्यार्थी उपलब्ध
+                      {students.length} Students Available
                     </span>
                   </div>
 
@@ -759,18 +754,16 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                   <div className="w-11 h-11 rounded-2xl bg-white text-emerald-800 flex items-center justify-center shadow-md">
                     <UserPlus className="w-6 h-6" />
                   </div>
-                  <h3 className="text-lg font-black text-white">
-                    नवीन विद्यार्थी नोंदणी (Add Student)
-                  </h3>
+                  <h3 className="text-lg font-black text-white">New Student Enrollment</h3>
                   <p className="text-xs text-emerald-100 leading-relaxed font-medium">
-                    आपल्या क्लासेसमध्ये नवीन विद्यार्थ्याची नोंदणी करा. नाव, रोल नंबर आणि मोबाईल नंबर टाकून तात्काळ ॲड करा.
+                    Register a new student for your class instantly using name, roll number, and mobile number.
                   </p>
                   <button
                     onClick={handleOpenAddStudentModal}
                     className="w-full py-3 rounded-2xl bg-slate-950 hover:bg-slate-900 text-emerald-300 font-black text-xs flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer hover:scale-105"
                   >
                     <UserPlus className="w-4 h-4 text-emerald-400" />
-                    <span>+ नवीन विद्यार्थी ॲड करा</span>
+                    <span>+ Add New Student</span>
                   </button>
                 </div>
 
@@ -779,17 +772,15 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                   <div className="w-10 h-10 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center shadow-md">
                     <Zap className="w-5 h-5" />
                   </div>
-                  <h3 className="text-base font-black text-slate-950">
-                    आपले मुख्य ॲप (Open Practice)
-                  </h3>
+                  <h3 className="text-base font-black text-slate-950">Open Main Practice App</h3>
                   <p className="text-xs text-slate-700 leading-relaxed font-medium">
-                    विद्यार्थी क्लासेसच्या चाचण्यांसोबतच संपूर्ण महाराष्ट्र लेव्हलचे <strong>१० Grand Mocks, २५,०००+ प्रश्न व नोट्स</strong> कितीही वेळा मोफत वापरू शकतात!
+                    Along with class tests, students can freely practice <strong>10 Grand Mocks, 25,000+ MCQs &amp; Notes</strong> anytime!
                   </p>
                   <button
                     onClick={onNavigateToOpenApp}
                     className="w-full py-2.5 rounded-xl bg-slate-950 hover:bg-slate-900 text-amber-400 font-black text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
                   >
-                    <span>मुख्य ॲप उघडा</span>
+                    <span>Open Practice App</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -812,7 +803,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                       </span>
                     </div>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      बॅच: <span className="font-bold text-slate-800">{currentStudent.batchName}</span> • लक्ष्य:{" "}
+                      Batch: <span className="font-bold text-slate-800">{currentStudent.batchName}</span> • Target:{" "}
                       <span className="font-bold text-indigo-700">{currentStudent.examTarget}</span>
                     </p>
                   </div>
@@ -824,14 +815,14 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                     className="px-4 py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
                   >
                     <Zap className="w-3.5 h-3.5 text-amber-700" />
-                    <span>⚡ आपले मुख्य ॲप (Free सराव)</span>
+                    <span>Open Practice App</span>
                   </button>
                   <button
                     onClick={handleStudentLogout}
                     className="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
-                    <span>लॉगआउट</span>
+                    <span>Logout</span>
                   </button>
                 </div>
               </div>
@@ -842,19 +833,16 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                   <div className="flex items-center gap-2">
                     <Calendar className="w-5 h-5 text-indigo-600" />
                     <h3 className="text-lg font-black text-slate-900">
-                      साप्ताहिक परीक्षा (Weekly Mock Tests by {profile.name})
+                      Weekly Mock Tests by {profile.name}
                     </h3>
                   </div>
                   <span className="text-xs font-bold text-slate-500">
-                    एकूण {weeklyTests.length} चाचण्या उपलब्ध
+                    {weeklyTests.length} Tests Available
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {weeklyTests.map((test) => {
-                    const isForMyBatch =
-                      test.batchAssigned === "All Batches" || test.batchAssigned === currentStudent.batchName;
-
                     return (
                       <div
                         key={test.id}
@@ -873,21 +861,21 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase ${
                               test.status === "active"
-                                ? "bg-emerald-100 text-emerald-800 border border-emerald-300 animate-pulse"
+                                ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
                                 : "bg-slate-100 text-slate-600"
                             }`}
                           >
-                            {test.status === "active" ? "🔴 LIVE चाचणी" : "📅 आगामी"}
+                            {test.status === "active" ? "LIVE Test" : "Scheduled"}
                           </span>
                         </div>
 
                         {/* Title & topics */}
                         <div className="space-y-1.5">
                           <h4 className="text-base font-black text-slate-950 line-clamp-2">
-                            {test.titleMr || test.title}
+                            {test.title}
                           </h4>
                           <p className="text-xs text-slate-600 line-clamp-2">
-                            घटक: {test.chapters.join(", ")}
+                            Chapters: {test.chapters.join(", ")}
                           </p>
                           {test.topicsDescription && (
                             <p className="text-[11px] text-slate-500 line-clamp-1 italic">
@@ -899,25 +887,25 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                         {/* Test Spec Grid */}
                         <div className="grid grid-cols-3 gap-2 p-3 rounded-2xl bg-slate-50 text-center border border-slate-100">
                           <div>
-                            <span className="text-[10px] text-slate-500 font-bold block">एकूण वेळ</span>
+                            <span className="text-[10px] text-slate-500 font-bold block">Total Time</span>
                             <span className="text-xs font-black text-slate-900 flex items-center justify-center gap-1 mt-0.5">
                               <Clock className="w-3 h-3 text-indigo-600" />
-                              {test.durationMinutes} मिनिटे
+                              {test.durationMinutes} min
                             </span>
                           </div>
 
                           <div>
-                            <span className="text-[10px] text-slate-500 font-bold block">प्रति प्रश्न वेळ</span>
+                            <span className="text-[10px] text-slate-500 font-bold block">Per-Q Timer</span>
                             <span className="text-xs font-black text-indigo-600 flex items-center justify-center gap-1 mt-0.5">
                               <Timer className="w-3 h-3 text-amber-500" />
-                              {test.perQuestionTimerSeconds ? `${test.perQuestionTimerSeconds}s` : "मुक्त"}
+                              {test.perQuestionTimerSeconds ? `${test.perQuestionTimerSeconds}s` : "Open"}
                             </span>
                           </div>
 
                           <div>
-                            <span className="text-[10px] text-slate-500 font-bold block">गुण / प्रश्न</span>
+                            <span className="text-[10px] text-slate-500 font-bold block">Marks / Qs</span>
                             <span className="text-xs font-black text-slate-900 mt-0.5 block">
-                              {test.totalMarks} गुण ({test.questions.length} Q)
+                              {test.totalMarks} M ({test.questions.length} Q)
                             </span>
                           </div>
                         </div>
@@ -925,14 +913,14 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                         {/* Action CTA */}
                         <div className="pt-2 flex items-center justify-between gap-2">
                           <span className="text-[11px] text-slate-500 font-medium">
-                            बॅच: <strong className="text-slate-800">{test.batchAssigned}</strong>
+                            Batch: <strong className="text-slate-800">{test.batchAssigned}</strong>
                           </span>
 
                           <button
                             onClick={() => handleLaunchWeeklyTest(test)}
                             className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-xs flex items-center gap-1.5 shadow-md transition-all hover:scale-105 cursor-pointer"
                           >
-                            <span>परीक्षा सुरू करा</span>
+                            <span>Start Test</span>
                             <ArrowRight className="w-3.5 h-3.5" />
                           </button>
                         </div>
@@ -948,11 +936,11 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                   <div className="flex items-center gap-2">
                     <Trophy className="w-5 h-5 text-amber-500" />
                     <h3 className="text-base font-black text-slate-900">
-                      मागील साप्ताहिक परीक्षा निकाल व बॅच रँकिंग (Batch Leaderboard)
+                      Recent Weekly Test Batch Leaderboard
                     </h3>
                   </div>
                   <span className="text-xs font-bold text-slate-500">
-                    बॅच: {currentStudent.batchName}
+                    Batch: {currentStudent.batchName}
                   </span>
                 </div>
 
@@ -960,12 +948,12 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
                       <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-black">
-                        <th className="py-3 px-3">रँक</th>
-                        <th className="py-3 px-3">विद्यार्थी नाव</th>
-                        <th className="py-3 px-3">रोल नं</th>
-                        <th className="py-3 px-3">गुण / एकूण</th>
-                        <th className="py-3 px-3">अचूकता (Accuracy)</th>
-                        <th className="py-3 px-3">वेळ</th>
+                        <th className="py-3 px-3">Rank</th>
+                        <th className="py-3 px-3">Student Name</th>
+                        <th className="py-3 px-3">Roll No</th>
+                        <th className="py-3 px-3">Score</th>
+                        <th className="py-3 px-3">Accuracy</th>
+                        <th className="py-3 px-3">Time</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-medium">
@@ -994,7 +982,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                               </span>
                             </td>
                             <td className="py-3 px-3 font-bold text-slate-900">
-                              {sub.studentName} {isMe && "(तुम्ही)"}
+                              {sub.studentName} {isMe && "(You)"}
                             </td>
                             <td className="py-3 px-3 font-mono text-slate-600">{sub.studentRollNo}</td>
                             <td className="py-3 px-3 text-emerald-700 font-black">
@@ -1017,7 +1005,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
       )}
 
       {/* ======================================================== */}
-      {/* 2. TEACHER / ADMIN PANEL (क्लासेस संचालक डॅशबोर्ड) */}
+      {/* 2. TEACHER / ADMIN PANEL */}
       {/* ======================================================== */}
       {activeRole === "teacher_admin" && (
         <div className="space-y-6">
@@ -1030,10 +1018,11 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
 
               <div className="space-y-2">
                 <h2 className="text-xl font-black text-slate-900">
-                  क्लासेस संचालक पासवर्ड टाका
+                  Enter Faculty / Admin Passcode
                 </h2>
                 <p className="text-xs text-slate-600">
-                  नवीन साप्ताहिक चाचण्या तयार करण्यासाठी, विद्यार्थी व्यवस्थापनासाठी ॲडमिन कोड आवश्यक आहे. (डिफॉल्ट: <code className="font-mono bg-slate-100 px-1 py-0.5 rounded text-indigo-700 font-bold">admin123</code>)
+                  Enter the admin passcode to manage weekly tests and institute students. (Default:{" "}
+                  <code className="font-mono bg-slate-100 px-1 py-0.5 rounded text-indigo-700 font-bold">admin123</code>)
                 </p>
               </div>
 
@@ -1041,7 +1030,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                 <div>
                   <input
                     type="password"
-                    placeholder="ॲडमिन पासवर्ड टाका..."
+                    placeholder="Enter admin passcode..."
                     value={adminPassInput}
                     onChange={(e) => setAdminPassInput(e.target.value)}
                     className="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 focus:border-indigo-600 focus:outline-hidden text-center text-sm font-bold"
@@ -1055,7 +1044,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                   type="submit"
                   className="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm shadow-md transition-all cursor-pointer"
                 >
-                  डॅशबोर्ड उघडा
+                  Unlock Dashboard
                 </button>
               </form>
             </div>
@@ -1074,7 +1063,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                     }`}
                   >
                     <ListChecks className="w-4 h-4" />
-                    <span>साप्ताहिक परीक्षा व्यवस्थापन ({weeklyTests.length})</span>
+                    <span>Weekly Tests ({weeklyTests.length})</span>
                   </button>
 
                   <button
@@ -1086,7 +1075,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                     }`}
                   >
                     <Users className="w-4 h-4" />
-                    <span>विद्यार्थी डेटाबेस ({students.length} / {profile.maxStudentsLimit})</span>
+                    <span>Student Roster ({students.length} / {profile.maxStudentsLimit})</span>
                   </button>
 
                   <button
@@ -1098,7 +1087,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                     }`}
                   >
                     <ShieldCheck className="w-4 h-4" />
-                    <span>नवीन प्रवेश मंजुरी ({pendingInstituteStudents.length})</span>
+                    <span>Join Requests ({pendingInstituteStudents.length})</span>
                   </button>
 
                   <button
@@ -1110,7 +1099,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                     }`}
                   >
                     <BookOpen className="w-4 h-4" />
-                    <span>विषय व चॅप्टर स्ट्रक्चर</span>
+                    <span>Subject &amp; Chapter Bank</span>
                   </button>
 
                   <button
@@ -1122,7 +1111,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                     }`}
                   >
                     <BarChart3 className="w-4 h-4" />
-                    <span>साप्ताहिक निकाल व रँक बोर्ड</span>
+                    <span>Results &amp; Rankings</span>
                   </button>
 
                   <button
@@ -1134,7 +1123,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                     }`}
                   >
                     <Building2 className="w-4 h-4" />
-                    <span>क्लासेस प्रोफाईल</span>
+                    <span>Institute Profile</span>
                   </button>
                 </div>
 
@@ -1143,7 +1132,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                   className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
                 >
                   <Lock className="w-3 h-3" />
-                  <span>लॉक करा</span>
+                  <span>Lock Panel</span>
                 </button>
               </div>
 
@@ -1155,11 +1144,9 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                   {/* Top Action Bar */}
                   <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
                     <div>
-                      <h3 className="text-lg font-black text-slate-900">
-                        साप्ताहिक चाचण्या (Weekly Mock Tests)
-                      </h3>
+                      <h3 className="text-lg font-black text-slate-900">Weekly Mock Tests</h3>
                       <p className="text-xs text-slate-600">
-                        प्रत्येक आठवड्याची चाचणी ठरवा, प्रत्येक प्रश्नाची वेळ मर्यादा (Per-Question Timer) सेट करा.
+                        Schedule weekly assessments and configure per-question timing rules.
                       </p>
                     </div>
 
@@ -1168,7 +1155,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                       className="px-5 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs flex items-center gap-2 shadow-lg transition-all hover:scale-105 cursor-pointer"
                     >
                       <Plus className="w-4 h-4" />
-                      <span>नवीन साप्ताहिक चाचणी तयार करा</span>
+                      <span>Create Weekly Test</span>
                     </button>
                   </div>
 
@@ -1200,39 +1187,39 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                         </div>
 
                         <div>
-                          <h4 className="text-base font-black text-slate-900">{test.titleMr || test.title}</h4>
+                          <h4 className="text-base font-black text-slate-900">{test.title}</h4>
                           <p className="text-xs text-slate-500 mt-1">
-                            घटक: {test.chapters.join(", ")}
+                            Chapters: {test.chapters.join(", ")}
                           </p>
                         </div>
 
                         {/* Timing details */}
                         <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-slate-50 text-xs">
                           <div>
-                            <span className="text-slate-500 text-[10px] block">एकूण वेळ</span>
-                            <span className="font-bold text-slate-900">{test.durationMinutes} मिनिटे</span>
+                            <span className="text-slate-500 text-[10px] block">Total Time</span>
+                            <span className="font-bold text-slate-900">{test.durationMinutes} min</span>
                           </div>
                           <div>
-                            <span className="text-slate-500 text-[10px] block">प्रति प्रश्न वेळ</span>
+                            <span className="text-slate-500 text-[10px] block">Per-Q Timer</span>
                             <span className="font-bold text-indigo-600">
-                              {test.perQuestionTimerSeconds ? `${test.perQuestionTimerSeconds}s (Timer)` : "मुक्त"}
+                              {test.perQuestionTimerSeconds ? `${test.perQuestionTimerSeconds}s` : "Open"}
                             </span>
                           </div>
                           <div>
-                            <span className="text-slate-500 text-[10px] block">प्रश्न संख्या</span>
-                            <span className="font-bold text-slate-900">{test.questions.length} प्रश्न ({test.totalMarks} M)</span>
+                            <span className="text-slate-500 text-[10px] block">Questions</span>
+                            <span className="font-bold text-slate-900">{test.questions.length} Qs ({test.totalMarks} M)</span>
                           </div>
                         </div>
 
                         <div className="flex items-center justify-between pt-2 border-t border-slate-100">
                           <span className="text-xs text-slate-500">
-                            बॅच: <strong className="text-slate-800">{test.batchAssigned}</strong>
+                            Batch: <strong className="text-slate-800">{test.batchAssigned}</strong>
                           </span>
                           <button
                             onClick={() => handleLaunchWeeklyTest(test)}
                             className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                           >
-                            <span>चाचणी पहा / सोडवा</span>
+                            <span>Preview / Start Test</span>
                             <ArrowRight className="w-3 h-3" />
                           </button>
                         </div>
@@ -1251,11 +1238,10 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                   <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div>
-                        <h3 className="text-lg font-black text-slate-900">
-                          विद्यार्थी नोंदणी व्यवस्थापन (Student Whitelist)
-                        </h3>
+                        <h3 className="text-lg font-black text-slate-900">Student Roster Management</h3>
                         <p className="text-xs text-slate-600">
-                          तुमच्या क्लासेसमधील विद्यार्थ्यांची यादी, बॅच, आणि लॉगिन रोल नंबर व्यवस्थापित करा. (कमाल क्षमता: <strong>{profile.maxStudentsLimit} विद्यार्थी</strong>)
+                          Manage student lists, batches, and roll numbers. (Max capacity:{" "}
+                          <strong>{profile.maxStudentsLimit} Students</strong>)
                         </p>
                       </div>
 
@@ -1265,7 +1251,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                           className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
                         >
                           <UserPlus className="w-3.5 h-3.5" />
-                          <span>१ विद्यार्थी जोडा</span>
+                          <span>Add 1 Student</span>
                         </button>
 
                         <button
@@ -1273,7 +1259,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                           className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
-                          <span>+ ५० विद्यार्थी बल्क जोडा</span>
+                          <span>+ 50 Sample Students</span>
                         </button>
 
                         <button
@@ -1281,7 +1267,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                           className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
-                          <span>+ ५०० विद्यार्थी जोडा</span>
+                          <span>+ 500 Sample Students</span>
                         </button>
                       </div>
                     </div>
@@ -1293,7 +1279,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                           <input
                             type="text"
-                            placeholder="नाव, रोल नंबर किंवा मोबाईल नंबर शोधा..."
+                            placeholder="Search name, roll number, or mobile..."
                             value={studentSearch}
                             onChange={(e) => setStudentSearch(e.target.value)}
                             className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:border-indigo-600 focus:outline-hidden"
@@ -1308,7 +1294,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                           onChange={(e) => setSelectedBatchFilter(e.target.value)}
                           className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white"
                         >
-                          <option value="All">सर्व बॅचेस ({students.length})</option>
+                          <option value="All">All Batches ({students.length})</option>
                           {profile.batches.map((b) => (
                             <option key={b} value={b}>
                               {b}
@@ -1325,13 +1311,13 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                       <table className="w-full text-left text-xs border-collapse">
                         <thead className="sticky top-0 bg-slate-900 text-white z-10 font-black">
                           <tr>
-                            <th className="py-3 px-4">रोल नं</th>
-                            <th className="py-3 px-4">विद्यार्थी नाव</th>
-                            <th className="py-3 px-4">मोबाईल</th>
-                            <th className="py-3 px-4">बॅच</th>
-                            <th className="py-3 px-4">लक्ष्य</th>
-                            <th className="py-3 px-4">सरासरी निकाल</th>
-                            <th className="py-3 px-4 text-right">कृती</th>
+                            <th className="py-3 px-4">Roll No</th>
+                            <th className="py-3 px-4">Student Name</th>
+                            <th className="py-3 px-4">Mobile</th>
+                            <th className="py-3 px-4">Batch</th>
+                            <th className="py-3 px-4">Target</th>
+                            <th className="py-3 px-4">Avg Score</th>
+                            <th className="py-3 px-4 text-right">Action</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 font-medium">
@@ -1385,14 +1371,14 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                       <div>
                         <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
                           <ShieldCheck className="w-5 h-5 text-amber-500" />
-                          <span>नवीन विद्यार्थी प्रवेश मंजुरी (Class Student Approvals)</span>
+                          <span>Class Student Approvals</span>
                         </h3>
                         <p className="text-xs text-slate-600 mt-1">
-                          ज्या विद्यार्थ्यांनी तुमच्या <strong>{profile.instituteCode}</strong> कोडने ॲपमध्ये नोंदणी केली आहे त्यांना १-क्लिक करून तुमच्या क्लासेस बॅचमध्ये सामावून घ्या.
+                          Students who registered using your institute code <strong>{profile.instituteCode}</strong> can be added to your class roster in 1 click.
                         </p>
                       </div>
                       <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-black">
-                        <span>क्षमता: {students.length} / {profile.maxStudentsLimit} विद्यार्थी</span>
+                        <span>Capacity: {students.length} / {profile.maxStudentsLimit} Students</span>
                       </div>
                     </div>
                   </div>
@@ -1400,9 +1386,9 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                   {pendingInstituteStudents.length === 0 ? (
                     <div className="bg-white rounded-3xl p-12 text-center border border-slate-200 shadow-xs space-y-3">
                       <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
-                      <h4 className="text-base font-black text-slate-800">सर्व विनंत्या मंजूर आहेत!</h4>
+                      <h4 className="text-base font-black text-slate-800">All requests approved!</h4>
                       <p className="text-xs text-slate-500 max-w-md mx-auto">
-                        नवीन विद्यार्थ्यांनी नोंदणी करताना तुमचा क्लासेस कोड <strong>{profile.instituteCode}</strong> टाकल्यास ते येथे मंजुरीसाठी दिसतील.
+                        When students sign up with your institute code <strong>{profile.instituteCode}</strong>, they will appear here for approval.
                       </p>
                     </div>
                   ) : (
@@ -1417,19 +1403,19 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                             <div className="space-y-2">
                               <div className="flex items-center justify-between">
                                 <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-indigo-100 text-indigo-800">
-                                  {st.targetExam}
+                                  {st.targetExam || st.examTarget}
                                 </span>
                                 <span className="text-[11px] text-slate-400 font-mono">
-                                  {new Date(st.registeredAt || Date.now()).toLocaleDateString("mr-IN")}
+                                  {new Date(st.registeredAt || Date.now()).toLocaleDateString("en-IN")}
                                 </span>
                               </div>
                               <h4 className="text-base font-black text-slate-900">{st.name}</h4>
-                              <p className="text-xs text-slate-600 font-mono">मोबाईल: {st.mobile}</p>
+                              <p className="text-xs text-slate-600 font-mono">Mobile: {st.mobile}</p>
                             </div>
 
                             <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
                               <span className="text-xs font-bold text-slate-500">
-                                स्थिती: {isAlreadyAdded ? "मंजूर (Active)" : "प्रलंबित"}
+                                Status: {isAlreadyAdded ? "Approved (Active)" : "Pending"}
                               </span>
                               {!isAlreadyAdded ? (
                                 <button
@@ -1437,12 +1423,12 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
                                 >
                                   <CheckSquare className="w-4 h-4" />
-                                  <span>मंजूर करा (+ रोस्टर)</span>
+                                  <span>Approve (+ Roster)</span>
                                 </button>
                               ) : (
                                 <span className="text-xs font-bold text-emerald-600 flex items-center gap-1">
                                   <CheckCircle2 className="w-4 h-4" />
-                                  <span>रोस्टरमध्ये सामाविष्ट</span>
+                                  <span>In Roster</span>
                                 </span>
                               )}
                             </div>
@@ -1461,10 +1447,10 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                 <div className="space-y-6">
                   <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-2">
                     <h3 className="text-lg font-black text-slate-900">
-                      विषय व चॅप्टर निहाय अभ्यासक्रम रचना (Organized Topic Bank)
+                      Organized Syllabus &amp; Chapter Bank
                     </h3>
                     <p className="text-xs text-slate-600">
-                      प्रत्येक विषयाचे इयत्ता ११ वी व १२ वी चे सर्व चॅप्टर्स व टॉपिक्स सुव्यवस्थित मांडले आहेत. कोणत्याही चॅप्टरवर १-क्लिक करून लगेच साप्ताहिक चाचणी बनवा.
+                      All Class 11 &amp; 12 chapters organized by subject. Launch a chapter test with 1 click.
                     </p>
                   </div>
 
@@ -1479,7 +1465,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                             <h4 className="text-base font-black text-slate-950 flex items-center gap-2">
                               <BookOpen className="w-4 h-4 text-indigo-600" />
-                              <span>{subj} ({subjChapters.length} चॅप्टर्स)</span>
+                              <span>{subj} ({subjChapters.length} Chapters)</span>
                             </h4>
                             <span className="text-xs font-bold text-indigo-600">
                               MHT-CET / NEET / JEE
@@ -1497,14 +1483,13 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                                     {ch.name}
                                   </span>
                                   <span className="text-[11px] text-slate-500">
-                                    {ch.nameMr} • {ch.weightage} वेटेज
+                                    {ch.weightage} Weightage
                                   </span>
                                 </div>
 
                                 <button
                                   onClick={() => {
                                     setNewTestTitle(`Weekly Test: ${ch.name}`);
-                                    setNewTestTitleMr(`साप्ताहिक चाचणी: ${ch.nameMr}`);
                                     setNewTestSubject(subj);
                                     setNewTestChapters([ch.name]);
                                     setShowCreateTestModal(true);
@@ -1512,7 +1497,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                                   className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center gap-1 transition-colors cursor-pointer shrink-0"
                                 >
                                   <Plus className="w-3 h-3" />
-                                  <span>टेस्ट बनवा</span>
+                                  <span>Create Test</span>
                                 </button>
                               </div>
                             ))}
@@ -1532,10 +1517,10 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
                       <h3 className="text-lg font-black text-slate-900">
-                        साप्ताहिक चाचण्यांचे निकाल व गुणपत्रिका (Results Sheet)
+                        Weekly Test Results &amp; Rankings
                       </h3>
                       <p className="text-xs text-slate-600">
-                        विद्यार्थ्यांचे गुण, अचूकता % आणि परीक्षेसाठी लागलेला वेळ तपासा.
+                        Review student scores, accuracy %, and completion time across batches.
                       </p>
                     </div>
                   </div>
@@ -1544,13 +1529,13 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                     <table className="w-full text-left text-xs border-collapse">
                       <thead>
                         <tr className="border-b border-slate-200 bg-slate-50 text-slate-700 font-black">
-                          <th className="py-3 px-3">रँक</th>
-                          <th className="py-3 px-3">विद्यार्थी नाव</th>
-                          <th className="py-3 px-3">रोल नं</th>
-                          <th className="py-3 px-3">बॅच</th>
-                          <th className="py-3 px-3">गुण / एकूण</th>
-                          <th className="py-3 px-3">अचूकता</th>
-                          <th className="py-3 px-3">वेळ</th>
+                          <th className="py-3 px-3">Rank</th>
+                          <th className="py-3 px-3">Student Name</th>
+                          <th className="py-3 px-3">Roll No</th>
+                          <th className="py-3 px-3">Batch</th>
+                          <th className="py-3 px-3">Score</th>
+                          <th className="py-3 px-3">Accuracy</th>
+                          <th className="py-3 px-3">Time</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 font-medium">
@@ -1595,29 +1580,29 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
               {adminTab === "profile" && (
                 <div className="max-w-2xl bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm space-y-6">
                   <h3 className="text-lg font-black text-slate-900">
-                    क्लासेस प्रोफाईल व संपर्क माहिती अपडेट करा
+                    Update Institute Profile &amp; Contact Information
                   </h3>
 
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
                       saveStoredInstituteProfile(profile);
-                      showToast("क्लासेस प्रोफाईल अपडेट झाली!");
+                      showToast("Institute profile updated!");
                     }}
                     className="space-y-4"
                   >
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">क्लासेसचे नाव (मराठी)</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Institute Name</label>
                       <input
                         type="text"
-                        value={profile.nameMr}
-                        onChange={(e) => setProfile({ ...profile, nameMr: e.target.value })}
+                        value={profile.name}
+                        onChange={(e) => setProfile({ ...profile, name: e.target.value })}
                         className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">संचालक / शिक्षकांचे नाव</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Director / Faculty Name</label>
                       <input
                         type="text"
                         value={profile.directorName}
@@ -1628,7 +1613,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
 
                     <div className="grid grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">क्लासेस कोड</label>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Institute Code</label>
                         <input
                           type="text"
                           value={profile.instituteCode}
@@ -1637,7 +1622,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">शहर / शाखा</label>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">City / Branch</label>
                         <input
                           type="text"
                           value={profile.city}
@@ -1648,11 +1633,11 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">विद्यार्थ्यांसाठी सूचना (Banner Announcement)</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Student Announcement (Banner Notice)</label>
                       <textarea
                         rows={3}
-                        value={profile.bannerNoticeMr || ""}
-                        onChange={(e) => setProfile({ ...profile, bannerNoticeMr: e.target.value })}
+                        value={profile.bannerNotice || ""}
+                        onChange={(e) => setProfile({ ...profile, bannerNotice: e.target.value })}
                         className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-medium"
                       />
                     </div>
@@ -1661,7 +1646,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                       type="submit"
                       className="px-6 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-md transition-all cursor-pointer"
                     >
-                      बदल सेव्ह करा
+                      Save Changes
                     </button>
                   </form>
                 </div>
@@ -1681,10 +1666,10 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
               <div>
                 <h3 className="text-xl font-black text-slate-900 flex items-center gap-2">
                   <Sparkles className="w-5 h-5 text-indigo-600" />
-                  <span>साप्ताहिक चाचणी क्रिएटर (Excel / Word / Question Pool)</span>
+                  <span>Weekly Test Creator (Excel / Word / Question Pool)</span>
                 </h3>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  एक्सेल किंवा वर्ड फाईल अपलोड करून किंवा ऑटो-रँडमाईज्ड पद्धतीने चाचणी तयार करा.
+                  Create tests by uploading an Excel file, pasting Word questions, or picking randomly from the bank.
                 </p>
               </div>
               <button
@@ -1707,7 +1692,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                 }`}
               >
                 <Shuffle className="w-3.5 h-3.5" />
-                <span>१. रँडमाईज्ड बँक</span>
+                <span>1. Randomized Bank</span>
               </button>
 
               <button
@@ -1720,7 +1705,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                 }`}
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                <span>२. एक्सेल फाईल (.xlsx)</span>
+                <span>2. Excel File (.xlsx)</span>
               </button>
 
               <button
@@ -1733,7 +1718,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                 }`}
               >
                 <FileText className="w-3.5 h-3.5 text-blue-600" />
-                <span>३. वर्ड / मजकूर कॉपी</span>
+                <span>3. Paste Word / Text</span>
               </button>
             </div>
 
@@ -1741,9 +1726,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
               {/* Basic Details */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    परीक्षेचा प्रकार (Exam)
-                  </label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Exam Type</label>
                   <select
                     value={newTestExam}
                     onChange={(e) => setNewTestExam(e.target.value as ExamType)}
@@ -1756,49 +1739,30 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    विषय (Subject)
-                  </label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Subject</label>
                   <select
                     value={newTestSubject}
                     onChange={(e) => setNewTestSubject(e.target.value as SubjectType | "All")}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold"
                   >
-                    <option value="All">सर्व विषय (Full Mock)</option>
-                    <option value="Physics">Physics (भौतिकशास्त्र)</option>
-                    <option value="Chemistry">Chemistry (रसायनशास्त्र)</option>
-                    <option value="Mathematics">Mathematics (गणित)</option>
-                    <option value="Biology">Biology (जीवशास्त्र)</option>
+                    <option value="All">All Subjects (Full Mock)</option>
+                    <option value="Physics">Physics</option>
+                    <option value="Chemistry">Chemistry</option>
+                    <option value="Mathematics">Mathematics</option>
+                    <option value="Biology">Biology</option>
                   </select>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    चाचणीचे नाव (मराठीत)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="उदा. साप्ताहिक चाचणी ०४: रोटेशनल मोशन व थर्मोडायनामिक्स"
-                    value={newTestTitleMr}
-                    onChange={(e) => setNewTestTitleMr(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    चाचणीचे नाव (English)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Weekly Mock 04: Rotational Dynamics & Thermodynamics"
-                    value={newTestTitle}
-                    onChange={(e) => setNewTestTitle(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Test Title</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Weekly Mock 04: Rotational Dynamics & Thermodynamics"
+                  value={newTestTitle}
+                  onChange={(e) => setNewTestTitle(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold"
+                />
               </div>
 
               {/* MODE 1: EXCEL FILE UPLOAD */}
@@ -1808,10 +1772,10 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                     <div>
                       <h4 className="text-xs font-black text-emerald-950 uppercase tracking-wider flex items-center gap-1.5">
                         <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-                        <span>एक्सेल फाईल अपलोड (.xlsx / .xls / .csv)</span>
+                        <span>Upload Excel File (.xlsx / .xls / .csv)</span>
                       </h4>
                       <p className="text-[11px] text-emerald-800">
-                        एक्सेल फाईलमधून प्रश्न, पर्याय A/B/C/D, बरोबर उत्तर आणि स्पष्टीकरण स्वयंचलित ओळखले जाईल.
+                        Automatically extracts questions, A/B/C/D options, answer key, and explanations from Excel.
                       </p>
                     </div>
                     <button
@@ -1820,14 +1784,14 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                       className="px-3 py-1.5 rounded-xl bg-white border border-emerald-300 text-emerald-700 hover:bg-emerald-100 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>एक्सेल टेम्प्लेट डाउनलोड करा</span>
+                      <span>Download Excel Template</span>
                     </button>
                   </div>
 
                   <div className="border-2 border-dashed border-emerald-300 rounded-2xl p-6 bg-white text-center space-y-2">
                     <Upload className="w-8 h-8 text-emerald-500 mx-auto" />
                     <p className="text-xs font-bold text-slate-700">
-                      येथे तुमची तयार एक्सेल (.xlsx) फाईल निवडा
+                      Select your Excel (.xlsx) question sheet here
                     </p>
                     <input
                       type="file"
@@ -1836,8 +1800,8 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                       className="block w-full max-w-xs mx-auto text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer"
                     />
                     {isParsingFile && (
-                      <p className="text-xs text-indigo-600 font-bold animate-pulse">
-                        एक्सेल प्रश्न वाचले जात आहेत...
+                      <p className="text-xs text-indigo-600 font-bold">
+                        Reading Excel questions...
                       </p>
                     )}
                   </div>
@@ -1846,10 +1810,10 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                     <div className="p-3 bg-white rounded-xl border border-emerald-200 flex items-center justify-between text-xs">
                       <span className="font-bold text-emerald-900 flex items-center gap-1.5">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                        <span>{uploadedQuestions.length} प्रश्न यशस्वीरित्या तयार झाले!</span>
+                        <span>{uploadedQuestions.length} questions parsed successfully!</span>
                       </span>
                       <span className="text-slate-500 font-medium font-mono-numbers">
-                        एकूण गुण: {uploadedQuestions.length * (newTestExam === "MHT_CET" ? 1 : 4)} Marks
+                        Total Marks: {uploadedQuestions.length * (newTestExam === "MHT_CET" ? 1 : 4)} Marks
                       </span>
                     </div>
                   )}
@@ -1857,7 +1821,7 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                   {uploadErrors.length > 0 && (
                     <div className="p-3 bg-rose-50 rounded-xl border border-rose-200 text-xs text-rose-700">
                       {uploadErrors.map((err, i) => (
-                        <p key={i}>⚠️ {err}</p>
+                        <p key={i}>{err}</p>
                       ))}
                     </div>
                   )}
@@ -1870,22 +1834,22 @@ export const CoachingPortalView: React.FC<CoachingPortalViewProps> = ({
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-black text-blue-950 uppercase tracking-wider flex items-center gap-1.5">
                       <FileText className="w-4 h-4 text-blue-600" />
-                      <span>वर्ड / नोट्स मधील प्रश्न मजकूर पेस्ट करा</span>
+                      <span>Paste Word / Notes Question Text</span>
                     </h4>
                     <span className="text-[11px] text-blue-700 font-mono">Q1., A), B), C), D), Answer: B</span>
                   </div>
 
                   <textarea
                     rows={6}
-                    placeholder="वर्ड फाईलमधून प्रश्न व पर्याय कॉपी करून येथे पेस्ट करा...
-उदा.
+                    placeholder={`Copy & paste questions and options from a Word file here...
+Example:
 1. What is the unit of angular velocity?
 A) rad/s
 B) m/s
 C) rad/s^2
 D) N/m
 Answer: A
-Explanation: Angular velocity is rate of change of angular displacement."
+Explanation: Angular velocity is the rate of change of angular displacement.`}
                     value={pastedWordText}
                     onChange={(e) => setPastedWordText(e.target.value)}
                     className="w-full p-3 rounded-xl border border-blue-300 text-xs font-mono focus:outline-hidden bg-white"
@@ -1897,14 +1861,14 @@ Explanation: Angular velocity is rate of change of angular displacement."
                     className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>मजकुराचे डिजिटल प्रश्नांमध्ये रूपांतर करा</span>
+                    <span>Convert Text to Digital Questions</span>
                   </button>
 
                   {uploadedQuestions.length > 0 && (
                     <div className="p-3 bg-white rounded-xl border border-blue-200 flex items-center justify-between text-xs">
                       <span className="font-bold text-blue-900 flex items-center gap-1.5">
                         <CheckCircle2 className="w-4 h-4 text-blue-600" />
-                        <span>{uploadedQuestions.length} प्रश्न डिजिटल फॉरमॅटमध्ये तयार!</span>
+                        <span>{uploadedQuestions.length} questions converted!</span>
                       </span>
                     </div>
                   )}
@@ -1917,7 +1881,7 @@ Explanation: Angular velocity is rate of change of angular displacement."
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-black text-indigo-950 uppercase tracking-wider flex items-center gap-1.5">
                       <Shuffle className="w-4 h-4 text-indigo-600" />
-                      <span>रँडमाईज्ड प्रश्न बँक (Randomized Non-Repeating Pool)</span>
+                      <span>Randomized Non-Repeating Pool</span>
                     </h4>
                     <span className="text-[11px] text-indigo-700 font-bold">Auto Smart Shuffler</span>
                   </div>
@@ -1931,7 +1895,7 @@ Explanation: Angular velocity is rate of change of angular displacement."
                       className="w-4 h-4 text-indigo-600 rounded cursor-pointer"
                     />
                     <label htmlFor="avoidRepeatToggle" className="text-xs text-indigo-950 font-bold cursor-pointer">
-                      पुनरावृत्ती टाळा (Ensure test questions don't repeat for students)
+                      Avoid repetition (Ensure test questions do not repeat for students)
                     </label>
                   </div>
                 </div>
@@ -1941,43 +1905,39 @@ Explanation: Angular velocity is rate of change of angular displacement."
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
                 <h4 className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
                   <Timer className="w-4 h-4 text-indigo-600" />
-                  <span>वेळ व टायमर नियोजन (Timing & Speed Rules)</span>
+                  <span>Timing &amp; Speed Rules</span>
                 </h4>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-slate-800 mb-1">
-                      एकूण परीक्षेची वेळ (Total Duration)
-                    </label>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">Total Duration</label>
                     <select
                       value={newTestDurationMin}
                       onChange={(e) => setNewTestDurationMin(Number(e.target.value))}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white"
                     >
-                      <option value={30}>३० मिनिटे</option>
-                      <option value={45}>४५ मिनिटे</option>
-                      <option value={60}>६० मिनिटे (१ तास)</option>
-                      <option value={90}>९० मिनिटे (१.५ तास)</option>
-                      <option value={150}>१५० मिनिटे (२.५ तास - MHT CET)</option>
-                      <option value={180}>१८० मिनिटे (३ तास - JEE/NEET)</option>
+                      <option value={30}>30 Minutes</option>
+                      <option value={45}>45 Minutes</option>
+                      <option value={60}>60 Minutes (1 Hour)</option>
+                      <option value={90}>90 Minutes (1.5 Hours)</option>
+                      <option value={150}>150 Minutes (2.5 Hours - MHT-CET)</option>
+                      <option value={180}>180 Minutes (3 Hours - JEE/NEET)</option>
                     </select>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-800 mb-1">
-                      प्रत्येक प्रश्नाची वेळ मर्यादा (Per-Question Timer)
-                    </label>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">Per-Question Timer</label>
                     <select
                       value={newTestPerQuestionTimer}
                       onChange={(e) => setNewTestPerQuestionTimer(Number(e.target.value))}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-black bg-white text-indigo-700"
                     >
-                      <option value={0}>मुक्त (कोणताही प्रति प्रश्न टायमर नाही)</option>
-                      <option value={30}>३० सेकंद (Speed / Rapid Fire)</option>
-                      <option value={45}>४५ सेकंद (Biology Special)</option>
-                      <option value={60}>६० सेकंद (१ मिनिट प्रति प्रश्न - Recommended)</option>
-                      <option value={90}>९० सेकंद (१.५ मिनिटे - Maths & Chemistry)</option>
-                      <option value={120}>१२० सेकंद (२ मिनिटे - Physics Numericals)</option>
+                      <option value={0}>Open (No per-question timer)</option>
+                      <option value={30}>30 Seconds (Rapid Fire)</option>
+                      <option value={45}>45 Seconds (Biology Special)</option>
+                      <option value={60}>60 Seconds (1 Min/Q - Recommended)</option>
+                      <option value={90}>90 Seconds (1.5 Min/Q - Maths &amp; Chemistry)</option>
+                      <option value={120}>120 Seconds (2 Min/Q - Physics Numericals)</option>
                     </select>
                   </div>
                 </div>
@@ -1991,7 +1951,7 @@ Explanation: Angular velocity is rate of change of angular displacement."
                     className="w-4 h-4 rounded text-indigo-600"
                   />
                   <label htmlFor="enforceAutoAdvance" className="text-xs text-slate-700 font-medium cursor-pointer">
-                    प्रश्नाचा वेळ संपल्यावर आपोआप पुढच्या प्रश्नावर जा (Enforce Speed Mode)
+                    Enforce Speed Mode (Auto-advance when per-question time expires)
                   </label>
                 </div>
               </div>
@@ -1999,15 +1959,13 @@ Explanation: Angular velocity is rate of change of angular displacement."
               {/* Batch & Questions count */}
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    कोणत्या बॅचसाठी?
-                  </label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Target Batch</label>
                   <select
                     value={newTestBatch}
                     onChange={(e) => setNewTestBatch(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold"
                   >
-                    <option value="All Batches">सर्व बॅचेस (All Batches)</option>
+                    <option value="All Batches">All Batches</option>
                     {profile.batches.map((b) => (
                       <option key={b} value={b}>
                         {b}
@@ -2017,18 +1975,16 @@ Explanation: Angular velocity is rate of change of angular displacement."
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    प्रश्न संख्या
-                  </label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Question Count</label>
                   <select
                     value={newTestQuestionsCount}
                     onChange={(e) => setNewTestQuestionsCount(Number(e.target.value))}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold"
                   >
-                    <option value={15}>१५ प्रश्न</option>
-                    <option value={25}>२५ प्रश्न (Unit Test)</option>
-                    <option value={50}>५० प्रश्न (Subject Mock)</option>
-                    <option value={100}>१०० प्रश्न (Major Mock)</option>
+                    <option value={15}>15 Questions</option>
+                    <option value={25}>25 Questions (Unit Test)</option>
+                    <option value={50}>50 Questions (Subject Mock)</option>
+                    <option value={100}>100 Questions (Major Mock)</option>
                   </select>
                 </div>
               </div>
@@ -2037,7 +1993,7 @@ Explanation: Angular velocity is rate of change of angular displacement."
                 type="submit"
                 className="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm shadow-lg transition-all cursor-pointer"
               >
-                साप्ताहिक चाचणी सेव्ह करा
+                Save Weekly Test
               </button>
             </form>
           </div>
@@ -2051,9 +2007,7 @@ Explanation: Angular velocity is rate of change of angular displacement."
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 border border-slate-200 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-lg font-black text-slate-900">
-                नवीन विद्यार्थी जोडा (Add Student)
-              </h3>
+              <h3 className="text-lg font-black text-slate-900">Add New Student</h3>
               <button
                 onClick={() => setShowAddStudentModal(false)}
                 className="w-7 h-7 rounded-full bg-slate-100 text-slate-500 hover:text-slate-900 flex items-center justify-center font-bold"
@@ -2064,10 +2018,10 @@ Explanation: Angular velocity is rate of change of angular displacement."
 
             <form onSubmit={handleCreateSingleStudent} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">विद्यार्थ्याचे नाव</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Student Name</label>
                 <input
                   type="text"
-                  placeholder="उदा. ओंकार पाटील"
+                  placeholder="e.g. Omkar Patil"
                   value={newStudentName}
                   onChange={(e) => setNewStudentName(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold"
@@ -2076,10 +2030,10 @@ Explanation: Angular velocity is rate of change of angular displacement."
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">रोल नंबर</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Roll Number</label>
                   <input
                     type="text"
-                    placeholder="उदा. R-1065"
+                    placeholder="e.g. R-1065"
                     value={newStudentRoll}
                     onChange={(e) => setNewStudentRoll(e.target.value)}
                     className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-mono font-bold"
@@ -2087,7 +2041,7 @@ Explanation: Angular velocity is rate of change of angular displacement."
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">मोबाईल नंबर</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Mobile Number</label>
                   <input
                     type="text"
                     placeholder="9876543210"
@@ -2100,7 +2054,7 @@ Explanation: Angular velocity is rate of change of angular displacement."
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">टार्गेट परीक्षा (Exam)</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Target Exam</label>
                   <select
                     value={newStudentExam}
                     onChange={(e) => setNewStudentExam(e.target.value as ExamType)}
@@ -2113,7 +2067,7 @@ Explanation: Angular velocity is rate of change of angular displacement."
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">बॅच निवडा (Batch)</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Select Batch</label>
                   <select
                     value={newStudentBatch}
                     onChange={(e) => setNewStudentBatch(e.target.value)}
@@ -2129,7 +2083,7 @@ Explanation: Angular velocity is rate of change of angular displacement."
               </div>
 
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 font-medium">
-                💡 <strong>टीप:</strong> विद्यार्थी त्यांच्या या रोल नंबरने किंवा मोबाईल नंबरने थेट क्लासेस चाचण्या देऊ शकतात.
+                Tip: Students can log in directly to weekly tests using their roll number or mobile number.
               </div>
 
               <button
@@ -2137,7 +2091,7 @@ Explanation: Angular velocity is rate of change of angular displacement."
                 className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-xs sm:text-sm shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2"
               >
                 <UserPlus className="w-4 h-4" />
-                <span>विद्यार्थी ॲड करा (+ Add to Roster)</span>
+                <span>Add Student to Roster</span>
               </button>
             </form>
           </div>

@@ -68,6 +68,8 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
   onOpenPaymentModal,
   onOpenAdminDashboard,
 }) => {
+  const [drawerNotice, setDrawerNotice] = React.useState<string | null>(null);
+
   if (!isOpen) return null;
 
   const handleItemClick = (tab: NavigationTab) => {
@@ -80,31 +82,28 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
   };
 
   const handleShareApp = () => {
-    const shareText = `🎯 Mi Marathiwala Classes (Ambad) - MHT-CET, NEET & JEE Main Practice App!\n🔥 Only ₹29 for 25,000+ MCQs, 10 Grand Tests, Practice & Notes!\n🎁 Refer 10 friends and get 100% Fee Refund!\n👉 Start Now: ${window.location.origin}`;
+    const shareText = `Mi Marathiwala Classes (Ambad) - MHT-CET, NEET & JEE Main Practice App! Only ₹29 for full access & 10 Grand Tests. Start now: ${window.location.origin}`;
     if (navigator.share) {
       navigator.share({
-        title: "Mi Marathiwala Classes - MHT-CET • NEET • JEE Practice App",
+        title: "Mi Marathiwala Classes - MHT-CET · NEET · JEE Practice App",
         text: shareText,
         url: window.location.origin,
       }).catch(() => {});
     } else {
-      navigator.clipboard.writeText(shareText);
-      alert("App link copied! You can now share it on WhatsApp.");
+      navigator.clipboard?.writeText(shareText).catch(() => {});
+      setDrawerNotice("App link copied! Paste it in WhatsApp to share with friends.");
     }
   };
 
   const handleRateUs = () => {
-    alert("⭐⭐⭐⭐⭐ \n\nThank you! Your 5-star rating means a lot to us. Share your feedback via WhatsApp at 9307220454.");
+    setDrawerNotice("Thank you for rating us! Send feedback anytime on WhatsApp 9307220454.");
   };
 
-  const handleOpenWhatsAppAdmin = () => {
-    const msg = encodeURIComponent(
-      currentUser
-        ? `Hello Admin, I am ${currentUser.name} (${currentUser.mobile}). I need information regarding app/payment approval.`
-        : `Hello Admin, I need information regarding MHT-CET / NEET practice app and class registration.`
-    );
-    window.open(`https://wa.me/919307220454?text=${msg}`, "_blank");
-  };
+  const whatsappUrl = `https://wa.me/919307220454?text=${encodeURIComponent(
+    currentUser
+      ? `Hello Admin, I am ${currentUser.name} (${currentUser.mobile}). I need help with app/payment approval.`
+      : `Hello Admin, I need information regarding the MHT-CET / NEET practice app and registration.`
+  )}`;
 
   return (
     <div className="fixed inset-0 z-50 flex">
@@ -232,6 +231,19 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
           {/* Divider */}
           <div className="h-px bg-slate-200 dark:bg-slate-800 my-1.5" />
 
+          {drawerNotice && (
+            <div className="mb-1.5 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-[11px] font-bold flex items-center justify-between gap-2">
+              <span>{drawerNotice}</span>
+              <button
+                type="button"
+                onClick={() => setDrawerNotice(null)}
+                className="text-emerald-700 dark:text-emerald-300 font-black cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+          )}
+
           {/* Student Refer & Earn (Top Highlight) */}
           <button
             onClick={() => handleItemClick("refer_earn")}
@@ -244,8 +256,8 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
             }`}
           >
             <div className="flex items-center gap-3">
-              <Gift className="w-4 h-4 text-emerald-500 animate-pulse" />
-              <span>🎁 Refer & Earn (₹29 Back / Commission)</span>
+              <Gift className="w-4 h-4 text-emerald-500" />
+              <span>Refer & Earn (₹29 Fee Refund)</span>
             </div>
             <span className="text-[9px] px-1.5 py-0.2 rounded-full font-black bg-emerald-500 text-slate-950">
               Refer 10 = Free
@@ -343,7 +355,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
           >
             <div className="flex items-center gap-3">
               <FileText className="w-4 h-4 text-indigo-500" />
-              <span>📚 Study Notes & Formulas</span>
+              <span>200-Point Notes & Formulas</span>
             </div>
           </button>
 
@@ -404,26 +416,6 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                 {bookmarkCount}
               </span>
             )}
-          </button>
-
-          {/* Student Refer & Earn */}
-          <button
-            onClick={() => handleItemClick("refer_earn")}
-            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-colors text-xs font-bold ${
-              activeTab === "refer_earn"
-                ? "bg-emerald-600 text-white"
-                : isDarkMode
-                ? "text-slate-200 hover:bg-slate-800"
-                : "text-slate-800 hover:bg-slate-100"
-            }`}
-          >
-            <div className="flex items-center gap-3">
-              <Gift className="w-4 h-4 text-emerald-500" />
-              <span>💰 Refer & Get 100% Refund</span>
-            </div>
-            <span className="text-[9px] px-1.5 py-0.2 rounded-full font-black bg-emerald-100 text-emerald-950">
-              Refer 10
-            </span>
           </button>
 
           {/* Feedback & Problem Report */}
@@ -508,13 +500,15 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
 
         {/* Footer Support Contact */}
         <div className={`p-3.5 border-t ${isDarkMode ? "border-slate-800 bg-slate-950" : "border-slate-200 bg-slate-50"}`}>
-          <button
-            onClick={handleOpenWhatsAppAdmin}
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
             className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
           >
             <MessageSquare className="w-4 h-4" />
             <span>WhatsApp Admin: 9307220454</span>
-          </button>
+          </a>
         </div>
       </div>
     </div>

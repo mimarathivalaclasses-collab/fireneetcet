@@ -46,19 +46,19 @@ export const NetworkStatusPill: React.FC = () => {
         className={`pointer-events-auto flex items-center gap-2.5 px-3.5 py-1.5 rounded-full text-xs font-bold shadow-lg backdrop-blur-md border ${
           isOnline
             ? "bg-emerald-500/95 text-white border-emerald-400"
-            : "bg-rose-600/95 text-white border-rose-400 animate-pulse"
+            : "bg-rose-600/95 text-white border-rose-400"
         }`}
       >
         {isOnline ? (
           <>
             <Wifi className="w-3.5 h-3.5" />
-            <span>इंटरनेट परत सुरू झाले (Online)</span>
+            <span>Back Online</span>
             <CheckCircle2 className="w-3.5 h-3.5 ml-1" />
           </>
         ) : (
           <>
             <WifiOff className="w-3.5 h-3.5" />
-            <span>ऑफलाइन मोड (Offline) - सेव्ह केलेला सराव व नोट्स उपलब्ध</span>
+            <span>Offline Mode — Saved practice and notes remain available</span>
           </>
         )}
       </div>

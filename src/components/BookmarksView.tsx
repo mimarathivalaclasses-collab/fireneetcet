@@ -132,7 +132,7 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({
               <button
                 onClick={onBack}
                 className="px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer border border-slate-300 mr-1"
-                title="मागे जा"
+                title="Back"
               >
                 <ArrowLeft className="w-3.5 h-3.5 text-amber-600" />
                 <span>← Back</span>

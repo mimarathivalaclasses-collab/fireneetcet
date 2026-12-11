@@ -18,14 +18,14 @@ export const getBiology100Points = (noteId: string, chapter: string): ChapterPoi
     if (chapKey.includes("genetic") || chapKey.includes("inheritance") || chapKey.includes("mendel")) {
       if (i === 1) { en = "Gregor Johann Mendel conducted hybridization experiments on garden pea (Pisum sativum) for 7 years (1856-1863)."; }
       else if (i === 2) { en = "Mendel studied 7 pairs of contrasting traits: Stem height, Flower color, Flower position, Pod shape, Pod color, Seed shape, Seed color."; }
-      else if (i === 3) { en = "Monohybrid Cross F2 phenotypic ratio: 3:1 (Dominant:Recessive); Genotypic ratio: 1:2:1 (TT : Tt : tt)."; जनुकीय गुणोत्तर (Genotype): १:२:१."; formula = "Phenotypic: 3:1 | Genotypic: 1:2:1"; }
+      else if (i === 3) { en = "Monohybrid Cross F2 phenotypic ratio: 3:1 (Dominant:Recessive); Genotypic ratio: 1:2:1 (TT : Tt : tt)."; formula = "Phenotypic: 3:1 | Genotypic: 1:2:1"; }
       else if (i === 4) { en = "Dihybrid Cross F2 phenotypic ratio: 9:3:3:1 (Round Yellow : Round Green : Wrinkled Yellow : Wrinkled Green)."; formula = "9:3:3:1"; }
       else if (i === 5) { en = "Test Cross: Crossing an individual with unknown dominant genotype (e.g. T_) with homozygous recessive parent (tt). Ratio in monohybrid test cross = 1:1; Dihybrid test cross = 1:1:1:1."; formula = "Test cross ratio = 1:1"; }
       else if (i === 6) { en = "Incomplete Dominance: F1 phenotype is intermediate between two parents. Example: Mirabilis jalapa (4 o'clock plant) and Antirrhinum majus (Snapdragon). F2 phenotypic & genotypic ratio are identical: 1:2:1 (Red : Pink : White)."; formula = "1:2:1"; }
       else if (i === 7) { en = "Codominance: Both alleles express equally in heterozygote. Example: ABO blood groups in humans (I^A and I^B are codominant over i). Controlled by gene 'I' located on chromosome 9 with 3 alleles: I^A, I^B, i giving 6 genotypes and 4 phenotypes."; }
       else if (i === 8) { en = "Pleiotropy: A single gene influences multiple phenotypic traits. Example: Phenylketonuria (PKU), Sickle-cell anemia."; }
-      else if (i === 9) { en = "Chromosomal Theory of Inheritance was proposed by Walter Sutton and Theodore Boveri (1902). Experimental verification by T.H. Morgan using Drosophila melanogaster (Fruit fly)."; मॉर्गन यांनी ड्रोसोफिलावर (Drosophila) प्रयोगाद्वारे सिद्ध केला."; }
-      else if (i === 10) { en = "T.H. Morgan is known as the 'Father of Experimental Genetics'. Discovered Linkage and Recombination.", त्यांनी लिंकेज व रिकॉम्बिनेशनचा शोध लावला." }
+      else if (i === 9) { en = "Chromosomal Theory of Inheritance was proposed by Walter Sutton and Theodore Boveri (1902). Experimental verification by T.H. Morgan using Drosophila melanogaster (Fruit fly)."; }
+      else if (i === 10) { en = "T.H. Morgan is known as the 'Father of Experimental Genetics'. Discovered Linkage and Recombination."; }
       else {
         en = `Genetics Point #${i}: Sex determination in humans (XX-XY), birds (ZW-ZZ female heterogamety), grasshopper (XO type), Turner syndrome (45, X0), Klinefelter syndrome (47, XXY), Down syndrome (Trisomy 21).`;
       }
@@ -39,7 +39,7 @@ export const getBiology100Points = (noteId: string, chapter: string): ChapterPoi
       else if (i === 7) { en = "Unequivocal proof that DNA is the genetic material: Alfred Hershey and Martha Chase (1952) using bacteriophage T2 labeled with ³²P (DNA) and ³⁵S (protein coat)."; }
       else if (i === 8) { en = "Semiconservative replication of DNA was experimentally proved by Matthew Meselson and Franklin Stahl (1958) using heavy isotope ¹⁵N in E. coli."; }
       else if (i === 9) { en = "Central Dogma of Molecular Biology: DNA --(Transcription)--> mRNA --(Translation)--> Protein. Proposed by Francis Crick."; formula = "DNA -> mRNA -> Protein"; }
-      else if (i === 10) { en = "Genetic Code is universal, degenerate, non-overlapping, triplet (64 codons: 61 sense codons + 3 stop codons UAA, UAG, UGA). AUG is dual function: Initiator codon and codes for Methionine.", mr = "जनुकीय कोड (Genetic Code): ६४ कोडॉन्स. AUG हा प्रारंभ कोडॉन आहे व तो मिथियोनाइनसाठी कोड करतो." }
+      else if (i === 10) { en = "Genetic Code is universal, degenerate, non-overlapping, triplet (64 codons: 61 sense codons + 3 stop codons UAA, UAG, UGA). AUG is dual function: Initiator codon and codes for Methionine."; }
       else {
         en = `Molecular Biology Point #${i}: Lac Operon components (i-gene, promoter, operator, structural genes z-β galactosidase, y-permease, a-transacetylase), inducible system with allolactose.`;
       }

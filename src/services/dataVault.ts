@@ -2,20 +2,21 @@ import { StudentUser, StudentTestSubmission } from "../types";
 import {
   saveStudentToCloud,
   fetchStudentsFromCloud,
-  saveStudentTestSubmissionToCloud,
-  fetchStudentTestSubmissionsFromCloud,
   deleteStudentFromCloud,
+  getCloudSyncHealth,
+  CloudSyncStatus,
 } from "./firebase";
 
 /**
  * PERMANENT ZERO DATA LOSS DATA VAULT
- * 
+ *
  * Guarantees that student registrations, approvals, scores, and submissions
  * are NEVER lost under any circumstances:
  * 1. Triple-layer local storage redundant mirroring (Primary, Permanent Vault, Emergency Mirror).
- * 2. Automatic bidirectional cloud synchronization with Firebase Firestore.
- * 3. Self-healing on startup: reconciles local vaults and cloud database.
- * 4. 1-Click offline JSON export & file-based restore for admin/teacher.
+ * 2. Persistent server-side JSON vault (/api/students) when backend server is active.
+ * 3. Bidirectional cloud synchronization with Firebase Firestore.
+ * 4. Self-healing on startup: reconciles local vaults, server vault, and cloud database.
+ * 5. 1-Click offline JSON export, bulk paste import, and file-based restore for Admin.
  */
 
 export const VAULT_KEYS = {
@@ -56,9 +57,61 @@ export function invalidateStudentsVaultCache(): void {
   lastCacheTime = 0;
 }
 
+async function fetchStudentsFromServerBackup(): Promise<StudentUser[]> {
+  if (typeof window === "undefined") return [];
+  try {
+    const res = await fetch("/api/students", { method: "GET" });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data?.students) ? data.students : [];
+  } catch {
+    return [];
+  }
+}
+
+async function saveStudentToServerBackup(student: StudentUser): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  try {
+    const res = await fetch("/api/students", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ student }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function saveAllStudentsToServerBackup(students: StudentUser[]): Promise<boolean> {
+  if (typeof window === "undefined" || students.length === 0) return false;
+  try {
+    const res = await fetch("/api/students", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ students }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function deleteStudentFromServerBackup(identifier: string): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  try {
+    const res = await fetch(`/api/students/${encodeURIComponent(identifier)}`, {
+      method: "DELETE",
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Read and merge students from ALL redundant local vaults and all storage locations
- * Guarantees zero data loss and recovers any previously added students automatically.
+ * Read and merge students from ALL redundant local vaults and storage locations.
+ * Guarantees zero data loss and recovers previously saved students automatically.
  */
 export function getAllStudentsFromVaults(): StudentUser[] {
   const now = Date.now();
@@ -102,7 +155,7 @@ export function getAllStudentsFromVaults(): StudentUser[] {
               primaryDeviceId: item.primaryDeviceId || "device_local",
               primaryDeviceName: item.primaryDeviceName || "Mobile Device",
               isApproved: item.isApproved !== undefined ? Boolean(item.isApproved) : true,
-              approvalStatus: item.approvalStatus || (item.isApproved ? "approved" : "approved"),
+              approvalStatus: item.approvalStatus || (item.isApproved ? "approved" : "pending"),
               paymentStatus: item.paymentStatus || "paid",
               isFeePaid: item.isFeePaid !== undefined ? Boolean(item.isFeePaid) : true,
               registeredAt: item.registeredAt || item.addedAt || item.createdAt || Date.now(),
@@ -168,7 +221,7 @@ export function getAllStudentsFromVaults(): StudentUser[] {
           lk.includes("approval")
         ) {
           try {
-            const rawVal = localStorage.getItem(lk);
+            const rawVal = localStorage.getItem(k);
             if (!rawVal) continue;
             const parsed = JSON.parse(rawVal);
             if (Array.isArray(parsed)) {
@@ -217,7 +270,7 @@ export function getAllStudentsFromVaults(): StudentUser[] {
     ].forEach((k) => {
       try {
         localStorage.setItem(k, serialized);
-      } catch (err) {}
+      } catch {}
     });
   }
 
@@ -227,7 +280,7 @@ export function getAllStudentsFromVaults(): StudentUser[] {
 }
 
 /**
- * Permanently saves a single student across ALL local vaults AND the Cloud database.
+ * Permanently saves a single student across ALL local vaults, Server Backup, AND Cloud database.
  */
 export async function saveStudentPermanently(student: StudentUser): Promise<boolean> {
   if (!student) return false;
@@ -262,7 +315,7 @@ export async function saveStudentPermanently(student: StudentUser): Promise<bool
       }
     });
 
-    // 2. Only if this is the CURRENT active logged in student, keep current user session updated
+    // 2. Keep current active session synchronized if matching
     try {
       const activeRaw = localStorage.getItem(VAULT_KEYS.CURRENT_STUDENT) || localStorage.getItem(VAULT_KEYS.CURRENT_USER_LEGACY);
       if (activeRaw) {
@@ -272,17 +325,15 @@ export async function saveStudentPermanently(student: StudentUser): Promise<bool
           localStorage.setItem(VAULT_KEYS.CURRENT_USER_LEGACY, JSON.stringify(updatedStudent));
         }
       }
-    } catch (err) {
-      // ignore
-    }
+    } catch {}
 
-    // 3. Save to Firebase Firestore Cloud
+    // 3. Persist to Server Backup + Firebase Firestore Cloud
+    saveStudentToServerBackup(updatedStudent).catch(() => {});
     saveStudentToCloud(updatedStudent).catch((cloudErr) => {
       console.warn("[DataVault] Background cloud sync deferred:", cloudErr);
     });
 
     invalidateStudentsVaultCache();
-    // 4. Dispatch update event so any active component refreshes immediately
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent(VAULT_EVENT_NAME, { detail: updatedStudent }));
     }
@@ -295,8 +346,7 @@ export async function saveStudentPermanently(student: StudentUser): Promise<bool
 }
 
 /**
- * Permanently saves a list of students across all local vaults and Cloud.
- * Replaces the stored student set with the updated list without resurrecting deleted students.
+ * Permanently saves a list of students across all local vaults, Server Backup, and Cloud.
  */
 export async function saveAllStudentsPermanently(students: StudentUser[]): Promise<boolean> {
   try {
@@ -315,12 +365,10 @@ export async function saveAllStudentsPermanently(students: StudentUser[]): Promi
     ].forEach((k) => {
       try {
         localStorage.setItem(k, serialized);
-      } catch (err) {
-        // ignore
-      }
+      } catch {}
     });
 
-    // Cloud batch sync
+    saveAllStudentsToServerBackup(unified).catch(() => {});
     unified.forEach((s) => {
       saveStudentToCloud(s).catch(() => {});
     });
@@ -338,12 +386,12 @@ export async function saveAllStudentsPermanently(students: StudentUser[]): Promi
 }
 
 /**
- * Permanently deletes a student across ALL local vaults AND Cloud database.
- * Guarantees zero zombie resurrection.
+ * Permanently deletes a student across ALL local vaults, Server Backup, AND Cloud database.
  */
 export async function deleteStudentPermanently(studentIdentifier: string): Promise<boolean> {
   try {
-    const targetKey = studentIdentifier.replace(/\D/g, "").slice(-10) || studentIdentifier;
+    const targetDigits = studentIdentifier.replace(/\D/g, "").slice(-10);
+    const targetKey = targetDigits ? `mob_${targetDigits}` : studentIdentifier;
     const currentList = getAllStudentsFromVaults();
     const updatedList = currentList.filter((s) => {
       const sKey = normalizeStudentKey(s);
@@ -358,7 +406,7 @@ export async function deleteStudentPermanently(studentIdentifier: string): Promi
     ].forEach((k) => {
       try {
         localStorage.setItem(k, serialized);
-      } catch (err) {}
+      } catch {}
     });
 
     // If deleted student was current active user, log out cleanly
@@ -373,20 +421,19 @@ export async function deleteStudentPermanently(studentIdentifier: string): Promi
       }
     } catch {}
 
-    // Delete from Firestore Cloud (both by ID and by mobile if available)
+    deleteStudentFromServerBackup(targetDigits || studentIdentifier).catch(() => {});
     deleteStudentFromCloud(studentIdentifier).catch(() => {});
-    if (targetKey && targetKey !== studentIdentifier) {
-      deleteStudentFromCloud(targetKey).catch(() => {});
+    if (targetDigits && targetDigits !== studentIdentifier) {
+      deleteStudentFromCloud(targetDigits).catch(() => {});
     }
 
-    // Also remove from institute registered students list
     try {
       const instRaw = localStorage.getItem("institute_registered_students_list_v1");
       if (instRaw) {
         const instList = JSON.parse(instRaw);
         if (Array.isArray(instList)) {
           const filtered = instList.filter(
-            (s: any) => s.id !== studentIdentifier && s.mobile !== studentIdentifier && s.mobile !== targetKey
+            (s: any) => s.id !== studentIdentifier && s.mobile !== studentIdentifier && s.mobile !== targetDigits
           );
           localStorage.setItem("institute_registered_students_list_v1", JSON.stringify(filtered));
         }
@@ -406,31 +453,46 @@ export async function deleteStudentPermanently(studentIdentifier: string): Promi
 }
 
 /**
- * Master Sync & Self-Healing: Reconciles all local vaults with Firebase Cloud.
- * Guarantees zero loss even if a user clears cache or changes device.
+ * Master Sync & Self-Healing: Reconciles Local Vaults + Server Backup + Firebase Cloud.
  */
 export async function syncAndHealWithCloud(): Promise<{
   totalStudents: number;
   cloudCount: number;
+  serverCount: number;
   localCount: number;
   syncedToCloud: number;
   restoredFromCloud: number;
+  restoredFromServer: number;
+  cloudStatus: CloudSyncStatus;
+  cloudError?: string;
 }> {
   const localList = getAllStudentsFromVaults();
   const localMap = new Map<string, StudentUser>();
   localList.forEach((s) => localMap.set(normalizeStudentKey(s), s));
 
-  let cloudList: StudentUser[] = [];
-  try {
-    cloudList = await fetchStudentsFromCloud();
-  } catch (err) {
-    console.warn("[DataVault] fetchStudentsFromCloud failed, using local vaults:", err);
-  }
+  // Fetch both Server Backup and Firestore Cloud in parallel
+  const [serverList, cloudList] = await Promise.all([
+    fetchStudentsFromServerBackup().catch(() => []),
+    fetchStudentsFromCloud().catch(() => []),
+  ]);
+
+  let restoredFromServer = 0;
+  serverList.forEach((ss) => {
+    const key = normalizeStudentKey(ss);
+    const existing = localMap.get(key);
+    if (!existing) {
+      localMap.set(key, ss);
+      restoredFromServer++;
+    } else {
+      const existingTime = existing.updatedAt || existing.lastLoginAt || 0;
+      const serverTime = ss.updatedAt || ss.lastLoginAt || 0;
+      if (serverTime > existingTime) {
+        localMap.set(key, { ...existing, ...ss });
+      }
+    }
+  });
 
   let restoredFromCloud = 0;
-  let syncedToCloud = 0;
-
-  // 1. Restore students found in Cloud that are missing or older locally
   cloudList.forEach((cs) => {
     const key = normalizeStudentKey(cs);
     const existing = localMap.get(key);
@@ -446,7 +508,15 @@ export async function syncAndHealWithCloud(): Promise<{
     }
   });
 
-  // 2. Upload students found locally that are missing or newer in Cloud
+  const finalUnifiedList = Array.from(localMap.values());
+
+  // Push reconciled list back to Server Backup
+  if (finalUnifiedList.length > 0) {
+    saveAllStudentsToServerBackup(finalUnifiedList).catch(() => {});
+  }
+
+  // Upload students missing in Cloud
+  let syncedToCloud = 0;
   const cloudKeys = new Set(cloudList.map((cs) => normalizeStudentKey(cs)));
   const uploadPromises: Promise<any>[] = [];
 
@@ -458,12 +528,10 @@ export async function syncAndHealWithCloud(): Promise<{
   });
 
   if (uploadPromises.length > 0) {
-    Promise.allSettled(uploadPromises).catch(() => {});
+    await Promise.allSettled(uploadPromises);
   }
 
-  const finalUnifiedList = Array.from(localMap.values());
-
-  // 3. Write unified list to all local vaults
+  // Write unified list to all local vaults
   const serialized = JSON.stringify(finalUnifiedList);
   [
     VAULT_KEYS.PRIMARY_STUDENTS,
@@ -472,52 +540,56 @@ export async function syncAndHealWithCloud(): Promise<{
   ].forEach((k) => {
     try {
       localStorage.setItem(k, serialized);
-    } catch (err) {
-      // ignore
-    }
+    } catch {}
   });
 
   try {
     localStorage.setItem(VAULT_KEYS.LAST_CLOUD_SYNC, Date.now().toString());
-  } catch (e) {}
+  } catch {}
 
+  invalidateStudentsVaultCache();
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(VAULT_EVENT_NAME));
   }
 
+  const health = getCloudSyncHealth();
+
   return {
     totalStudents: finalUnifiedList.length,
     cloudCount: cloudList.length,
+    serverCount: serverList.length,
     localCount: localList.length,
     syncedToCloud,
     restoredFromCloud,
+    restoredFromServer,
+    cloudStatus: health.status,
+    cloudError: health.message,
   };
 }
 
 /**
  * 1-Click Complete Data Backup Export (JSON File Download)
- * Gives the teacher/admin 100% peace of mind.
  */
 export function exportAllDataAsJsonBackup(): { filename: string; count: number } {
   const students = getAllStudentsFromVaults();
-  
+
   let submissions: StudentTestSubmission[] = [];
   try {
     const raw = localStorage.getItem(VAULT_KEYS.SUBMISSIONS);
     if (raw) submissions = JSON.parse(raw);
-  } catch (e) {}
+  } catch {}
 
   let payments: any[] = [];
   try {
     const raw = localStorage.getItem(VAULT_KEYS.PAYMENTS);
     if (raw) payments = JSON.parse(raw);
-  } catch (e) {}
+  } catch {}
 
   let instituteStudents: any[] = [];
   try {
     const raw = localStorage.getItem(VAULT_KEYS.INSTITUTE_STUDENTS);
     if (raw) instituteStudents = JSON.parse(raw);
-  } catch (e) {}
+  } catch {}
 
   const backupPayload = {
     appName: "Mi Marathiwala Classes, Ambad",
@@ -575,7 +647,6 @@ export async function restoreAllDataFromJson(jsonString: string): Promise<{
 
     await saveAllStudentsPermanently(studentsToRestore);
 
-    // If backup also had submissions, restore them
     if (Array.isArray(data.submissions) && data.submissions.length > 0) {
       try {
         const curSubs = localStorage.getItem(VAULT_KEYS.SUBMISSIONS);
@@ -586,10 +657,9 @@ export async function restoreAllDataFromJson(jsonString: string): Promise<{
         const unifiedSubs = Array.from(mapSub.values());
         localStorage.setItem(VAULT_KEYS.SUBMISSIONS, JSON.stringify(unifiedSubs));
         localStorage.setItem(VAULT_KEYS.SUBMISSIONS_VAULT, JSON.stringify(unifiedSubs));
-      } catch (e) {}
+      } catch {}
     }
 
-    // Also sync to cloud immediately
     syncAndHealWithCloud().catch(() => {});
 
     return {

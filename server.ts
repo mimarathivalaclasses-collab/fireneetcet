@@ -1,10 +1,44 @@
 import express from "express";
+import fs from "fs";
 import path from "path";
 import dotenv from "dotenv";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Type } from "@google/genai";
 
 dotenv.config();
+
+const DATA_DIR = path.join(process.cwd(), ".data");
+const STUDENTS_BACKUP_FILE = path.join(DATA_DIR, "students_backup.json");
+
+function normalizeStudentBackupKey(student: any): string {
+  const mobile = String(student?.mobile || "").replace(/\D/g, "");
+  if (mobile.length >= 10) return `mob_${mobile.slice(-10)}`;
+  if (student?.id) return `id_${String(student.id)}`;
+  return `rec_${Date.now()}_${Math.random()}`;
+}
+
+function readServerStudents(): any[] {
+  try {
+    if (!fs.existsSync(STUDENTS_BACKUP_FILE)) return [];
+    const raw = fs.readFileSync(STUDENTS_BACKUP_FILE, "utf8");
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err) {
+    console.warn("[ServerBackup] Failed reading students backup:", err);
+    return [];
+  }
+}
+
+function writeServerStudents(list: any[]): void {
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    fs.writeFileSync(STUDENTS_BACKUP_FILE, JSON.stringify(list, null, 2), "utf8");
+  } catch (err) {
+    console.warn("[ServerBackup] Failed writing students backup:", err);
+  }
+}
 
 async function startServer() {
   const app = express();
@@ -37,7 +71,66 @@ async function startServer() {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
   });
 
-  // Generate customized exam questions using Gemini API
+  // Persistent Server-Side Student Vault Endpoints (Zero Data Loss Backup)
+  app.get("/api/students", (_req, res) => {
+    const students = readServerStudents();
+    res.json({ success: true, count: students.length, students });
+  });
+
+  app.post("/api/students", (req, res) => {
+    try {
+      const incomingList: any[] = Array.isArray(req.body?.students)
+        ? req.body.students
+        : req.body?.student
+        ? [req.body.student]
+        : [];
+
+      const existing = readServerStudents();
+      const map = new Map<string, any>();
+
+      existing.forEach((s) => {
+        if (s && typeof s === "object") {
+          map.set(normalizeStudentBackupKey(s), s);
+        }
+      });
+
+      incomingList.forEach((s) => {
+        if (s && typeof s === "object" && (s.name || s.mobile)) {
+          const key = normalizeStudentBackupKey(s);
+          const prev = map.get(key) || {};
+          map.set(key, {
+            ...prev,
+            ...s,
+            updatedAt: s.updatedAt || Date.now(),
+          });
+        }
+      });
+
+      const merged = Array.from(map.values());
+      writeServerStudents(merged);
+      res.json({ success: true, count: merged.length, students: merged });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || "Failed saving students backup" });
+    }
+  });
+
+  app.delete("/api/students/:id", (req, res) => {
+    try {
+      const target = String(req.params.id || "").trim();
+      const targetDigits = target.replace(/\D/g, "").slice(-10);
+      const existing = readServerStudents();
+      const filtered = existing.filter((s) => {
+        const sDigits = String(s?.mobile || "").replace(/\D/g, "").slice(-10);
+        return s?.id !== target && s?.mobile !== target && (!targetDigits || sDigits !== targetDigits);
+      });
+      writeServerStudents(filtered);
+      res.json({ success: true, count: filtered.length });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || "Failed deleting student backup" });
+    }
+  });
+
+  // Generate customized exam questions using Gemini API (100% English)
   app.post("/api/gemini/generate-questions", async (req, res) => {
     try {
       const ai = getAI();
@@ -46,25 +139,18 @@ async function startServer() {
         subject = "Physics",
         chapter = "All Chapters",
         difficulty = "Medium",
-        language = "bilingual", // 'bilingual' | 'mr' | 'en'
         count = 5,
         questionType = "concept_and_numerical",
       } = req.body;
 
       const prompt = `You are a master entrance exam question creator for Indian competitive exams (${exam} for ${subject}).
-Create ${count} high-quality, authentic Multiple Choice Questions (MCQs) for:
+Create ${count} high-quality, authentic, non-repeated Multiple Choice Questions (MCQs) in strict, clear English for:
 - Exam: ${exam} (Strictly adhere to latest NTA NEET / JEE Main / Maharashtra State MHT-CET syllabus and difficulty patterns)
 - Subject: ${subject}
 - Chapter/Topic: ${chapter}
-- Difficulty Level: ${difficulty} (Easy, Medium, Hard/Exam-level)
+- Difficulty Level: ${difficulty} (Easy, Medium, or Hard/Exam-level)
 - Question Nature: ${questionType} (Include conceptual, numerical, and assertion-reason or application questions typical for this exam)
-- Language Requirement: ${
-        language === "bilingual"
-          ? "Provide both English AND Marathi translation for questionText, options, and explanations."
-          : language === "mr"
-          ? "Provide Marathi questionText, options, and explanations (with key technical terms in English brackets)."
-          : "Provide English questionText, options, and explanations."
-      }
+- Language Requirement: Write all questions, all 4 options, and all explanations strictly in clear English.
 
 Ensure:
 1. Exactly 4 clear options (A, B, C, D) with exactly one correct option.
@@ -78,7 +164,7 @@ Ensure:
         contents: prompt,
         config: {
           systemInstruction:
-            "You are an expert professor and question setter for NEET, JEE Main, and MHT-CET. You provide precise, error-free MCQs in English and Marathi with thorough step-by-step explanations.",
+            "You are an expert professor and question setter for NEET, JEE Main, and MHT-CET. You provide precise, error-free MCQs in English with thorough step-by-step explanations.",
           responseMimeType: "application/json",
           responseSchema: {
             type: Type.ARRAY,
@@ -87,21 +173,12 @@ Ensure:
               properties: {
                 questionText: {
                   type: Type.STRING,
-                  description: "Question statement in English",
-                },
-                questionTextMr: {
-                  type: Type.STRING,
-                  description: "Question statement in Marathi",
+                  description: "Question statement in clear English",
                 },
                 options: {
                   type: Type.ARRAY,
                   items: { type: Type.STRING },
                   description: "4 options in English (A, B, C, D)",
-                },
-                optionsMr: {
-                  type: Type.ARRAY,
-                  items: { type: Type.STRING },
-                  description: "4 options in Marathi (A, B, C, D)",
                 },
                 correctOption: {
                   type: Type.INTEGER,
@@ -110,10 +187,6 @@ Ensure:
                 explanation: {
                   type: Type.STRING,
                   description: "Detailed step-by-step explanation in English",
-                },
-                explanationMr: {
-                  type: Type.STRING,
-                  description: "Detailed step-by-step explanation in Marathi",
                 },
                 formula: {
                   type: Type.STRING,
@@ -146,12 +219,13 @@ Ensure:
         topic: q.topic || chapter,
         difficulty: q.difficulty || difficulty,
         questionText: q.questionText,
-        questionTextMr: q.questionTextMr || q.questionText,
-        options: Array.isArray(q.options) && q.options.length === 4 ? q.options : ["Option A", "Option B", "Option C", "Option D"],
-        optionsMr: Array.isArray(q.optionsMr) && q.optionsMr.length === 4 ? q.optionsMr : q.options,
-        correctOption: typeof q.correctOption === "number" && q.correctOption >= 0 && q.correctOption <= 3 ? q.correctOption : 0,
+        options:
+          Array.isArray(q.options) && q.options.length === 4
+            ? q.options
+            : ["Option A", "Option B", "Option C", "Option D"],
+        correctOption:
+          typeof q.correctOption === "number" && q.correctOption >= 0 && q.correctOption <= 3 ? q.correctOption : 0,
         explanation: q.explanation || "No explanation provided.",
-        explanationMr: q.explanationMr || q.explanation,
         formula: q.formula || "",
         isAiGenerated: true,
         createdAt: Date.now(),
@@ -171,16 +245,15 @@ Ensure:
     }
   });
 
-  // AI Doubt Solver / Clarification Assistant
+  // AI Doubt Solver / Clarification Assistant (100% English)
   app.post("/api/gemini/explain-doubt", async (req, res) => {
     try {
       const {
         questionText,
-        options,
-        correctOption,
+        options = [],
+        correctOption = 0,
         userSelectedOption,
         studentQuery,
-        language = "bilingual",
       } = req.body;
 
       const prompt = `You are a supportive, knowledgeable Indian entrance exam tutor helping a student with NEET/JEE/MHT-CET.
@@ -188,15 +261,19 @@ Question: "${questionText}"
 Options:
 ${options.map((opt: string, i: number) => `${String.fromCharCode(65 + i)}: ${opt}`).join("\n")}
 
-Correct Answer: Option ${String.fromCharCode(65 + correctOption)} (${options[correctOption]})
-Student's Chosen Option: ${userSelectedOption !== undefined ? `Option ${String.fromCharCode(65 + userSelectedOption)} (${options[userSelectedOption]})` : "Not attempted"}
+Correct Answer: Option ${String.fromCharCode(65 + correctOption)} (${options[correctOption] || ""})
+Student's Chosen Option: ${
+        userSelectedOption !== undefined
+          ? `Option ${String.fromCharCode(65 + userSelectedOption)} (${options[userSelectedOption] || ""})`
+          : "Not attempted"
+      }
 Student's Doubt / Request: "${studentQuery || "Explain the concept, why my chosen answer is incorrect, and give a memory tip."}"
 
-Provide:
-1. Clear conceptual explanation in simple ${language === "mr" ? "Marathi" : language === "bilingual" ? "Bilingual (Marathi & English)" : "English"}.
+Provide strictly in clear English:
+1. Clear conceptual explanation in simple English.
 2. Step-by-step breakdown of the right approach.
-3. Common mistake alert (काय चूक होते?)
-4. Quick revision formula or shortcut trick (ट्रिक / सूत्र).`;
+3. Common mistake alert (What do students commonly get wrong?).
+4. Quick revision formula or shortcut trick.`;
 
       const ai = getAI();
       const response = await ai.models.generateContent({
@@ -204,7 +281,7 @@ Provide:
         contents: prompt,
         config: {
           systemInstruction:
-            "You are a friendly, encouraging entrance exam expert mentor for Marathi & Indian students preparing for NEET, JEE Main, and MHT-CET. Be concise, mathematically accurate, and provide crystal-clear insights.",
+            "You are a friendly, encouraging entrance exam expert mentor preparing students for NEET, JEE Main, and MHT-CET. Respond strictly in English. Be concise, mathematically accurate, and provide crystal-clear insights.",
         },
       });
 
@@ -231,7 +308,7 @@ Provide:
   } else {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath));
-    app.get("*", (req, res) => {
+    app.get("*", (_req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });
   }

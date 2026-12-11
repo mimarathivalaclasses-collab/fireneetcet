@@ -80,6 +80,8 @@ export const AgentPortalView: React.FC<AgentPortalViewProps> = ({
   const [myPayouts, setMyPayouts] = useState<AgentPayoutRequest[]>([]);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedPromo, setCopiedPromo] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [showQrModal, setShowQrModal] = useState(false);
 
   // Withdrawal form (Minimum ₹100)
@@ -125,16 +127,17 @@ export const AgentPortalView: React.FC<AgentPortalViewProps> = ({
   // Handle Registration
   const handleRegisterAgent = (e: React.FormEvent) => {
     e.preventDefault();
+    setAuthError(null);
     if (!regName.trim() || !regMobile.trim()) {
-      alert("Please enter name and mobile number.");
+      setAuthError("Please enter name and mobile number.");
       return;
     }
     if (regMobile.trim().length < 10) {
-      alert("Please enter a valid 10-digit mobile number.");
+      setAuthError("Please enter a valid 10-digit mobile number.");
       return;
     }
     if (!regPassword.trim() || regPassword.trim().length < 4) {
-      alert("Please create a password of at least 4 characters.");
+      setAuthError("Please create a password of at least 4 characters.");
       return;
     }
 
@@ -143,7 +146,7 @@ export const AgentPortalView: React.FC<AgentPortalViewProps> = ({
       const agents: AgentUser[] = raw ? JSON.parse(raw) : [];
 
       if (agents.find((a) => a.mobile === regMobile.trim())) {
-        alert("This mobile number is already registered as an agent! Please login.");
+        setAuthError("This mobile number is already registered as an agent! Please login.");
         setAuthMode("login");
         setLoginMobile(regMobile.trim());
         return;
@@ -183,8 +186,9 @@ export const AgentPortalView: React.FC<AgentPortalViewProps> = ({
   // Handle Login
   const handleLoginAgent = (e: React.FormEvent) => {
     e.preventDefault();
+    setAuthError(null);
     if (!loginMobile.trim()) {
-      alert("Please enter mobile number.");
+      setAuthError("Please enter mobile number.");
       return;
     }
 
@@ -196,14 +200,14 @@ export const AgentPortalView: React.FC<AgentPortalViewProps> = ({
       );
 
       if (!agent) {
-        alert("Agent account not found for this number. Please register as a new agent.");
+        setAuthError("Agent account not found for this number. Please register as a new agent.");
         setAuthMode("register");
         setRegMobile(loginMobile.trim());
         return;
       }
 
       if (agent.password && agent.password !== loginPassword.trim()) {
-        alert("Incorrect password! Please enter the correct password.");
+        setAuthError("Incorrect password! Please enter the correct password.");
         return;
       }
 
@@ -499,7 +503,10 @@ export const AgentPortalView: React.FC<AgentPortalViewProps> = ({
           <div className="flex p-1 rounded-2xl bg-slate-100 border border-slate-200 text-xs font-bold">
             <button
               type="button"
-              onClick={() => setAuthMode("login")}
+              onClick={() => {
+                setAuthMode("login");
+                setAuthError(null);
+              }}
               className={`flex-1 py-2 rounded-xl transition-all cursor-pointer text-center ${
                 authMode === "login"
                   ? "bg-white text-slate-950 font-black shadow-xs"
@@ -510,7 +517,10 @@ export const AgentPortalView: React.FC<AgentPortalViewProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setAuthMode("register")}
+              onClick={() => {
+                setAuthMode("register");
+                setAuthError(null);
+              }}
               className={`flex-1 py-2 rounded-xl transition-all cursor-pointer text-center ${
                 authMode === "register"
                   ? "bg-white text-slate-950 font-black shadow-xs"
@@ -520,6 +530,13 @@ export const AgentPortalView: React.FC<AgentPortalViewProps> = ({
               Sign Up
             </button>
           </div>
+
+          {authError && (
+            <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-bold flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{authError}</span>
+            </div>
+          )}
 
           {authMode === "login" ? (
             <form onSubmit={handleLoginAgent} className="space-y-4">
@@ -1232,12 +1249,13 @@ export const AgentPortalView: React.FC<AgentPortalViewProps> = ({
                     type="button"
                     onClick={() => {
                       navigator.clipboard.writeText(agentShareWhatsappText);
-                      alert("Promotion message copied!");
+                      setCopiedPromo(true);
+                      setTimeout(() => setCopiedPromo(false), 2500);
                     }}
                     className="px-3 py-1 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
                   >
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Copy Message</span>
+                    {copiedPromo ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedPromo ? "Copied!" : "Copy Message"}</span>
                   </button>
                 </div>
 

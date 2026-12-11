@@ -70,7 +70,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [examTarget, setExamTarget] = useState<ExamType>("MHT_CET");
   const [className, setClassName] = useState<string>("");
 
-  // Status for pending approval student
+  // Status for pending approval & direct PhonePe payment
   const [pendingStudent, setPendingStudent] = useState<StudentUser | null>(null);
   const [isCheckingStatus, setIsCheckingStatus] = useState<boolean>(false);
   const [copiedUpi, setCopiedUpi] = useState<boolean>(false);
@@ -78,6 +78,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [utrSubmitted, setUtrSubmitted] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>("");
   const [successMessage, setSuccessMessage] = useState<string>("");
+  const [showForgotPassword, setShowForgotPassword] = useState<boolean>(false);
+  const [forgotMobile, setForgotMobile] = useState<string>("");
+  const [forgotNewPassword, setForgotNewPassword] = useState<string>("");
 
   // PhonePe / UPI Direct URIs
   const phonepeUri = `phonepe://pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent(
@@ -195,8 +198,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     const newUser: StudentUser = {
       id: `std_${Date.now()}`,
       name: name.trim(),
-      mobile: mobile.trim(),
+      mobile: cleanDigits.length >= 10 ? cleanDigits.slice(-10) : mobile.trim(),
       password: password.trim(),
+      role: "student",
       examTarget,
       className: className.trim() || undefined,
       coachingClass: className.trim() || undefined,
@@ -204,7 +208,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       primaryDeviceName: currentDeviceName,
       isApproved: false,
       approvalStatus: "pending",
-      paymentStatus: "paid",
+      paymentStatus: "unpaid",
+      isFeePaid: false,
       registeredAt: Date.now(),
       lastLoginAt: Date.now(),
       referralCode: `REF-${cleanDigits.slice(-6)}`,
@@ -213,14 +218,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     saveStudentPermanently(newUser);
     saveStudentToCloud(newUser);
 
-    // Deep link to PhonePe if on mobile
-    try {
-      window.open(phonepeUri, "_blank");
-    } catch (err) {
-      console.warn("UPI deep link open deferred", err);
+    // Safe Direct PhonePe launch on mobile devices without blocked window.open popups
+    if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+      const link = document.createElement("a");
+      link.href = phonepeUri;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
     }
 
     setPendingStudent(newUser);
+    setSuccessMessage("Registration saved! Complete ₹29 payment in PhonePe and enter your UTR number below.");
   };
 
   // Login Handler
@@ -329,8 +337,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   // UTR submission on pending screen
   const handleUtrSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMessage("");
+    setSuccessMessage("");
     if (!utrInput.trim() || utrInput.trim().length < 4) {
-      alert("Please enter a valid UTR number.");
+      setErrorMessage("Please enter a valid UTR / Transaction Reference number.");
       return;
     }
 
@@ -340,6 +350,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         paymentUtr: utrInput.trim(),
         paymentStatus: "paid",
         isFeePaid: true,
+        amountPaid: AMOUNT_INR,
       };
       saveStudentPermanently(updated);
       saveStudentToCloud(updated);
@@ -363,6 +374,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
       setPendingStudent(updated);
       setUtrSubmitted(true);
+      setSuccessMessage("Payment UTR recorded! Admin will verify shortly.");
       confetti({ particleCount: 60, spread: 70 });
     }
   };
@@ -371,15 +383,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const handleCheckCloudApproval = async () => {
     if (!pendingStudent) return;
     setIsCheckingStatus(true);
+    setErrorMessage("");
+    setSuccessMessage("");
     try {
       const cloudStudents = await fetchStudentsFromCloud();
+      const pendingDigits = (pendingStudent.mobile || "").replace(/\D/g, "").slice(-10);
       const match = cloudStudents.find(
-        (s) => s.mobile === pendingStudent.mobile || s.id === pendingStudent.id
+        (s) =>
+          (pendingDigits && (s.mobile || "").replace(/\D/g, "").slice(-10) === pendingDigits) ||
+          s.id === pendingStudent.id
       );
 
       const localList = getAllStudentsFromVaults();
       const localMatch = localList.find(
-        (s) => s.mobile === pendingStudent.mobile || s.id === pendingStudent.id
+        (s) =>
+          (pendingDigits && (s.mobile || "").replace(/\D/g, "").slice(-10) === pendingDigits) ||
+          s.id === pendingStudent.id
       );
 
       const verified = match || localMatch;
@@ -395,16 +414,59 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         saveStudentPermanently(verified);
         saveUserSession(verified);
         saveStudentToCloud(verified);
-        alert("🎉 Congratulations! Your account has been approved!");
-        onLoginSuccess(verified);
+        setSuccessMessage("Your account is approved! Opening dashboard...");
+        setTimeout(() => onLoginSuccess(verified), 400);
       } else {
-        alert("Admin approval is still pending. Your account will be unlocked as soon as admin approves it.");
+        setErrorMessage("Admin approval is still pending. Contact 9307220454 on WhatsApp for instant verification.");
       }
     } catch (e) {
       console.error(e);
+      setErrorMessage("Unable to check status right now. Please try again.");
     } finally {
       setIsCheckingStatus(false);
     }
+  };
+
+  const handleForgotPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage("");
+    setSuccessMessage("");
+    const digits = forgotMobile.replace(/\D/g, "");
+    const last10 = digits.length >= 10 ? digits.slice(-10) : digits;
+    if (last10.length < 10) {
+      setErrorMessage("Please enter a valid 10-digit registered mobile number.");
+      return;
+    }
+    if (!forgotNewPassword.trim() || forgotNewPassword.trim().length < 3) {
+      setErrorMessage("New password must be at least 3 characters.");
+      return;
+    }
+
+    let list = getAllStudentsFromVaults();
+    let match = list.find((s) => (s.mobile || "").replace(/\D/g, "").slice(-10) === last10);
+    if (!match) {
+      try {
+        const cloud = await fetchStudentsFromCloud();
+        match = cloud.find((s) => (s.mobile || "").replace(/\D/g, "").slice(-10) === last10);
+      } catch {}
+    }
+
+    if (!match) {
+      setErrorMessage("No registered account found for this mobile number. Please Sign Up.");
+      return;
+    }
+
+    const updated: StudentUser = {
+      ...match,
+      password: forgotNewPassword.trim(),
+      lastLoginAt: Date.now(),
+    };
+    saveStudentPermanently(updated);
+    saveStudentToCloud(updated);
+    setMobile(updated.mobile);
+    setPassword(forgotNewPassword.trim());
+    setShowForgotPassword(false);
+    setSuccessMessage("Password updated! Click Login to continue.");
   };
 
   return (
@@ -498,40 +560,51 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
           )}
 
-          {/* SCREEN 1: PENDING ADMIN APPROVAL & UPI PAYMENT */}
+          {/* SCREEN 1: DIRECT PHONEPE PAYMENT & VERIFICATION */}
           {pendingStudent ? (
             <div className="space-y-4">
               <div className="p-5 rounded-3xl bg-amber-50 border-2 border-amber-300 text-center space-y-3">
-                <div className="w-14 h-14 rounded-2xl bg-amber-500 text-white flex items-center justify-center mx-auto shadow-md animate-pulse">
-                  <Clock className="w-8 h-8" />
+                <div className="w-12 h-12 rounded-2xl bg-purple-700 text-white flex items-center justify-center mx-auto shadow-md">
+                  <Smartphone className="w-6 h-6" />
                 </div>
 
                 <div className="space-y-1">
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-200 text-amber-900 uppercase tracking-wide">
-                    Pending Admin Approval
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-purple-100 text-purple-900 uppercase tracking-wide">
+                    Step 2 of 2 · Complete ₹29 in PhonePe
                   </span>
                   <h3 className="text-base font-black text-slate-900 pt-1">
-                    Hello {pendingStudent.name}, your registration has been successfully recorded!
+                    {pendingStudent.name}, your account details are saved!
                   </h3>
                   <p className="text-xs text-slate-600 font-medium leading-relaxed">
-                    Mobile: <strong>{pendingStudent.mobile}</strong>. Pay only ₹29 and enter the UTR number below or contact admin.
+                    Mobile: <strong>{pendingStudent.mobile}</strong>. Tap PhonePe below to pay ₹29 and submit your UTR reference.
                   </p>
                 </div>
 
-                {/* Direct UPI Payment App Buttons */}
+                {/* Primary 1-Tap PhonePe Action */}
+                <a
+                  href={phonepeUri}
+                  className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-purple-700 to-indigo-700 hover:from-purple-600 hover:to-indigo-600 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg transition-all"
+                >
+                  <Zap className="w-4 h-4 text-amber-300" />
+                  <span>Open PhonePe & Pay ₹{AMOUNT_INR} Now</span>
+                </a>
+
+                {/* Alternative UPI Apps + QR */}
                 <div className="p-3.5 bg-white rounded-2xl border border-slate-300 space-y-2.5 text-left">
                   <div className="text-xs font-bold text-slate-800 flex items-center justify-between">
-                    <span>1. Pay ₹29 via UPI apps:</span>
-                    <span className="font-mono text-emerald-700 font-black">Just ₹{AMOUNT_INR}</span>
+                    <span>Or pay via GPay / Paytm / QR Scan:</span>
+                    <span className="font-mono text-emerald-700 font-black">₹{AMOUNT_INR}</span>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    <a
-                      href={phonepeUri}
-                      className="py-2 px-2 rounded-xl bg-purple-50 hover:bg-purple-100 border border-purple-300 text-purple-900 font-black text-xs flex items-center justify-center text-center transition-all"
-                    >
-                      PhonePe
-                    </a>
+                  <div className="flex justify-center py-1">
+                    <img
+                      src={qrCodeUrl}
+                      alt="UPI QR Code"
+                      className="w-32 h-32 rounded-xl border border-slate-200 p-1 bg-white"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
                     <a
                       href={gpayUri}
                       className="py-2 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 font-black text-xs flex items-center justify-center text-center transition-all"
@@ -654,6 +727,43 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </div>
               </div>
             </div>
+          ) : showForgotPassword ? (
+            <form onSubmit={handleForgotPasswordReset} className="space-y-4">
+              <div className="text-xs font-bold text-slate-700">
+                Reset Password with Registered Mobile
+              </div>
+              <input
+                type="tel"
+                required
+                placeholder="Registered 10-digit mobile number"
+                value={forgotMobile}
+                onChange={(e) => setForgotMobile(e.target.value)}
+                className="w-full px-4 py-3 rounded-2xl border border-slate-300 text-slate-900 text-sm font-bold focus:border-indigo-600 outline-none"
+              />
+              <input
+                type="password"
+                required
+                placeholder="New password (min 3 chars)"
+                value={forgotNewPassword}
+                onChange={(e) => setForgotNewPassword(e.target.value)}
+                className="w-full px-4 py-3 rounded-2xl border border-slate-300 text-slate-900 text-sm font-bold focus:border-indigo-600 outline-none"
+              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowForgotPassword(false)}
+                  className="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer"
+                >
+                  Back to Login
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs cursor-pointer"
+                >
+                  Save Password
+                </button>
+              </div>
+            </form>
           ) : mode === "login" ? (
             /* LOGIN FORM */
             <form onSubmit={handleLogin} className="space-y-4">
@@ -679,6 +789,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <label className="block text-xs font-bold text-slate-700">
                     Password / Security PIN:
                   </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotMobile(mobile);
+                      setShowForgotPassword(true);
+                      setErrorMessage("");
+                    }}
+                    className="text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                  >
+                    Forgot Password?
+                  </button>
                 </div>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />

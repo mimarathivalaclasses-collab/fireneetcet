@@ -656,13 +656,13 @@ export const ActiveTestView: React.FC<ActiveTestViewProps> = ({
                 onClick={() => setShowSubmitModal(false)}
                 className="py-2.5 px-4 rounded-xl bg-slate-100 text-slate-700 font-semibold text-xs hover:bg-slate-200 transition-colors"
               >
-                टेस्ट सुरू ठेवा (Resume)
+                Resume Test
               </button>
               <button
                 onClick={handleSubmitTest}
                 className="py-2.5 px-4 rounded-xl bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-700 shadow-md transition-colors"
               >
-                होय, सबमिट करा (Submit)
+                Yes, Submit Test
               </button>
             </div>
           </div>

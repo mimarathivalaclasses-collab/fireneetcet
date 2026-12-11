@@ -49,7 +49,7 @@ export function generateDefaultExamSimulations(): GrandMockTestItem[] {
         "PICT Pune (Computer Engg)",
         "SPIT Mumbai / Walchand Sangli",
       ],
-      descriptionMr: `महाराष्ट्र CET सेलच्या ताज्या पॅटर्नवर आधारित २०० गुणांची संपूर्ण मॉक टेस्ट ${i}. वेळेचे नियोजन आणि अचूकतेचा सराव करा.`
+      description: `Complete 200-mark PCM mock test ${i} modeled on the latest Maharashtra MHT-CET pattern with balanced Class 11 and 12 coverage.`
     });
   }
 
@@ -85,7 +85,7 @@ export function generateDefaultExamSimulations(): GrandMockTestItem[] {
         "Bombay College of Pharmacy",
         "MPKV Rahuri (B.Sc Agri)",
       ],
-      descriptionMr: `PCB ग्रुपसाठी २०० गुणांची परिपूर्ण सराव चाचणी ${i}. जीवशास्त्रातील आकृत्या व हाय-यिल्ड संकल्पनांवर भर.`
+      description: `Complete 200-mark PCB Pharmacy and Agriculture mock test ${i} focusing on NCERT/State Board Biology diagrams and high-yield topics.`
     });
   }
 
@@ -120,7 +120,7 @@ export function generateDefaultExamSimulations(): GrandMockTestItem[] {
         "BJ Medical College, Pune",
         "GMC Nagpur / GMC Miraj / GMC Aurangabad",
       ],
-      descriptionMr: `NTA NEET-UG अधिकृत पॅटर्ननुसार ७२० गुणांची २०० मिनिटांची टेस्ट ${i}. +४ बरोबर आणि -१ निगेटिव्ह मार्किंग.`
+      description: `720-mark NTA NEET-UG 200-minute CBT simulation ${i} with +4 correct and -1 negative marking.`
     });
   }
 
@@ -155,7 +155,7 @@ export function generateDefaultExamSimulations(): GrandMockTestItem[] {
         "IIIT Hyderabad / IIIT Pune",
         "JEE Advanced 2025/2026 Qualification",
       ],
-      descriptionMr: `NTA JEE Main पॅटर्ननुसार ३०० गुणांची १८० मिनिटांची टेस्ट ${i}. अचूकता आणि वेळेचे गणित सांभाळा.`
+      description: `300-mark NTA JEE Main 180-minute CBT simulation ${i} designed for speed, accuracy, and rank prediction.`
     });
   }
 

@@ -76,9 +76,12 @@ export const CoachingRegistrationPortalView: React.FC<CoachingRegistrationPortal
     return 1800; // 30 mins = 1800s
   });
 
-  // UTR submission
+  // UTR submission & UI Feedback
   const [utrInput, setUtrInput] = useState("");
   const [utrSubmitted, setUtrSubmitted] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [utrError, setUtrError] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   // Countdown effect
   useEffect(() => {
@@ -105,13 +108,14 @@ export const CoachingRegistrationPortalView: React.FC<CoachingRegistrationPortal
 
   const handleRegister = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (!instName.trim() || !directorName.trim() || !contactMobile.trim()) {
-      alert("Please fill in Institute Name, Director Name, and Mobile Number.");
+      setFormError("Please fill in Institute Name, Director Name, and Mobile Number.");
       return;
     }
 
     if (contactMobile.trim().length < 10) {
-      alert("Please enter a valid 10-digit WhatsApp mobile number.");
+      setFormError("Please enter a valid 10-digit WhatsApp mobile number.");
       return;
     }
 
@@ -151,8 +155,9 @@ export const CoachingRegistrationPortalView: React.FC<CoachingRegistrationPortal
 
   const handleSubmitUtr = (e: React.FormEvent) => {
     e.preventDefault();
+    setUtrError(null);
     if (!utrInput.trim() || utrInput.trim().length < 6) {
-      alert("Please enter a valid UTR / Transaction ID.");
+      setUtrError("Please enter a valid UTR / Transaction ID (minimum 6 characters).");
       return;
     }
 
@@ -236,7 +241,7 @@ export const CoachingRegistrationPortalView: React.FC<CoachingRegistrationPortal
           {/* Status Bar */}
           <div className="p-5 rounded-2xl bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-md animate-pulse">
+              <div className="w-12 h-12 rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-md">
                 <Clock className="w-6 h-6" />
               </div>
               <div>
@@ -310,6 +315,11 @@ export const CoachingRegistrationPortalView: React.FC<CoachingRegistrationPortal
               <span className="text-xs font-black text-slate-800 block">2. Enter UTR / Ref No:</span>
               {!utrSubmitted ? (
                 <form onSubmit={handleSubmitUtr} className="space-y-2">
+                  {utrError && (
+                    <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800">
+                      {utrError}
+                    </div>
+                  )}
                   <input
                     type="text"
                     placeholder="12-digit UTR / Transaction ID"
@@ -397,12 +407,13 @@ export const CoachingRegistrationPortalView: React.FC<CoachingRegistrationPortal
               onClick={() => {
                 const link = `${window.location.origin}${window.location.pathname}?class=${activeApp.desiredCode}`;
                 navigator.clipboard.writeText(link);
-                alert(`Student direct link copied:\n${link}`);
+                setCopiedLink(true);
+                setTimeout(() => setCopiedLink(false), 3000);
               }}
               className="px-5 py-3.5 rounded-2xl bg-white border border-emerald-300 text-emerald-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-xs"
             >
-              <Copy className="w-4 h-4 text-emerald-700" />
-              <span>Copy Student Direct Link</span>
+              {copiedLink ? <CheckCircle2 className="w-4 h-4 text-emerald-700" /> : <Copy className="w-4 h-4 text-emerald-700" />}
+              <span>{copiedLink ? "Student Direct Link Copied!" : "Copy Student Direct Link"}</span>
             </button>
           </div>
         </div>
@@ -417,6 +428,13 @@ export const CoachingRegistrationPortalView: React.FC<CoachingRegistrationPortal
               A 30-minute verification window starts after registration. Account will be fully active after payment verification.
             </p>
           </div>
+
+          {formError && (
+            <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          )}
 
           <form onSubmit={handleRegister} className="space-y-4">
             {/* Plan Choice */}

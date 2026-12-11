@@ -42,6 +42,7 @@ export const OmrSheetView: React.FC<OmrSheetViewProps> = ({
   const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
   const [timeElapsedSeconds, setTimeElapsedSeconds] = useState<number>(0);
   const [isTimerRunning, setIsTimerRunning] = useState<boolean>(true);
+  const [confirmAction, setConfirmAction] = useState<"reset" | "submit" | null>(null);
 
   // Pick questions for current exam
   const examQuestions = useMemo(() => {
@@ -130,25 +131,31 @@ export const OmrSheetView: React.FC<OmrSheetViewProps> = ({
     };
   }, [isSubmitted, examQuestions, omrAnswers, currentExam, unattemptedCount, attemptedCount, onRecordMistake]);
 
+  const confirmResetOmr = () => {
+    setOmrAnswers({});
+    setIsSubmitted(false);
+    setTimeElapsedSeconds(0);
+    setIsTimerRunning(true);
+    setActiveQuestionIdx(0);
+    setConfirmAction(null);
+  };
+
   const handleResetOmr = () => {
-    if (window.confirm("Are you sure you want to reset the OMR sheet and solve again?")) {
-      setOmrAnswers({});
-      setIsSubmitted(false);
-      setTimeElapsedSeconds(0);
-      setIsTimerRunning(true);
-      setActiveQuestionIdx(0);
-    }
+    setConfirmAction("reset");
+  };
+
+  const confirmSubmitOmr = () => {
+    setIsSubmitted(true);
+    setIsTimerRunning(false);
+    setConfirmAction(null);
   };
 
   const handleSubmitOmr = () => {
     if (unattemptedCount > 0) {
-      const confirmSubmit = window.confirm(
-        `You have not solved ${unattemptedCount} questions. Do you still want to submit the OMR sheet?`
-      );
-      if (!confirmSubmit) return;
+      setConfirmAction("submit");
+      return;
     }
-    setIsSubmitted(true);
-    setIsTimerRunning(false);
+    confirmSubmitOmr();
   };
 
   const formatTimer = (sec: number) => {
@@ -159,6 +166,41 @@ export const OmrSheetView: React.FC<OmrSheetViewProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 animate-in fade-in">
+      {confirmAction && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 border border-slate-200 shadow-2xl space-y-4">
+            <h3 className="text-base font-black text-slate-900">
+              {confirmAction === "reset"
+                ? "Reset OMR Sheet?"
+                : `Submit with ${unattemptedCount} Unanswered Questions?`}
+            </h3>
+            <p className="text-xs text-slate-600">
+              {confirmAction === "reset"
+                ? "This will clear all shaded bubbles and restart the OMR timer."
+                : `You still have ${unattemptedCount} unanswered questions. Do you want to submit your OMR sheet now?`}
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmAction(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmAction === "reset" ? confirmResetOmr : confirmSubmitOmr}
+                className={`px-4 py-2 rounded-xl text-white text-xs font-black cursor-pointer ${
+                  confirmAction === "reset" ? "bg-blue-600 hover:bg-blue-700" : "bg-emerald-600 hover:bg-emerald-700"
+                }`}
+              >
+                {confirmAction === "reset" ? "Yes, Reset OMR" : "Yes, Submit OMR"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Header Banner */}
       <div className="bg-slate-900 rounded-2xl p-5 text-white flex flex-wrap items-center justify-between gap-4 border border-slate-800 shadow-md">
         <div>
@@ -167,7 +209,7 @@ export const OmrSheetView: React.FC<OmrSheetViewProps> = ({
               <button
                 onClick={onBack}
                 className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ring-1 ring-white/20"
-                title="मागे जा"
+                title="Back"
               >
                 <span>← Back</span>
               </button>
@@ -282,7 +324,7 @@ export const OmrSheetView: React.FC<OmrSheetViewProps> = ({
 
                 <div className="flex items-center gap-2">
                   <button
-                    onClick={() => onToggleBookmark(currentQ.id)}
+                    onClick={() => onToggleBookmark?.(currentQ.id)}
                     className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                       bookmarkedIds.has(currentQ.id)
                         ? "bg-amber-50 border-amber-300 text-amber-600"

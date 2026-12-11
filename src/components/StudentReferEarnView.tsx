@@ -9,7 +9,6 @@ import {
   Zap,
   Phone,
   Sparkles,
-  ArrowRight,
   ShieldCheck,
   Send,
   Trophy,
@@ -19,14 +18,11 @@ import {
   Clock,
   TrendingUp,
   CreditCard,
-  Building2,
-  ExternalLink,
 } from "lucide-react";
 import { StudentUser, StudentReferralRecord, AgentPayoutRequest } from "../types";
 import {
   REFERRAL_CONFIG,
   formatInr,
-  maskPhoneNumber,
   getReferredStudentsList,
   submitPayoutRequest,
   getUserPayoutsHistory,
@@ -50,26 +46,22 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
 
-  // Withdrawal States (Minimum ₹100)
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [upiPayoutInput, setUpiPayoutInput] = useState("");
   const [payoutSuccessMessage, setPayoutSuccessMessage] = useState<string | null>(null);
   const [payoutErrorMessage, setPayoutErrorMessage] = useState<string | null>(null);
   const [isSubmittingWithdraw, setIsSubmittingWithdraw] = useState(false);
 
-  // Active Tab within the view: 'overview' | 'my_referrals' | 'withdraw'
   const [activeSubTab, setActiveSubTab] = useState<"overview" | "my_referrals" | "withdraw">(
     "overview"
   );
 
-  // Student's Referral Code
   const studentRefCode = currentUser
     ? currentUser.referralCode || `REF-${currentUser.mobile.slice(-6)}`
     : "REF-STUDENT";
 
   const studentRefUrl = `${window.location.origin}${window.location.pathname}?ref=${studentRefCode}`;
 
-  // Referrals Data
   const [referredList, setReferredList] = useState<StudentReferralRecord[]>([]);
   const [payoutHistory, setPayoutHistory] = useState<AgentPayoutRequest[]>([]);
 
@@ -81,14 +73,12 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
       const payouts = getUserPayoutsHistory(currentUser.id);
       setPayoutHistory(payouts);
 
-      // default upi if exists
       if (currentUser.mobile && !upiPayoutInput) {
         setUpiPayoutInput(`${currentUser.mobile}@upi`);
       }
     }
   }, [currentUser, studentRefCode]);
 
-  // Calculations: 20% of ₹29 = ₹5.80 per referral
   const totalReferredCount = Math.max(
     currentUser?.totalReferredCount || 0,
     referredList.length
@@ -136,22 +126,22 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
     const amt = Number(withdrawAmount);
     if (!amt || isNaN(amt) || amt < minWithdrawal) {
       setPayoutErrorMessage(
-        `किमान विड्रॉल रक्कम ₹${minWithdrawal} आहे. कृपया ₹${minWithdrawal} किंवा त्यापेक्षा जास्त रक्कम प्रविष्ट करा.`
+        `Minimum withdrawal amount is ₹${minWithdrawal}. Please enter ₹${minWithdrawal} or more.`
       );
       return;
     }
 
     if (amt > availableEarnings) {
       setPayoutErrorMessage(
-        `तुमच्या खात्यात उपलब्ध शिल्लक ₹${formatInr(
+        `Your available wallet balance is ₹${formatInr(
           availableEarnings
-        )} आहे. त्यापेक्षा जास्त रक्कम काढता येत नाही.`
+        )}. You cannot withdraw more than your available balance.`
       );
       return;
     }
 
     if (!upiPayoutInput.trim()) {
-      setPayoutErrorMessage("कृपया वैध UPI ID (PhonePe/Google Pay/Paytm) प्रविष्ट करा.");
+      setPayoutErrorMessage("Please enter a valid UPI ID (PhonePe / Google Pay / Paytm).");
       return;
     }
 
@@ -173,7 +163,6 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
       if (res.success) {
         setPayoutSuccessMessage(res.message);
         setWithdrawAmount("");
-        // refresh history
         setPayoutHistory(getUserPayoutsHistory(currentUser.id));
       } else {
         setPayoutErrorMessage(res.message);
@@ -185,7 +174,7 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
     studentRefUrl
   )}`;
 
-  const whatsappShareText = `🎯 मित्रांनो, MHT-CET, NEET आणि JEE सराव करण्यासाठी हे सर्वात भारी ॲप आहे! \n🔥 ५०००+ MCQs, १० ग्रँड मॉक टेस्ट्स व नोट्स फक्त ₹२९ मध्ये उपलब्ध आहेत!\n🎁 माझ्या लिंकवरून आत्ताच सुरू करा:\n👉 ${studentRefUrl}\n(किंवा नोंदणी करताना रेफरल कोड वापरा: ${studentRefCode})`;
+  const whatsappShareText = `Prepare for MHT-CET, NEET & JEE Main with 5,000+ MCQs, 10 Grand Mock Tests, and 200-Point Chapter Notes for just ₹29!\nJoin via my referral link:\n${studentRefUrl}\n(Or use Referral Code: ${studentRefCode})`;
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-16 px-3 sm:px-4">
@@ -198,12 +187,12 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
               className="px-3.5 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer border border-slate-300 shadow-xs"
             >
               <ArrowLeft className="w-4 h-4 text-slate-700" />
-              <span>मागे जा (Back)</span>
+              <span>Back</span>
             </button>
           )}
           <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-950 font-black text-xs border border-emerald-300 flex items-center gap-1">
             <Gift className="w-3.5 h-3.5 text-emerald-700 fill-emerald-600" />
-            <span>विद्यार्थी रेफरल सिस्टीम (२०% कमिशन)</span>
+            <span>Student Referral Program (20% Commission)</span>
           </span>
         </div>
 
@@ -213,14 +202,13 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
             className="px-4 py-2 rounded-2xl bg-gradient-to-r from-indigo-900 to-slate-900 text-white font-black text-xs flex items-center gap-2 shadow-md hover:shadow-lg transition-all cursor-pointer border border-indigo-700/50"
           >
             <Sparkles className="w-4 h-4 text-amber-400" />
-            <span>एजंट पार्टनर पोर्टल (प्रति रेफर ₹१० कमिशन) →</span>
+            <span>Partner Agent Portal (₹10 per referral) →</span>
           </button>
         )}
       </div>
 
-      {/* 2. PROMINENT VERIFIED REFERRAL CODE CARD AT THE VERY TOP (User Requirement: "refer कोडे वर कर म्हणजे त्यांना खरं वाटेल") */}
+      {/* 2. VERIFIED REFERRAL CODE CARD */}
       <div className="bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-950 text-white rounded-3xl p-6 sm:p-8 shadow-2xl border-2 border-emerald-500/40 relative overflow-hidden">
-        {/* Ambient Glow */}
         <div className="absolute top-0 right-0 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
 
         <div className="relative z-10 space-y-6">
@@ -228,31 +216,29 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
             <div className="space-y-1">
               <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-black border border-emerald-400/30">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                <span>१००% अस्सल व प्रमाणित रेफरल सिस्टीम (Official Verified System)</span>
+                <span>Official Verified Referral System</span>
               </div>
               <h1 className="text-xl sm:text-2xl md:text-3xl font-black tracking-tight text-white">
-                मित्रांना जोडा · प्रति रेफर ₹२९ च्या २०% (₹५.८०) कमिशन मिळवा!
+                Invite Friends & Earn 20% Commission (₹5.80) per Student!
               </h1>
             </div>
 
             <div className="bg-white/10 backdrop-blur-md px-4 py-2 rounded-2xl border border-white/15 text-center">
               <div className="text-[10px] uppercase tracking-wider text-emerald-300 font-bold">
-                प्रति विद्यार्थी कमिशन
+                Commission Per Referral
               </div>
               <div className="text-xl sm:text-2xl font-black text-amber-300 font-mono-numbers">
-                ₹५.८० <span className="text-xs text-white font-normal">(२०%)</span>
+                ₹5.80 <span className="text-xs text-white font-normal">(20%)</span>
               </div>
             </div>
           </div>
 
-          {/* MAIN REFERRAL CODE HIGHLIGHT BOX */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-center">
-            {/* The Big Code Badge */}
             <div className="lg:col-span-2 bg-white/10 backdrop-blur-md rounded-2xl p-4 sm:p-5 border border-emerald-400/30 space-y-3">
               <div className="flex items-center justify-between text-xs text-emerald-300 font-bold">
-                <span>तुमचा अधिकृत रेफरल कोड (Referral Code):</span>
+                <span>Your Official Referral Code:</span>
                 <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
-                  सक्रिय (Active ID)
+                  Active ID
                 </span>
               </div>
 
@@ -269,12 +255,12 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
                     {copiedCode ? (
                       <>
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>कॉपी झाले!</span>
+                        <span>Copied!</span>
                       </>
                     ) : (
                       <>
                         <Copy className="w-3.5 h-3.5" />
-                        <span>कोड कॉपी</span>
+                        <span>Copy Code</span>
                       </>
                     )}
                   </button>
@@ -284,17 +270,16 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
                   type="button"
                   onClick={() => setShowQrModal(true)}
                   className="px-3.5 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs flex items-center gap-1.5 transition-all border border-white/20 cursor-pointer"
-                  title="QR कोड पहा"
+                  title="View Referral QR Code"
                 >
                   <QrCode className="w-4 h-4 text-amber-300" />
-                  <span className="hidden sm:inline">QR कोड</span>
+                  <span className="hidden sm:inline">QR Code</span>
                 </button>
               </div>
 
-              {/* Direct Web Link Box */}
               <div className="space-y-1 pt-1">
                 <div className="text-[11px] text-slate-300 font-semibold">
-                  थेट शेअरिंग लिंक (Direct Link):
+                  Direct Shareable Link:
                 </div>
                 <div className="flex items-center gap-2 bg-slate-950/60 p-2 rounded-xl border border-slate-700">
                   <span className="flex-1 font-mono text-xs text-slate-300 truncate pl-1">
@@ -306,21 +291,20 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
                     className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white font-bold text-xs flex items-center gap-1 transition-all cursor-pointer shrink-0"
                   >
                     {copiedLink ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedLink ? "कॉपी!" : "लिंक कॉपी"}</span>
+                    <span>{copiedLink ? "Copied!" : "Copy Link"}</span>
                   </button>
                 </div>
               </div>
             </div>
 
-            {/* Instant WhatsApp 1-Click Action */}
             <div className="bg-gradient-to-br from-emerald-600 to-teal-700 rounded-2xl p-5 text-white space-y-3 text-center shadow-lg border border-emerald-400/40">
               <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center mx-auto">
                 <Share2 className="w-5 h-5 text-white" />
               </div>
               <div>
-                <h3 className="font-black text-sm text-white">१-क्लिक WhatsApp शेअर</h3>
+                <h3 className="font-black text-sm text-white">1-Click WhatsApp Share</h3>
                 <p className="text-[11px] text-emerald-100 mt-0.5">
-                  मित्रांना थेट संदेश पाठवून लगेच कमिशन कमवा
+                  Send your invite link directly to classmates and earn instantly
                 </p>
               </div>
               <a
@@ -332,20 +316,19 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
                 className="w-full py-2.5 px-4 rounded-xl bg-white text-emerald-950 font-black text-xs shadow-md hover:bg-emerald-50 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
               >
                 <Share2 className="w-4 h-4 text-emerald-700" />
-                <span>WhatsApp वर शेअर करा</span>
+                <span>Share on WhatsApp</span>
               </a>
             </div>
           </div>
         </div>
       </div>
 
-      {/* 3. LIVE STATS DASHBOARD (Balance, Referred Count, Withdrawal Minimum) */}
+      {/* 3. LIVE STATS DASHBOARD */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {/* Wallet Balance Card */}
         <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              उपलब्ध कमाई (Wallet Balance)
+              Wallet Balance
             </span>
             <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-black">
               <Wallet className="w-4 h-4" />
@@ -355,48 +338,45 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
             ₹{formatInr(availableEarnings)}
           </div>
           <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800 font-medium">
-            <span>किमान विड्रॉल: <strong>₹{minWithdrawal}</strong></span>
+            <span>Min Withdrawal: <strong>₹{minWithdrawal}</strong></span>
             <span
               className={`font-black ${
                 canWithdraw ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"
               }`}
             >
-              {canWithdraw ? "✓ विड्रॉल पात्र" : `अजून ₹${formatInr(remainingForWithdraw)} हवे`}
+              {canWithdraw ? "Eligible" : `Need ₹${formatInr(remainingForWithdraw)} more`}
             </span>
           </div>
         </div>
 
-        {/* Total Friends Referred */}
         <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              एकूण जोडलेले मित्र (Total Referrals)
+              Total Referrals
             </span>
             <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 flex items-center justify-center font-black">
               <Users className="w-4 h-4" />
             </div>
           </div>
           <div className="text-3xl font-black text-slate-900 dark:text-white font-mono-numbers">
-            {totalReferredCount} <span className="text-sm font-normal text-slate-500 dark:text-slate-400">विद्यार्थी</span>
+            {totalReferredCount} <span className="text-sm font-normal text-slate-500 dark:text-slate-400">students</span>
           </div>
           <div className="text-[11px] text-slate-600 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800 font-medium">
-            प्रति मित्र <strong>₹५.८०</strong> थेट जमा झाले
+            <strong>₹5.80</strong> credited per confirmed student
           </div>
         </div>
 
-        {/* 10 Referral 100% Fee Refund Milestone */}
         <div className="bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/40 rounded-3xl p-5 border border-amber-200 dark:border-amber-800/80 shadow-xs space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-black text-amber-900 dark:text-amber-300 uppercase tracking-wider flex items-center gap-1">
               <Trophy className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-              <span>१० रेफरल्स १००% रिफंड</span>
+              <span>10 Referrals 100% Refund</span>
             </span>
             <span className="text-xs font-black text-amber-900 dark:text-amber-300 font-mono-numbers">
               {totalReferredCount}/{targetMilestone}
             </span>
           </div>
 
-          {/* Progress bar */}
           <div className="w-full h-3 rounded-full bg-amber-200/60 dark:bg-amber-900/60 overflow-hidden">
             <div
               className="h-full rounded-full bg-gradient-to-r from-amber-500 to-emerald-500 transition-all duration-500"
@@ -408,16 +388,16 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
             {totalReferredCount >= targetMilestone ? (
               <span className="text-emerald-800 dark:text-emerald-400 flex items-center gap-1 font-black">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                अभिनंदन! १००% फी रिफंड लक्ष्य पूर्ण!
+                Congratulations! 100% Fee Refund Milestone Unlocked!
               </span>
             ) : (
-              <span>अजून {Math.max(0, targetMilestone - totalReferredCount)} मित्रांना जोडा आणि पूर्ण फी परत मिळवा!</span>
+              <span>Refer {Math.max(0, targetMilestone - totalReferredCount)} more friends to unlock full fee cashback!</span>
             )}
           </div>
         </div>
       </div>
 
-      {/* 4. NAVIGATION SUB-TABS: OVERVIEW & RULES | MY REFERRED LIST | WITHDRAW FORM */}
+      {/* 4. NAVIGATION SUB-TABS */}
       <div className="flex p-1.5 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold gap-1">
         <button
           type="button"
@@ -429,7 +409,7 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
           }`}
         >
           <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-          <span>नियम व कमिशन चार्ट</span>
+          <span>Rules & Commission Chart</span>
         </button>
 
         <button
@@ -442,7 +422,7 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
           }`}
         >
           <Users className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-          <span>माझे रेफरल्स डॅशबोर्ड ({totalReferredCount})</span>
+          <span>My Referrals ({totalReferredCount})</span>
         </button>
 
         <button
@@ -455,62 +435,60 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
           }`}
         >
           <Wallet className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-          <span>पैसे काढा (Withdraw UPI)</span>
+          <span>Withdraw via UPI</span>
         </button>
       </div>
 
-      {/* TAB CONTENT 1: OVERVIEW & COMMISSION TABLE */}
+      {/* TAB 1: OVERVIEW */}
       {activeSubTab === "overview" && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {/* Rules & Transparency Card */}
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
             <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-              <span>रेफरल नियम आणि कमिशन पद्धत</span>
+              <span>Referral Rules & Commission Structure</span>
             </h3>
 
             <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300">
               <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 rounded-2xl border border-emerald-200 dark:border-emerald-800/80 space-y-1">
                 <div className="font-black text-emerald-950 dark:text-emerald-300 flex items-center gap-1.5">
                   <Zap className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>प्रति रेफर २०% थेट कमिशन (₹२९ चे २०% = ₹५.८०)</span>
+                  <span>20% Direct Commission per Referral (20% of ₹29 = ₹5.80)</span>
                 </div>
                 <p className="text-emerald-900 dark:text-emerald-200/90 leading-relaxed">
-                  जेव्हा तुमच्या लिंकवरून किंवा रेफरल कोड टाकून कोणताही विद्यार्थी ₹२९ चा प्लॅन सुरू करतो, तेव्हा त्वरित ₹५.८० तुमच्या वॉलेटमध्ये जमा होतात.
+                  Whenever a student registers with your link or referral code and completes the ₹29 plan, ₹5.80 is credited immediately to your wallet.
                 </p>
               </div>
 
               <div className="p-3 bg-indigo-50 dark:bg-indigo-950/40 rounded-2xl border border-indigo-200 dark:border-indigo-800/80 space-y-1">
                 <div className="font-black text-indigo-950 dark:text-indigo-300 flex items-center gap-1.5">
                   <CreditCard className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                  <span>किमान विड्रॉल मर्यादा: ₹१०० (Minimum ₹100 Payout)</span>
+                  <span>Minimum Withdrawal: ₹100 UPI Payout</span>
                 </div>
                 <p className="text-indigo-900 dark:text-indigo-200/90 leading-relaxed">
-                  वॉलेटमध्ये किमान ₹१०० किंवा जास्त रक्कम झाल्यावर तुम्ही तुमच्या PhonePe, Google Pay, Paytm UPI ID वर किंवा बँक खात्यात थेट विड्रॉल विनंती पाठवू शकता.
+                  Once your wallet balance reaches ₹100 or higher, you can request a direct transfer to your PhonePe, Google Pay, or Paytm UPI ID.
                 </p>
               </div>
 
               <div className="p-3 bg-amber-50 dark:bg-amber-950/40 rounded-2xl border border-amber-200 dark:border-amber-800/80 space-y-1">
                 <div className="font-black text-amber-950 dark:text-amber-300 flex items-center gap-1.5">
                   <Trophy className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                  <span>१० रेफरल्स = १००% फी रिफंड किंवा अतिरिक्त नफा!</span>
+                  <span>10 Referrals = 100% Fee Refund Milestone</span>
                 </div>
                 <p className="text-amber-900 dark:text-amber-200/90 leading-relaxed">
-                  १० मित्र जोडल्यावर तुम्ही तुमची संपूर्ण भरलेली ₹२९ फी परत घेऊ शकता किंवा ₹५८ थेट खात्यावर ट्रान्सफर करू शकता.
+                  Referring 10 students earns ₹58.00 in total, recovering your entire ₹29 fee twice over!
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Transparent Earning Calculator Table */}
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
                 <TrendingUp className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-                <span>कमिशन कमाई तक्ता (Earnings Chart)</span>
+                <span>Earnings Chart</span>
               </h3>
               <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                २०% प्रति रेफर
+                20% per referral
               </span>
             </div>
 
@@ -518,51 +496,51 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
               <table className="w-full text-xs text-left">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold">
-                    <th className="py-2">विद्यार्थी संख्या</th>
-                    <th className="py-2">दर</th>
-                    <th className="py-2 text-right">एकूण कमाई</th>
-                    <th className="py-2 text-right">विड्रॉल स्थिती</th>
+                    <th className="py-2">Referrals</th>
+                    <th className="py-2">Rate</th>
+                    <th className="py-2 text-right">Total Earnings</th>
+                    <th className="py-2 text-right">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-semibold text-slate-700 dark:text-slate-300 font-mono-numbers">
                   <tr>
-                    <td className="py-2.5">५ विद्यार्थी</td>
-                    <td className="py-2.5">२०% (₹५.८०)</td>
-                    <td className="py-2.5 text-right font-black text-slate-900 dark:text-white">₹२९.००</td>
-                    <td className="py-2.5 text-right text-slate-400">अजून ५ हवे</td>
+                    <td className="py-2.5">5 Students</td>
+                    <td className="py-2.5">20% (₹5.80)</td>
+                    <td className="py-2.5 text-right font-black text-slate-900 dark:text-white">₹29.00</td>
+                    <td className="py-2.5 text-right text-slate-400">5 more to milestone</td>
                   </tr>
                   <tr className="bg-emerald-50/50 dark:bg-emerald-950/30">
-                    <td className="py-2.5 font-bold">१० विद्यार्थी (रिफंड)</td>
-                    <td className="py-2.5">२०% (₹५.८०)</td>
-                    <td className="py-2.5 text-right font-black text-emerald-700 dark:text-emerald-400">₹५८.००</td>
-                    <td className="py-2.5 text-right text-emerald-700 dark:text-emerald-400 font-bold">१००% फी रिफंड</td>
+                    <td className="py-2.5 font-bold">10 Students (Refund)</td>
+                    <td className="py-2.5">20% (₹5.80)</td>
+                    <td className="py-2.5 text-right font-black text-emerald-700 dark:text-emerald-400">₹58.00</td>
+                    <td className="py-2.5 text-right text-emerald-700 dark:text-emerald-400 font-bold">100% Fee Recovered</td>
                   </tr>
                   <tr className="bg-emerald-100/40 dark:bg-emerald-950/50">
-                    <td className="py-2.5 font-bold">१८ विद्यार्थी (Min Payout)</td>
-                    <td className="py-2.5">२०% (₹५.८०)</td>
-                    <td className="py-2.5 text-right font-black text-emerald-800 dark:text-emerald-300">₹१०४.४०</td>
-                    <td className="py-2.5 text-right text-emerald-700 dark:text-emerald-400 font-bold">✓ थेट UPI विड्रॉल</td>
+                    <td className="py-2.5 font-bold">18 Students (Min Payout)</td>
+                    <td className="py-2.5">20% (₹5.80)</td>
+                    <td className="py-2.5 text-right font-black text-emerald-800 dark:text-emerald-300">₹104.40</td>
+                    <td className="py-2.5 text-right text-emerald-700 dark:text-emerald-400 font-bold">Direct UPI Payout</td>
                   </tr>
                   <tr>
-                    <td className="py-2.5">५० विद्यार्थी</td>
-                    <td className="py-2.5">२०% (₹५.८०)</td>
-                    <td className="py-2.5 text-right font-black text-slate-900 dark:text-white">₹२९०.००</td>
-                    <td className="py-2.5 text-right text-emerald-700 dark:text-emerald-400 font-bold">✓ थेट खात्यात</td>
+                    <td className="py-2.5">50 Students</td>
+                    <td className="py-2.5">20% (₹5.80)</td>
+                    <td className="py-2.5 text-right font-black text-slate-900 dark:text-white">₹290.00</td>
+                    <td className="py-2.5 text-right text-emerald-700 dark:text-emerald-400 font-bold">Instant Bank UPI</td>
                   </tr>
                   <tr>
-                    <td className="py-2.5">१०० विद्यार्थी</td>
-                    <td className="py-2.5">२०% (₹५.८०)</td>
-                    <td className="py-2.5 text-right font-black text-slate-900 dark:text-white">₹५८०.००</td>
-                    <td className="py-2.5 text-right text-emerald-700 dark:text-emerald-400 font-bold">✓ थेट खात्यात</td>
+                    <td className="py-2.5">100 Students</td>
+                    <td className="py-2.5">20% (₹5.80)</td>
+                    <td className="py-2.5 text-right font-black text-slate-900 dark:text-white">₹580.00</td>
+                    <td className="py-2.5 text-right text-emerald-700 dark:text-emerald-400 font-bold">Instant Bank UPI</td>
                   </tr>
                 </tbody>
               </table>
             </div>
 
             <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 flex items-center justify-between">
-              <span>अडचण आल्यास संपर्क:</span>
+              <span>Need help?</span>
               <a
-                href={`https://wa.me/91${REFERRAL_CONFIG.ADMIN_CONTACT_PHONE}?text=Namaskar%20Admin,%20Referral%20babat%20sahayya%20have%20aahe.`}
+                href={`https://wa.me/91${REFERRAL_CONFIG.ADMIN_CONTACT_PHONE}?text=Hello%20Admin,%20I%20need%20help%20with%20my%20referral%20account.`}
                 target="_blank"
                 rel="noreferrer"
                 className="font-bold text-emerald-700 dark:text-emerald-400 hover:underline flex items-center gap-1"
@@ -575,7 +553,7 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
         </div>
       )}
 
-      {/* TAB CONTENT 2: MY REFERRALS DASHBOARD WITH 100% REFUND TRACKER */}
+      {/* TAB 2: MY REFERRALS */}
       {activeSubTab === "my_referrals" && (
         <MyReferralsDashboard
           currentUser={currentUser}
@@ -591,41 +569,38 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
         />
       )}
 
-      {/* TAB CONTENT 3: WITHDRAW FORM (MINIMUM ₹100) */}
+      {/* TAB 3: WITHDRAW */}
       {activeSubTab === "withdraw" && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {/* Withdrawal Form */}
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
                 <Wallet className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-                <span>UPI विड्रॉल विनंती (Withdrawal)</span>
+                <span>UPI Withdrawal Request</span>
               </h3>
               <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
-                किमान मर्यादा: ₹{minWithdrawal}
+                Minimum: ₹{minWithdrawal}
               </span>
             </div>
 
-            {/* If balance is less than ₹100, show guidance card */}
             {!canWithdraw ? (
               <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 space-y-3">
                 <div className="flex items-start gap-2.5 text-amber-950 dark:text-amber-200 text-xs">
                   <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                   <div className="space-y-1">
                     <p className="font-bold">
-                      सध्या तुमचे वॉलेट बॅलन्स ₹{formatInr(availableEarnings)} आहे.
+                      Your current wallet balance is ₹{formatInr(availableEarnings)}.
                     </p>
                     <p className="text-amber-800 dark:text-amber-300/90 leading-relaxed">
-                      पैसे थेट खात्यावर काढण्यासाठी <strong>किमान ₹{minWithdrawal}</strong> शिल्लक असणे आवश्यक आहे. (अजून <strong>₹{formatInr(remainingForWithdraw)}</strong> किंवा <strong>{referralsNeededForMin}</strong> मित्रांना जोडा).
+                      A <strong>minimum balance of ₹{minWithdrawal}</strong> is required to submit a bank/UPI payout request (need <strong>₹{formatInr(remainingForWithdraw)}</strong> or <strong>{referralsNeededForMin}</strong> more referrals).
                     </p>
                   </div>
                 </div>
 
-                {/* Progress bar towards ₹100 */}
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] font-bold text-amber-900 dark:text-amber-300 font-mono-numbers">
-                    <span>सध्या: ₹{formatInr(availableEarnings)}</span>
-                    <span>लक्ष्य: ₹{minWithdrawal}</span>
+                    <span>Current: ₹{formatInr(availableEarnings)}</span>
+                    <span>Target: ₹{minWithdrawal}</span>
                   </div>
                   <div className="w-full h-2.5 rounded-full bg-amber-200 dark:bg-amber-900/60 overflow-hidden">
                     <div
@@ -656,7 +631,7 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
             <form onSubmit={handleWithdrawalSubmit} className="space-y-3.5">
               <div>
                 <label className="text-xs font-black text-slate-700 dark:text-slate-300 block mb-1">
-                  काढायची रक्कम (रुपये):
+                  Withdrawal Amount (INR):
                 </label>
                 <div className="relative">
                   <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-bold text-slate-400">
@@ -667,21 +642,21 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
                     min={minWithdrawal}
                     max={availableEarnings}
                     required
-                    placeholder={`किमान ${minWithdrawal}`}
+                    placeholder={`Minimum ${minWithdrawal}`}
                     value={withdrawAmount}
                     onChange={(e) => setWithdrawAmount(e.target.value)}
                     className="w-full pl-8 pr-3.5 py-2.5 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:border-emerald-600 font-mono font-bold text-xs outline-none"
                   />
                 </div>
                 <div className="flex justify-between text-[10px] text-slate-500 dark:text-slate-400 mt-1">
-                  <span>उपलब्ध: ₹{formatInr(availableEarnings)}</span>
+                  <span>Available: ₹{formatInr(availableEarnings)}</span>
                   {availableEarnings >= minWithdrawal && (
                     <button
                       type="button"
                       onClick={() => setWithdrawAmount(String(Math.floor(availableEarnings)))}
                       className="text-emerald-700 dark:text-emerald-400 font-bold hover:underline cursor-pointer"
                     >
-                      सर्व रक्कम (₹{Math.floor(availableEarnings)}) टाका
+                      Withdraw All (₹{Math.floor(availableEarnings)})
                     </button>
                   )}
                 </div>
@@ -689,12 +664,12 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
 
               <div>
                 <label className="text-xs font-black text-slate-700 dark:text-slate-300 block mb-1">
-                  तुमचा UPI ID (PhonePe / GPay / Paytm / BHIM):
+                  Your UPI ID (PhonePe / GPay / Paytm / BHIM):
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="उदा. 9307220454@yz किंवा name@okaxis"
+                  placeholder="e.g., 9307220454@yz or name@okaxis"
                   value={upiPayoutInput}
                   onChange={(e) => setUpiPayoutInput(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:border-emerald-600 font-mono font-bold text-xs outline-none"
@@ -713,8 +688,8 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
                 <Send className="w-4 h-4" />
                 <span>
                   {isSubmittingWithdraw
-                    ? "विनंती पाठवत आहे..."
-                    : `₹${withdrawAmount || minWithdrawal} विड्रॉल विनंती पाठवा`}
+                    ? "Submitting request..."
+                    : `Request ₹${withdrawAmount || minWithdrawal} Payout`}
                 </span>
               </button>
             </form>
@@ -722,21 +697,20 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
             <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span>
-                विड्रॉल विनंती पाठवल्यानंतर २४ तासांत रक्कम थेट तुमच्या बँक/UPI खात्यावर जमा केली जाते.
+                Approved payouts are transferred directly to your bank/UPI account within 24 hours.
               </span>
             </div>
           </div>
 
-          {/* Payout Requests History */}
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
             <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
               <Clock className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-              <span>विड्रॉल इतिहास (Payout History)</span>
+              <span>Payout History</span>
             </h3>
 
             {payoutHistory.length === 0 ? (
               <div className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400">
-                कोणतीही विड्रॉल विनंती केलेली नाही.
+                No withdrawal requests submitted yet.
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -753,7 +727,7 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
                         UPI: {p.upiId}
                       </div>
                       <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
-                        {new Date(p.requestedAt).toLocaleString("mr-IN", {
+                        {new Date(p.requestedAt).toLocaleString("en-IN", {
                           day: "numeric",
                           month: "short",
                           hour: "2-digit",
@@ -773,10 +747,10 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
                         }`}
                       >
                         {p.status === "approved" || p.status === "transferred"
-                          ? "✓ जमा झाले (Paid)"
+                          ? "Paid"
                           : p.status === "pending"
-                          ? "⏳ प्रलंबित (Pending)"
-                          : "नाकारले (Rejected)"}
+                          ? "Pending"
+                          : "Rejected"}
                       </span>
                       {p.adminUtr && (
                         <div className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400 mt-1">
@@ -797,10 +771,10 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in">
           <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4 text-center">
             <h3 className="font-black text-slate-900 text-base">
-              तुमचा रेफरल QR कोड
+              Your Referral QR Code
             </h3>
             <p className="text-xs text-slate-500">
-              मित्रांना हा QR कोड स्कॅन करायला सांगा आणि थेट तुमच्या रेफरलने सुरू करा.
+              Ask friends to scan this QR code to register directly under your referral link.
             </p>
 
             <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 inline-block">
@@ -813,7 +787,7 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
             </div>
 
             <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-mono font-bold text-emerald-950">
-              कोड: {studentRefCode}
+              Code: {studentRefCode}
             </div>
 
             <button
@@ -821,7 +795,7 @@ export const StudentReferEarnView: React.FC<StudentReferEarnViewProps> = ({
               onClick={() => setShowQrModal(false)}
               className="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs cursor-pointer"
             >
-              बंद करा (Close)
+              Close
             </button>
           </div>
         </div>

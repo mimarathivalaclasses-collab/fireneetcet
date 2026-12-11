@@ -89,13 +89,11 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
   const [agentCity, setAgentCity] = useState<string>("");
   const [agentUpi, setAgentUpi] = useState<string>("");
 
-  // Payment Verification Fields (₹29 Access)
+  // Payment Verification Fields (₹29 Access) & Direct PhonePe Step
+  const [pendingPaymentStudent, setPendingPaymentStudent] = useState<StudentUser | null>(null);
   const [utrNumber, setUtrNumber] = useState<string>("");
+  const [utrSubmitted, setUtrSubmitted] = useState<boolean>(false);
   const [copiedUpi, setCopiedUpi] = useState<boolean>(false);
-
-  // reCAPTCHA verification
-  const [isCaptchaChecked, setIsCaptchaChecked] = useState<boolean>(true); // default true for frictionless UX
-  const [isCaptchaVerifying, setIsCaptchaVerifying] = useState<boolean>(false);
 
   // Status & Feedback States
   const [errorMessage, setErrorMessage] = useState<string>("");
@@ -122,9 +120,17 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
     "Mi Marathiwala Classes"
   )}&am=${AMOUNT_INR}&cu=INR&tn=${encodeURIComponent("Mi Marathiwala Classes Registration")}`;
 
+  const paytmUri = `paytmmp://pay?pa=${encodeURIComponent(PRIMARY_UPI_ID)}&pn=${encodeURIComponent(
+    "Mi Marathiwala Classes"
+  )}&am=${AMOUNT_INR}&cu=INR&tn=${encodeURIComponent("Mi Marathiwala Classes Registration")}`;
+
   const upiUri = `upi://pay?pa=${encodeURIComponent(PRIMARY_UPI_ID)}&pn=${encodeURIComponent(
     "Mi Marathiwala Classes"
   )}&am=${AMOUNT_INR}&cu=INR&tn=${encodeURIComponent("Mi Marathiwala Classes Registration")}`;
+
+  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(
+    upiUri
+  )}`;
 
   // Form Submit Handler
   const handleSubmit = async (e: React.FormEvent) => {
@@ -333,7 +339,7 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
     }
 
     // -------------------------------------------------------------
-    // 3. STUDENT REGISTRATION (INSTANT ACCESS ENABLED)
+    // 3. STUDENT REGISTRATION -> DIRECT PHONEPE PAYMENT FLOW
     // -------------------------------------------------------------
     if (authMode === "register") {
       if (!fullName.trim()) {
@@ -343,23 +349,27 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
         return;
       }
 
-      let existingList: StudentUser[] = getAllStudentsFromVaults();
+      if (last10Digits.length < 10) {
+        setErrorMessage("Please enter a valid 10-digit mobile number.");
+        setIsLoading(false);
+        triggerHaptic("warning");
+        return;
+      }
+
+      const existingList: StudentUser[] = getAllStudentsFromVaults();
 
       const duplicate = existingList.find((s) => {
         const sDigits = (s.mobile || "").replace(/\D/g, "");
-        return sDigits.slice(-10) === last10Digits || s.mobile === cleanIdentifier;
+        return (sDigits.length >= 10 && sDigits.slice(-10) === last10Digits) || s.mobile === cleanIdentifier;
       });
 
       if (duplicate) {
-        // Update password and login directly
         duplicate.password = cleanPassword;
         duplicate.lastLoginAt = Date.now();
         if (className.trim()) {
           duplicate.className = className.trim();
           duplicate.coachingClass = className.trim();
         }
-        duplicate.approvalStatus = "approved";
-        duplicate.isApproved = true;
         duplicate.primaryDeviceId = getOrCreateDeviceId();
         duplicate.primaryDeviceName = getDeviceName();
 
@@ -367,19 +377,26 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
         saveUserSession(duplicate);
         triggerHaptic("success");
 
-        setSuccessMessage(`Welcome, ${duplicate.name}! Your account is active...`);
+        if (duplicate.paymentStatus !== "paid" && !duplicate.isFeePaid) {
+          setPendingPaymentStudent(duplicate);
+          setIsLoading(false);
+          setSuccessMessage("Account found! Complete ₹29 payment in PhonePe below to activate.");
+          return;
+        }
+
+        setSuccessMessage(`Welcome back, ${duplicate.name}! Signing in...`);
         setTimeout(() => {
           setIsLoading(false);
           onLoginSuccess(duplicate);
-        }, 350);
+        }, 300);
         return;
       }
 
-      // Create new student with INSTANT ACTIVATION so they can practice right away!
+      // Create new student, persist permanently, and advance directly to PhonePe ₹29 flow
       const newStudent: StudentUser = {
         id: `student_${Date.now()}`,
         name: fullName.trim(),
-        mobile: cleanIdentifier,
+        mobile: last10Digits,
         password: cleanPassword,
         role: "student",
         examTarget: targetExam,
@@ -387,10 +404,10 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
         coachingClass: className.trim() || undefined,
         primaryDeviceId: getOrCreateDeviceId(),
         primaryDeviceName: getDeviceName(),
-        approvalStatus: "approved",
-        isApproved: true,
-        isFeePaid: true,
-        paymentStatus: "paid",
+        approvalStatus: "pending",
+        isApproved: false,
+        isFeePaid: false,
+        paymentStatus: "unpaid",
         registeredAt: Date.now(),
         lastLoginAt: Date.now(),
         referralCode: `REF-${last10Digits.slice(-6)}`,
@@ -410,7 +427,7 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
               name: newStudent.name,
               mobile: newStudent.mobile,
               examTarget: newStudent.examTarget,
-              paymentStatus: newStudent.paymentStatus,
+              paymentStatus: "unpaid",
             },
             planPrice: 29,
           });
@@ -421,12 +438,19 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
 
       saveUserSession(newStudent);
       triggerHaptic("success");
-      setSuccessMessage(`🎉 Registration successful! Welcome, ${newStudent.name}!`);
 
-      setTimeout(() => {
-        setIsLoading(false);
-        onLoginSuccess(newStudent);
-      }, 400);
+      // Trigger PhonePe app directly on mobile devices without window.open popups
+      if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+        const link = document.createElement("a");
+        link.href = phonepeUri;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }
+
+      setPendingPaymentStudent(newStudent);
+      setIsLoading(false);
+      setSuccessMessage("Registration saved! Pay ₹29 via PhonePe and submit your UTR below.");
       return;
     } else {
       // -------------------------------------------------------------
@@ -506,8 +530,8 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
     }
   };
 
-  // Quick Password Reset Handler
-  const handleResetPasswordSubmit = (e: React.FormEvent) => {
+  // Quick Password Reset Handler (Local Vault + Cloud lookup)
+  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanDigits = forgotMobile.replace(/\D/g, "");
     const last10 = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : cleanDigits;
@@ -518,17 +542,24 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
       return;
     }
 
-    if (!forgotNewPassword.trim() || forgotNewPassword.trim().length < 4) {
-      setForgotStatus("Please enter a new password (min 4 characters).");
+    if (!forgotNewPassword.trim() || forgotNewPassword.trim().length < 3) {
+      setForgotStatus("Please enter a new password (min 3 characters).");
       triggerHaptic("warning");
       return;
     }
 
     const allStudents = getAllStudentsFromVaults();
-    const student = allStudents.find((s) => {
+    let student = allStudents.find((s) => {
       const sDigits = (s.mobile || "").replace(/\D/g, "");
-      return sDigits.slice(-10) === last10 || s.mobile === forgotMobile.trim();
+      return (last10.length >= 10 && sDigits.slice(-10) === last10) || s.mobile === forgotMobile.trim();
     });
+
+    if (!student) {
+      try {
+        const cloudStudents = await fetchStudentsFromCloud();
+        student = cloudStudents.find((s) => (s.mobile || "").replace(/\D/g, "").slice(-10) === last10);
+      } catch {}
+    }
 
     if (student) {
       student.password = forgotNewPassword.trim();
@@ -536,17 +567,51 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
       saveStudentPermanently(student);
       saveStudentToCloud(student).catch(() => {});
       triggerHaptic("success");
-      setForgotStatus(`✅ Congratulations ${student.name}! Password changed successfully. Now login.`);
+      setForgotStatus(`Password updated for ${student.name}. Logging you in...`);
       setPassword(forgotNewPassword.trim());
       setIdentifier(student.mobile);
       setTimeout(() => {
         setShowForgotPassword(false);
         setForgotStatus("");
-      }, 1500);
+      }, 1200);
     } else {
       triggerHaptic("warning");
-      setForgotStatus("No student account found for this number. Please register or contact us on WhatsApp.");
+      setForgotStatus("No student account found for this number. Please Sign Up or contact 9307220454 on WhatsApp.");
     }
+  };
+
+  const handlePendingUtrSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingPaymentStudent) return;
+    const cleanUtr = utrNumber.trim();
+    if (cleanUtr.length < 4) {
+      setErrorMessage("Please enter a valid 12-digit UTR / Transaction ID.");
+      return;
+    }
+
+    const updated: StudentUser = {
+      ...pendingPaymentStudent,
+      paymentUtr: cleanUtr,
+      paymentStatus: "paid",
+      isFeePaid: true,
+      amountPaid: AMOUNT_INR,
+      approvalStatus: "approved",
+      isApproved: true,
+      lastLoginAt: Date.now(),
+    };
+    saveStudentPermanently(updated);
+    saveUserSession(updated);
+    saveStudentToCloud(updated).catch(() => {});
+    setPendingPaymentStudent(updated);
+    setUtrSubmitted(true);
+    setErrorMessage("");
+    setSuccessMessage("Payment receipt saved! Your full access is active.");
+  };
+
+  const handleCopyPrimaryUpi = () => {
+    navigator.clipboard?.writeText(PRIMARY_UPI_ID).catch(() => {});
+    setCopiedUpi(true);
+    setTimeout(() => setCopiedUpi(false), 2500);
   };
 
   const handleQuickStudentLogin = () => {
@@ -830,7 +895,119 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
             </div>
           )}
 
-          {/* MAIN FORM */}
+          {/* DIRECT PHONEPE PAYMENT STEP AFTER REGISTRATION */}
+          {pendingPaymentStudent ? (
+            <div className="space-y-4 p-4 rounded-2xl bg-purple-50 border-2 border-purple-200 text-slate-900">
+              <div className="text-center space-y-1">
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-purple-200 text-purple-950 text-[10px] font-black uppercase">
+                  Direct PhonePe Payment · ₹{AMOUNT_INR}
+                </span>
+                <h3 className="text-base font-black text-slate-900">
+                  Complete Registration for {pendingPaymentStudent.name}
+                </h3>
+                <p className="text-xs text-slate-600">
+                  Mobile: <strong className="font-mono">{pendingPaymentStudent.mobile}</strong>
+                </p>
+              </div>
+
+              <a
+                href={phonepeUri}
+                className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-purple-700 to-indigo-700 hover:from-purple-600 hover:to-indigo-600 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg transition-all"
+              >
+                <Smartphone className="w-4 h-4" />
+                <span>Open PhonePe & Pay ₹{AMOUNT_INR} Now</span>
+              </a>
+
+              <div className="bg-white rounded-2xl p-3 border border-slate-200 space-y-2.5">
+                <div className="flex justify-center">
+                  <img
+                    src={qrCodeUrl}
+                    alt="PhonePe / UPI QR Code"
+                    className="w-36 h-36 rounded-xl border border-slate-200 p-1 bg-white"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <a
+                    href={gpayUri}
+                    className="py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-bold text-xs text-center border border-slate-200"
+                  >
+                    Google Pay
+                  </a>
+                  <a
+                    href={paytmUri}
+                    className="py-2 rounded-xl bg-cyan-50 hover:bg-cyan-100 text-cyan-900 font-bold text-xs text-center border border-cyan-200"
+                  >
+                    Paytm
+                  </a>
+                  <a
+                    href={upiUri}
+                    className="py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-bold text-xs text-center border border-emerald-200"
+                  >
+                    Other UPI
+                  </a>
+                </div>
+                <div className="flex items-center gap-2 bg-slate-50 p-1.5 rounded-xl border border-slate-200">
+                  <span className="flex-1 font-mono font-bold text-xs text-slate-900 pl-2 select-all">
+                    {PRIMARY_UPI_ID}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyPrimaryUpi}
+                    className="px-3 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer flex items-center gap-1"
+                  >
+                    <Copy className="w-3 h-3" />
+                    <span>{copiedUpi ? "Copied" : "Copy UPI"}</span>
+                  </button>
+                </div>
+              </div>
+
+              <form onSubmit={handlePendingUtrSubmit} className="space-y-2">
+                <label className="block text-xs font-bold text-slate-700">
+                  Enter 12-Digit UTR / Reference Number after PhonePe payment:
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. 423819028341"
+                    value={utrNumber}
+                    onChange={(e) => setUtrNumber(e.target.value)}
+                    className="flex-1 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono font-bold text-slate-900 outline-none focus:border-purple-600"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs cursor-pointer"
+                  >
+                    Verify
+                  </button>
+                </div>
+              </form>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                <a
+                  href={`https://wa.me/91${ADMIN_PHONE}?text=${encodeURIComponent(
+                    `Hello Admin, I registered (${pendingPaymentStudent.name}, ${pendingPaymentStudent.mobile}) and paid ₹${AMOUNT_INR} via PhonePe.${utrNumber ? ` UTR: ${utrNumber}` : ""}`
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>WhatsApp Admin</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onLoginSuccess(pendingPaymentStudent);
+                  }}
+                  className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer"
+                >
+                  {utrSubmitted ? "Continue to App →" : "Start Practice Now →"}
+                </button>
+              </div>
+            </div>
+          ) : (
+          /* MAIN FORM */
           <form onSubmit={handleSubmit} className="space-y-3.5">
             {/* Full Name (if registering) */}
             {authMode === "register" && selectedRole !== "admin" && (
@@ -955,10 +1132,12 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
               ) : (
                 <span>
                   {selectedRole === "admin"
-                    ? "🔐 Opening Admin Console (Sign In)"
+                    ? "Open Admin Console (Sign In)"
                     : authMode === "login"
                     ? "Login (Sign In) →"
-                    : "Complete Registration (Sign Up & Start) →"}
+                    : selectedRole === "student"
+                    ? "Register & Open PhonePe (₹29) →"
+                    : "Complete Registration (Sign Up) →"}
                 </span>
               )}
             </button>
@@ -977,10 +1156,11 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
                 {authMode === "login" ? "New Student Registration (Sign Up)" : "Already have an account? Login"}
               </button>
               <span className="text-[11px] text-slate-400">
-                🔒 Secure Encrypted Login
+                Secure Encrypted Login
               </span>
             </div>
           </form>
+          )}
         </div>
 
         {/* FORGOT PASSWORD MODAL */}

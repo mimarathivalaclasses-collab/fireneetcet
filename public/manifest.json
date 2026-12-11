@@ -1,7 +1,7 @@
 {
   "name": "NCJ MOCK TEST APP",
   "short_name": "NCJ MOCK APP",
-  "description": "NCJ MOCK TEST APP - MHT-CET, NEET, JEE Main १० ग्रँड मॉक टेस्ट्स, डिजिटल OMR, रिव्हिजन नोट्स व सराव पोर्टल.",
+  "description": "NCJ MOCK TEST APP - MHT-CET, NEET, and JEE Main 10 Grand Mock Tests, Digital OMR, 200-Point Revision Notes & Practice Portal.",
   "id": "com.ncj.mocktestapp",
   "start_url": "/",
   "scope": "/",
@@ -11,7 +11,7 @@
   "background_color": "#1c1917",
   "theme_color": "#ea580c",
   "categories": ["education", "books", "productivity"],
-  "lang": "mr",
+  "lang": "en",
   "dir": "ltr",
   "prefer_related_applications": false,
   "icons": [
@@ -48,23 +48,23 @@
   ],
   "shortcuts": [
     {
-      "name": "१० ग्रँड मॉक टेस्ट्स",
-      "short_name": "ग्रँड टेस्ट्स",
-      "description": "MHT-CET, NEET व JEE १० ग्रँड मॉक टेस्ट्स",
+      "name": "10 Grand Mock Tests",
+      "short_name": "Grand Tests",
+      "description": "MHT-CET, NEET & JEE 10 Grand Mock Tests",
       "url": "/?tab=grand_tests",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
     },
     {
-      "name": "रिव्हिजन नोट्स & शॉर्ट ट्रिक्स",
-      "short_name": "अभ्यास नोट्स",
-      "description": "मराठी व इंग्रजी हाय-यिल्ड चॅप्टर नोट्स",
+      "name": "Revision Notes & Shortcuts",
+      "short_name": "Study Notes",
+      "description": "High-yield English chapter revision notes",
       "url": "/?tab=notes",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
     },
     {
-      "name": "मागील वर्षांचे पेपर्स (PYQ)",
-      "short_name": "PYQ पेपर्स",
-      "description": "मागील १० वर्षांचे स्पष्टीकरणासह पेपर्स",
+      "name": "Previous Year Papers (PYQ)",
+      "short_name": "PYQ Archive",
+      "description": "Previous years solved papers with step-by-step explanations",
       "url": "/?tab=pyq",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
     }

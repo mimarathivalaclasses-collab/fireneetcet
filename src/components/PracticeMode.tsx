@@ -41,6 +41,8 @@ interface PracticeModeProps {
   questions: Question[];
   currentExam: ExamType;
   language: LanguageMode;
+  initialSubject?: SubjectType | "All";
+  initialChapter?: string;
   bookmarkedIds: Set<string>;
   onToggleBookmark: (question: Question, note?: string) => void;
   onRecordAnswer?: (questionId: string, isCorrect: boolean) => void;
@@ -54,6 +56,8 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   questions,
   currentExam,
   language,
+  initialSubject = "All",
+  initialChapter = "All",
   bookmarkedIds,
   onToggleBookmark,
   onRecordAnswer,
@@ -63,13 +67,19 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   onBack,
 }) => {
   // Filter States
-  const [selectedSubject, setSelectedSubject] = useState<SubjectType | "All">("All");
-  const [selectedChapter, setSelectedChapter] = useState<string>("All");
+  const [selectedSubject, setSelectedSubject] = useState<SubjectType | "All">(initialSubject);
+  const [selectedChapter, setSelectedChapter] = useState<string>(initialChapter);
   const [selectedDifficulty, setSelectedDifficulty] = useState<DifficultyLevel | "All">("All");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [onlyBookmarks, setOnlyBookmarks] = useState<boolean>(false);
   const [onlyUnattempted, setOnlyUnattempted] = useState<boolean>(false);
   const [shuffleSeed, setShuffleSeed] = useState<number>(0);
+
+  useEffect(() => {
+    setSelectedSubject(initialSubject || "All");
+    setSelectedChapter(initialChapter || "All");
+    setCurrentIndex(0);
+  }, [initialSubject, initialChapter]);
 
   // Active question index in filtered list
   const [currentIndex, setCurrentIndex] = useState<number>(0);
@@ -107,13 +117,10 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
       stopExplanation();
       setIsAudioPlaying(false);
     } else {
-      const textToSpeak = q.explanationMr
-        ? `Question Explanation: ${q.explanationMr}`
-        : `Explanation: ${q.explanation}`;
-      const isMr = Boolean(q.explanationMr);
+      const textToSpeak = `Explanation: ${q.explanation}`;
 
       speakExplanation(textToSpeak, {
-        lang: isMr ? "mr-IN" : "en-IN",
+        lang: "en-IN",
         onStart: () => setIsAudioPlaying(true),
         onEnd: () => setIsAudioPlaying(false),
         onError: () => setIsAudioPlaying(false),
@@ -185,10 +192,9 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase();
         const matchEn = q.questionText.toLowerCase().includes(query);
-        const matchMr = q.questionTextMr?.toLowerCase().includes(query) || false;
         const matchChap = q.chapter.toLowerCase().includes(query);
         const matchTopic = q.topic?.toLowerCase().includes(query) || false;
-        if (!matchEn && !matchMr && !matchChap && !matchTopic) return false;
+        if (!matchEn && !matchChap && !matchTopic) return false;
       }
 
       return true;
@@ -230,6 +236,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   const [pomodoroSeconds, setPomodoroSeconds] = useState<number>(25 * 60);
   const [isPomodoroRunning, setIsPomodoroRunning] = useState<boolean>(false);
   const [pomodoroMode, setPomodoroMode] = useState<"study" | "break">("study");
+  const [pomodoroNotice, setPomodoroNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let timer: any = null;
@@ -239,11 +246,11 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
       }, 1000);
     } else if (pomodoroSeconds === 0 && isPomodoroRunning) {
       if (pomodoroMode === "study") {
-        alert("🎉 25-minute practice session complete! Take a 5-minute break.");
+        setPomodoroNotice("25-minute practice session complete! Take a 5-minute break.");
         setPomodoroMode("break");
         setPomodoroSeconds(5 * 60);
       } else {
-        alert("⚡ Break over! Start a new 25-minute study session.");
+        setPomodoroNotice("Break complete! Start a new 25-minute study session.");
         setPomodoroMode("study");
         setPomodoroSeconds(25 * 60);
       }
@@ -366,6 +373,18 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      {pomodoroNotice && (
+        <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
+          <span>{pomodoroNotice}</span>
+          <button
+            type="button"
+            onClick={() => setPomodoroNotice(null)}
+            className="text-emerald-700 hover:text-emerald-950 font-black cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {/* Top Filter Bar */}
       <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs space-y-4">
         {/* Subject Selection Tabs */}
@@ -872,7 +891,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                           onClick={() => handleToggleAudio(currentQuestion)}
                           className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                             isAudioPlaying
-                              ? "bg-rose-600 text-white animate-pulse"
+                              ? "bg-rose-600 text-white"
                               : "bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200"
                           }`}
                         >
@@ -891,7 +910,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
                         {marking && (
                           <span className="hidden sm:inline text-[11px] font-semibold text-slate-500">
-                            Marking: {marking.descriptionEn || marking.description}
+                            Marking: {marking.description}
                           </span>
                         )}
                       </div>
@@ -978,7 +997,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                     type="text"
                     value={doubtQuery}
                     onChange={(e) => setDoubtQuery(e.target.value)}
-                    placeholder="उदा. हे सूत्र कसे लागू केले? किंवा मला ट्रिक हवी आहे..."
+                    placeholder="e.g. How was this formula applied? Or share a quick shortcut..."
                     className="flex-1 bg-white border border-purple-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-purple-500"
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && !isAiLoading) handleAskAiDoubt();
@@ -995,7 +1014,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                     ) : (
                       <Send className="w-4 h-4" />
                     )}
-                    <span>विचारा</span>
+                    <span>Ask</span>
                   </button>
                 </div>
 
@@ -1004,7 +1023,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                   <div className="bg-white rounded-xl p-4 border border-purple-200 text-xs sm:text-sm text-slate-800 space-y-2 leading-relaxed">
                     <div className="text-xs font-bold text-purple-800 flex items-center gap-1">
                       <Sparkles className="w-3.5 h-3.5" />
-                      <span>AI मार्गदर्शक उत्तर:</span>
+                      <span>Step-by-Step Mentor Answer:</span>
                     </div>
                     <div className="whitespace-pre-wrap">{aiDoubtResponse}</div>
                   </div>

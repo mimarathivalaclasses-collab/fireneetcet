@@ -18,7 +18,7 @@ export const SecurityWatermark: React.FC<SecurityWatermarkProps> = ({
     // 1. Prevent Right Click context menu
     const handleContextMenu = (e: MouseEvent) => {
       e.preventDefault();
-      triggerWarning("⚠️ सुरक्षित सामग्री: स्क्रीनशॉट किंवा कॉपी करण्यास मनाई आहे.");
+      triggerWarning("Protected content: screenshots and copying are disabled.");
     };
 
     // 2. Detect Screenshot and Print keyboard shortcuts
@@ -26,11 +26,11 @@ export const SecurityWatermark: React.FC<SecurityWatermarkProps> = ({
       // PrintScreen key
       if (e.key === "PrintScreen" || e.keyCode === 44) {
         e.preventDefault();
-        triggerWarning("⚠️ स्क्रीनशॉट प्रतिबंधित आहे (Screenshot Prohibited).");
+        triggerWarning("Screenshots are prohibited on this assessment portal.");
       }
       // Ctrl+P / Cmd+P (Print)
       if ((e.ctrlKey || e.metaKey) && (e.key === "p" || e.key === "P")) {
-        // Let it handle inside our dedicated PDF buttons, but block raw browser print if needed
+        // Handled by dedicated PDF buttons
       }
       // Ctrl+Shift+S, Win+Shift+S, Cmd+Shift+3/4
       if (
@@ -38,7 +38,7 @@ export const SecurityWatermark: React.FC<SecurityWatermarkProps> = ({
         e.shiftKey &&
         (e.key === "s" || e.key === "S" || e.key === "3" || e.key === "4")
       ) {
-        triggerWarning("⚠️ स्क्रीन कॅप्चर प्रतिबंधित आहे.");
+        triggerWarning("Screen capture is restricted.");
       }
     };
 
@@ -92,7 +92,7 @@ export const SecurityWatermark: React.FC<SecurityWatermarkProps> = ({
       {showSecurityWarning && (
         <div className="fixed top-5 left-1/2 transform -translate-x-1/2 z-50 animate-in fade-in slide-in-from-top-4 duration-300">
           <div className="bg-slate-900/95 backdrop-blur-md text-white border-2 border-red-500/80 px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-3">
-            <ShieldAlert className="w-5 h-5 text-red-400 shrink-0 animate-pulse" />
+            <ShieldAlert className="w-5 h-5 text-red-400 shrink-0" />
             <div className="text-xs font-bold">{warningMessage}</div>
           </div>
         </div>

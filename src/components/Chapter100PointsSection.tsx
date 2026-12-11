@@ -134,9 +134,9 @@ export const Chapter100PointsSection: React.FC<Chapter100PointsSectionProps> = (
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
         <div>
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-orange-600 animate-pulse" />
+            <Sparkles className="w-4 h-4 text-orange-600 shrink-0" />
             <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-white tracking-tight">
-              {chapterTitle} : 200 High-Yield Exam Revision Points
+              {chapterTitle} : {points.length || 200} High-Yield Exam Revision Points
             </h4>
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">

@@ -4,15 +4,9 @@ import {
   collection,
   doc,
   setDoc,
-  getDoc,
   getDocs,
   updateDoc,
   deleteDoc,
-  query,
-  orderBy,
-  limit,
-  onSnapshot,
-  serverTimestamp,
 } from "firebase/firestore";
 import { StudentUser, UserFeedbackReport, TestResultData, StudentTestSubmission, AgentUser } from "../types";
 
@@ -41,13 +35,141 @@ export const COLLECTIONS = {
   SYSTEM_CONFIG: "system_config",
 };
 
+export type CloudSyncStatus = "connected" | "permission_denied" | "offline" | "unknown";
+
+export interface CloudSyncHealth {
+  status: CloudSyncStatus;
+  projectId: string;
+  lastCheckedAt: number;
+  errorCode?: string;
+  message?: string;
+}
+
+export const FIREBASE_STATUS_EVENT = "ncj_firebase_status_updated";
+
+let cloudHealth: CloudSyncHealth = {
+  status: "unknown",
+  projectId: firebaseConfig.projectId,
+  lastCheckedAt: 0,
+};
+
+export function getCloudSyncHealth(): CloudSyncHealth {
+  return cloudHealth;
+}
+
+function updateCloudHealth(status: CloudSyncStatus, error?: any, customMessage?: string): void {
+  const code = error?.code ? String(error.code) : undefined;
+  const rawMessage = error?.message ? String(error.message) : undefined;
+  cloudHealth = {
+    status,
+    projectId: firebaseConfig.projectId,
+    lastCheckedAt: Date.now(),
+    errorCode: code,
+    message: customMessage || rawMessage,
+  };
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(FIREBASE_STATUS_EVENT, { detail: cloudHealth }));
+  }
+}
+
+function classifyFirestoreError(error: any): CloudSyncStatus {
+  const code = String(error?.code || "").toLowerCase();
+  const msg = String(error?.message || "").toLowerCase();
+  if (code.includes("permission-denied") || msg.includes("permission") || msg.includes("insufficient permissions")) {
+    return "permission_denied";
+  }
+  return "offline";
+}
+
+function normalizeDocId(identifier: string): string {
+  const cleanDigits = String(identifier || "").replace(/\D/g, "");
+  if (cleanDigits.length >= 10) return cleanDigits.slice(-10);
+  return String(identifier || "").trim() || `doc_${Date.now()}`;
+}
+
+export const RECOMMENDED_FIRESTORE_RULES = `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128;
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    match /students/{studentId} {
+      allow read: if true;
+      allow create: if isValidId(studentId)
+        && incoming().name is string && incoming().name.size() > 0
+        && incoming().mobile is string && incoming().mobile.size() >= 10;
+      allow update: if isValidId(studentId)
+        && incoming().name is string && incoming().mobile is string;
+      allow delete: if false;
+    }
+    match /agents/{agentId} {
+      allow read: if true;
+      allow create: if isValidId(agentId) && incoming().agentCode is string && incoming().name is string && incoming().mobile is string;
+      allow update: if isValidId(agentId) && incoming().agentCode is string && incoming().name is string;
+      allow delete: if false;
+    }
+    match /student_test_submissions/{submissionId} {
+      allow read: if true;
+      allow create: if isValidId(submissionId) && incoming().studentName is string && incoming().score is number;
+      allow update: if isValidId(submissionId);
+      allow delete: if false;
+    }
+    match /test_results/{resultId} {
+      allow read: if true;
+      allow create, update: if isValidId(resultId);
+      allow delete: if false;
+    }
+    match /feedback_reports/{reportId} {
+      allow read: if true;
+      allow create: if isValidId(reportId) && incoming().description is string;
+      allow update: if isValidId(reportId);
+      allow delete: if false;
+    }
+    match /institutes/{instituteId} {
+      allow read: if true;
+      allow create: if isValidId(instituteId) && incoming().name is string && incoming().code is string;
+      allow update: if isValidId(instituteId);
+      allow delete: if false;
+    }
+    match /system_config/{configId} {
+      allow read: if true;
+      allow create, update: if isValidId(configId);
+      allow delete: if false;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}`;
+
+export async function testCloudConnection(): Promise<CloudSyncHealth> {
+  try {
+    const colRef = collection(db, COLLECTIONS.STUDENTS);
+    const snap = await getDocs(colRef);
+    updateCloudHealth("connected", undefined, `Firestore connected (${snap.size} student records in cloud).`);
+    return cloudHealth;
+  } catch (error: any) {
+    const status = classifyFirestoreError(error);
+    const friendly =
+      status === "permission_denied"
+        ? `Firestore rejected access (PERMISSION_DENIED) on project "${firebaseConfig.projectId}". Publish the updated Security Rules in Firebase Console.`
+        : `Cloud Firestore unreachable: ${error?.message || "Network offline"}`;
+    updateCloudHealth(status, error, friendly);
+    return cloudHealth;
+  }
+}
+
 // ==========================================
 // 1. STUDENT REGISTRATION & CLOUD SYNC
 // ==========================================
 
 export async function saveStudentToCloud(student: StudentUser): Promise<boolean> {
   try {
-    const docRef = doc(db, COLLECTIONS.STUDENTS, student.mobile || student.id);
+    const docId = normalizeDocId(student.mobile || student.id);
+    const docRef = doc(db, COLLECTIONS.STUDENTS, docId);
     await setDoc(
       docRef,
       {
@@ -56,9 +178,12 @@ export async function saveStudentToCloud(student: StudentUser): Promise<boolean>
       },
       { merge: true }
     );
+    updateCloudHealth("connected");
     return true;
   } catch (error) {
-    console.warn("Firestore saveStudentToCloud offline/error, saved to localStorage:", error);
+    const status = classifyFirestoreError(error);
+    updateCloudHealth(status, error);
+    console.warn("Firestore saveStudentToCloud error, saved locally:", error);
     return false;
   }
 }
@@ -71,8 +196,17 @@ export async function fetchStudentsFromCloud(): Promise<StudentUser[]> {
     snap.forEach((docSnap) => {
       cloudList.push(docSnap.data() as StudentUser);
     });
+    updateCloudHealth("connected", undefined, `Cloud sync active (${cloudList.length} records).`);
     return cloudList;
   } catch (error) {
+    const status = classifyFirestoreError(error);
+    updateCloudHealth(
+      status,
+      error,
+      status === "permission_denied"
+        ? `Firebase Firestore rules blocked read access on project "${firebaseConfig.projectId}".`
+        : "Offline mode — using local vaults and server backup."
+    );
     console.warn("Firestore fetchStudentsFromCloud error, falling back to local:", error);
     return [];
   }
@@ -84,14 +218,16 @@ export async function updateStudentApprovalInCloud(
   isApproved: boolean
 ): Promise<boolean> {
   try {
-    const docRef = doc(db, COLLECTIONS.STUDENTS, studentIdentifier);
+    const docRef = doc(db, COLLECTIONS.STUDENTS, normalizeDocId(studentIdentifier));
     await updateDoc(docRef, {
       approvalStatus,
       isApproved,
       updatedAt: Date.now(),
     });
+    updateCloudHealth("connected");
     return true;
   } catch (error) {
+    updateCloudHealth(classifyFirestoreError(error), error);
     console.warn("Firestore updateStudentApprovalInCloud error:", error);
     return false;
   }
@@ -99,7 +235,7 @@ export async function updateStudentApprovalInCloud(
 
 export async function deleteStudentFromCloud(studentIdentifier: string): Promise<boolean> {
   try {
-    const docRef = doc(db, COLLECTIONS.STUDENTS, studentIdentifier);
+    const docRef = doc(db, COLLECTIONS.STUDENTS, normalizeDocId(studentIdentifier));
     await deleteDoc(docRef);
     return true;
   } catch (error) {
@@ -231,7 +367,7 @@ export async function fetchStudentTestSubmissionsFromCloud(): Promise<StudentTes
 
 export async function saveAgentToCloud(agent: AgentUser): Promise<boolean> {
   try {
-    const docId = agent.mobile || agent.agentCode || agent.id;
+    const docId = normalizeDocId(agent.mobile || agent.agentCode || agent.id);
     const docRef = doc(db, COLLECTIONS.AGENTS, docId);
     await setDoc(
       docRef,
@@ -262,4 +398,3 @@ export async function fetchAgentsFromCloud(): Promise<AgentUser[]> {
     return [];
   }
 }
-

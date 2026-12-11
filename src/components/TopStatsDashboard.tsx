@@ -7,14 +7,11 @@ import {
   ChevronUp,
   Play,
   BookOpen,
-  Sparkles,
   Flame,
-  ArrowRight,
   Atom,
   FlaskConical,
   Calculator,
   Dna,
-  CheckCircle,
   BarChart2,
   Bookmark,
   AlertCircle,
@@ -46,7 +43,7 @@ interface SubjectTheme {
   bgLight: string;
   borderColor: string;
   badgeBg: string;
-  nameMr: string;
+  displayName: string;
 }
 
 const SUBJECT_THEMES: Record<string, SubjectTheme> = {
@@ -58,7 +55,7 @@ const SUBJECT_THEMES: Record<string, SubjectTheme> = {
     bgLight: "bg-sky-500/10",
     borderColor: "border-sky-500/30",
     badgeBg: "bg-sky-500/20 text-sky-200 border-sky-400/40",
-    nameMr: "भौतिकशास्त्र (Physics)",
+    displayName: "Physics",
   },
   Chemistry: {
     icon: FlaskConical,
@@ -68,7 +65,7 @@ const SUBJECT_THEMES: Record<string, SubjectTheme> = {
     bgLight: "bg-emerald-500/10",
     borderColor: "border-emerald-500/30",
     badgeBg: "bg-emerald-500/20 text-emerald-200 border-emerald-400/40",
-    nameMr: "रसायनशास्त्र (Chemistry)",
+    displayName: "Chemistry",
   },
   Mathematics: {
     icon: Calculator,
@@ -78,7 +75,7 @@ const SUBJECT_THEMES: Record<string, SubjectTheme> = {
     bgLight: "bg-amber-500/10",
     borderColor: "border-amber-500/30",
     badgeBg: "bg-amber-500/20 text-amber-200 border-amber-400/40",
-    nameMr: "गणित (Mathematics)",
+    displayName: "Mathematics",
   },
   Biology: {
     icon: Dna,
@@ -88,7 +85,7 @@ const SUBJECT_THEMES: Record<string, SubjectTheme> = {
     bgLight: "bg-rose-500/10",
     borderColor: "border-rose-500/30",
     badgeBg: "bg-rose-500/20 text-rose-200 border-rose-400/40",
-    nameMr: "जीवशास्त्र (Biology)",
+    displayName: "Biology",
   },
   Botany: {
     icon: Dna,
@@ -98,7 +95,7 @@ const SUBJECT_THEMES: Record<string, SubjectTheme> = {
     bgLight: "bg-green-500/10",
     borderColor: "border-green-500/30",
     badgeBg: "bg-green-500/20 text-green-200 border-green-400/40",
-    nameMr: "वनस्पतीशास्त्र (Botany)",
+    displayName: "Botany",
   },
   Zoology: {
     icon: Dna,
@@ -108,7 +105,7 @@ const SUBJECT_THEMES: Record<string, SubjectTheme> = {
     bgLight: "bg-violet-500/10",
     borderColor: "border-violet-500/30",
     badgeBg: "bg-violet-500/20 text-violet-200 border-violet-400/40",
-    nameMr: "प्राणीशास्त्र (Zoology)",
+    displayName: "Zoology",
   },
 };
 
@@ -120,7 +117,7 @@ const DEFAULT_THEME: SubjectTheme = {
   bgLight: "bg-indigo-500/10",
   borderColor: "border-indigo-500/30",
   badgeBg: "bg-indigo-500/20 text-indigo-200 border-indigo-400/40",
-  nameMr: "विषय",
+  displayName: "Subject",
 };
 
 export const TopStatsDashboard: React.FC<TopStatsDashboardProps> = ({
@@ -132,7 +129,6 @@ export const TopStatsDashboard: React.FC<TopStatsDashboardProps> = ({
   bookmarkCount = 0,
   mistakesCount = 0,
 }) => {
-  // Default collapsed to save maximum screen space on mobile and desktop
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
 
   const handleNav = (tab: NavigationTab) => {
@@ -154,7 +150,8 @@ export const TopStatsDashboard: React.FC<TopStatsDashboardProps> = ({
     const totalSubQuestions = examQuestions.filter((q) => q.subject === sub).length;
     const subStat = practiceStats.subjectWise[sub] || { attempted: 0, correct: 0 };
     const subAccuracy = subStat.attempted > 0 ? Math.round((subStat.correct / subStat.attempted) * 100) : 0;
-    const completionPct = totalSubQuestions > 0 ? Math.min(100, Math.round((subStat.attempted / totalSubQuestions) * 100)) : 0;
+    const completionPct =
+      totalSubQuestions > 0 ? Math.min(100, Math.round((subStat.attempted / totalSubQuestions) * 100)) : 0;
     const theme = SUBJECT_THEMES[sub] || DEFAULT_THEME;
 
     return {
@@ -181,7 +178,7 @@ export const TopStatsDashboard: React.FC<TopStatsDashboardProps> = ({
               id="top-stat-streak"
               onClick={() => handleNav("practice")}
               className="flex items-center gap-1 px-2 py-1 rounded-lg bg-orange-500/20 border border-orange-500/30 text-orange-300 font-bold shrink-0 cursor-pointer hover:bg-orange-500/30 transition-colors"
-              title="दैनिक अभ्यास सातत्य (Daily Streak)"
+              title="Daily Study Streak"
             >
               <Flame className="w-3.5 h-3.5 text-orange-400 fill-orange-400" />
               <span>{streakData.currentStreak}d Streak</span>
@@ -192,10 +189,10 @@ export const TopStatsDashboard: React.FC<TopStatsDashboardProps> = ({
               id="top-stat-bank"
               onClick={() => handleNav("all_questions")}
               className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 font-medium shrink-0 cursor-pointer hover:bg-slate-750 transition-colors"
-              title="एकूण उपलब्ध प्रश्नसंख्या"
+              title="Total Available Questions"
             >
               <Layers className="w-3.5 h-3.5 text-cyan-400" />
-              <span>{totalInBank} प्रश्न</span>
+              <span>{totalInBank} Questions</span>
             </div>
 
             {/* Solved Progress */}
@@ -203,10 +200,12 @@ export const TopStatsDashboard: React.FC<TopStatsDashboardProps> = ({
               id="top-stat-solved"
               onClick={() => handleNav("practice")}
               className="flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-950/80 border border-emerald-700/50 text-emerald-300 font-bold shrink-0 cursor-pointer hover:bg-emerald-900/80 transition-colors"
-              title="सोडवलेले प्रश्न आणि प्रगती"
+              title="Solved Questions & Progress"
             >
               <Target className="w-3.5 h-3.5 text-emerald-400" />
-              <span>{totalAttempted}/{totalInBank} ({overallCompletionPct}%)</span>
+              <span>
+                {totalAttempted}/{totalInBank} ({overallCompletionPct}%)
+              </span>
             </div>
 
             {/* Accuracy Rate */}
@@ -214,10 +213,10 @@ export const TopStatsDashboard: React.FC<TopStatsDashboardProps> = ({
               id="top-stat-accuracy"
               onClick={() => handleNav("analytics")}
               className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-950/80 border border-amber-700/50 text-amber-300 font-bold shrink-0 cursor-pointer hover:bg-amber-900/80 transition-colors"
-              title="अचूकता टक्केवारी"
+              title="Overall Accuracy"
             >
               <Award className="w-3.5 h-3.5 text-amber-400" />
-              <span>{overallAccuracy}% अचूक</span>
+              <span>{overallAccuracy}% Accuracy</span>
             </div>
 
             {/* Mistakes & Bookmarks mini indicators */}
@@ -225,10 +224,10 @@ export const TopStatsDashboard: React.FC<TopStatsDashboardProps> = ({
               <div
                 onClick={() => handleNav("mistakes")}
                 className="hidden sm:flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-950/80 border border-rose-700/50 text-rose-300 font-bold shrink-0 cursor-pointer hover:bg-rose-900/80"
-                title="चुकांचा संच"
+                title="Mistake Bank"
               >
                 <AlertCircle className="w-3 h-3 text-rose-400" />
-                <span>{mistakesCount} चुका</span>
+                <span>{mistakesCount} Mistakes</span>
               </div>
             )}
 
@@ -236,10 +235,10 @@ export const TopStatsDashboard: React.FC<TopStatsDashboardProps> = ({
               <div
                 onClick={() => handleNav("bookmarks")}
                 className="hidden sm:flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-950/80 border border-amber-700/50 text-amber-300 font-bold shrink-0 cursor-pointer hover:bg-amber-900/80"
-                title="सेव्ह केलेले प्रश्न"
+                title="Saved Questions"
               >
                 <Bookmark className="w-3 h-3 text-amber-400" />
-                <span>{bookmarkCount} सेव्ह</span>
+                <span>{bookmarkCount} Saved</span>
               </div>
             )}
           </div>
@@ -250,10 +249,10 @@ export const TopStatsDashboard: React.FC<TopStatsDashboardProps> = ({
               id="btn-toggle-top-stats"
               onClick={() => setIsExpanded(!isExpanded)}
               className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-indigo-300 text-[11px] font-bold transition-all cursor-pointer"
-              title={isExpanded ? "डॅशबोर्ड संकुचित करा" : "विषयवार तपशील व प्रगती बार बघा"}
+              title={isExpanded ? "Collapse details" : "View subject-wise progress"}
             >
               <BarChart2 className="w-3.5 h-3.5 text-indigo-400" />
-              <span className="hidden sm:inline">{isExpanded ? "तपशील लपवा" : "विषयवार प्रगती"}</span>
+              <span className="hidden sm:inline">{isExpanded ? "Hide Details" : "Subject Progress"}</span>
               {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
           </div>
@@ -265,9 +264,7 @@ export const TopStatsDashboard: React.FC<TopStatsDashboardProps> = ({
             {/* Global Progress Bar */}
             <div className="bg-slate-950/80 rounded-xl p-2 sm:p-2.5 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-center gap-2 shrink-0">
-                <span className="text-[11px] font-bold text-slate-300">
-                  अभ्यासक्रम पूर्णता ({currentExam}):
-                </span>
+                <span className="text-[11px] font-bold text-slate-300">Syllabus Coverage ({currentExam}):</span>
                 <span className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-mono text-[11px] font-black border border-indigo-400/30">
                   {overallCompletionPct}%
                 </span>
@@ -281,7 +278,7 @@ export const TopStatsDashboard: React.FC<TopStatsDashboardProps> = ({
                   />
                 </div>
                 <span className="text-[10px] font-mono text-slate-400 shrink-0">
-                  {totalAttempted}/{totalInBank} सोडवले
+                  {totalAttempted}/{totalInBank} Solved
                 </span>
               </div>
             </div>
@@ -297,16 +294,16 @@ export const TopStatsDashboard: React.FC<TopStatsDashboardProps> = ({
                   >
                     <div className="flex items-center justify-between gap-1.5">
                       <div className="flex items-center gap-2">
-                        <div className={`w-6 h-6 rounded-lg bg-gradient-to-br ${sb.theme.gradient} text-white flex items-center justify-center shrink-0`}>
+                        <div
+                          className={`w-6 h-6 rounded-lg bg-gradient-to-br ${sb.theme.gradient} text-white flex items-center justify-center shrink-0`}
+                        >
                           <IconComponent className="w-3.5 h-3.5" />
                         </div>
                         <span className="text-xs font-bold text-white truncate max-w-[120px]">
-                          {sb.theme.nameMr}
+                          {sb.theme.displayName}
                         </span>
                       </div>
-                      <span className="text-[10px] font-black font-mono text-slate-300">
-                        {sb.completionPct}%
-                      </span>
+                      <span className="text-[10px] font-black font-mono text-slate-300">{sb.completionPct}%</span>
                     </div>
 
                     <div className="space-y-1">
@@ -317,8 +314,10 @@ export const TopStatsDashboard: React.FC<TopStatsDashboardProps> = ({
                         />
                       </div>
                       <div className="flex items-center justify-between text-[10px] text-slate-400">
-                        <span>सोडवले: {sb.attempted}/{sb.total}</span>
-                        <span className="text-amber-300 font-bold">{sb.accuracy}% अचूक</span>
+                        <span>
+                          Solved: {sb.attempted}/{sb.total}
+                        </span>
+                        <span className="text-amber-300 font-bold">{sb.accuracy}% Acc</span>
                       </div>
                     </div>
 
@@ -327,7 +326,7 @@ export const TopStatsDashboard: React.FC<TopStatsDashboardProps> = ({
                       className="w-full py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
                     >
                       <Play className="w-2.5 h-2.5 text-indigo-400" />
-                      <span>{sb.subject} सराव करा</span>
+                      <span>Practice {sb.subject}</span>
                     </button>
                   </div>
                 );

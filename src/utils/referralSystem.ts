@@ -311,14 +311,14 @@ export function submitPayoutRequest(params: {
   if (isNaN(amount) || amount < REFERRAL_CONFIG.MINIMUM_WITHDRAWAL_INR) {
     return {
       success: false,
-      message: `किमान विड्रॉल रक्कम ₹${REFERRAL_CONFIG.MINIMUM_WITHDRAWAL_INR} आहे. कृपया किमान ₹${REFERRAL_CONFIG.MINIMUM_WITHDRAWAL_INR} किंवा त्यापेक्षा जास्त रक्कम प्रविष्ट करा.`,
+      message: `Minimum withdrawal amount is ₹${REFERRAL_CONFIG.MINIMUM_WITHDRAWAL_INR}. Please enter ₹${REFERRAL_CONFIG.MINIMUM_WITHDRAWAL_INR} or more.`,
     };
   }
 
   if (!params.upiId.trim() && (!params.bankDetails || !params.bankDetails.accountNumber.trim())) {
     return {
       success: false,
-      message: "कृपया वैध UPI ID (PhonePe/GPay/Paytm) किंवा बँक खात्याचा तपशील भरा.",
+      message: "Please enter a valid UPI ID (PhonePe/GPay/Paytm) or bank account details.",
     };
   }
 
@@ -331,15 +331,15 @@ export function submitPayoutRequest(params: {
     );
 
     if (idx < 0) {
-      return { success: false, message: "एजंट खाते सापडले नाही." };
+      return { success: false, message: "Agent account not found." };
     }
 
     if (agents[idx].walletBalance < amount) {
       return {
         success: false,
-        message: `तुमच्या वॉलेटमध्ये फक्त ₹${formatInr(
+        message: `Your wallet balance is ₹${formatInr(
           agents[idx].walletBalance
-        )} शिल्लक आहे. शिल्लक रकमेपेक्षा जास्त रक्कम काढता येत नाही.`,
+        )}. You cannot withdraw more than your available balance.`,
       };
     }
 
@@ -359,9 +359,9 @@ export function submitPayoutRequest(params: {
       if (currentEarnings < amount) {
         return {
           success: false,
-          message: `तुमच्या खात्यात फक्त ₹${formatInr(
+          message: `Your account balance is ₹${formatInr(
             currentEarnings
-          )} शिल्लक आहे. शिल्लक रकमेपेक्षा जास्त काढता येत नाही.`,
+          )}. You cannot withdraw more than your available balance.`,
         };
       }
       students[idx].referralEarnings = Number((currentEarnings - amount).toFixed(2));
@@ -399,7 +399,7 @@ export function submitPayoutRequest(params: {
 
   return {
     success: true,
-    message: `₹${amount} विड्रॉल विनंती यशस्वीपणे नोंदवली गेली आहे! ॲडमिन कडून २४ तासांत थेट तुमच्या UPI/बँक खात्यावर रक्कम पाठवली जाईल.`,
+    message: `Withdrawal request for ₹${amount} submitted! Admin will transfer the amount to your UPI/Bank account within 24 hours.`,
     payoutRequest: newPayout,
   };
 }
