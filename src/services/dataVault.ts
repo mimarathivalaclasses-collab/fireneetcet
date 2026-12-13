@@ -2,6 +2,8 @@ import { StudentUser, StudentTestSubmission } from "../types";
 import {
   saveStudentToCloud,
   fetchStudentsFromCloud,
+  fetchStudentTestSubmissionsFromCloud,
+  fetchFeedbackReportsFromCloud,
   deleteStudentFromCloud,
   getCloudSyncHealth,
   CloudSyncStatus,
@@ -262,6 +264,11 @@ export function getAllStudentsFromVaults(): StudentUser[] {
     VAULT_KEYS.EMERGENCY_MIRROR_STUDENTS,
     VAULT_KEYS.CURRENT_STUDENT,
     VAULT_KEYS.CURRENT_USER_LEGACY,
+    "mcq_current_user_v1",
+    "mcq_registered_students_v1",
+    "mhtcet_registered_students_v1",
+    "mcq_all_students_v1",
+    "institute_registered_students_list_v1",
   ];
 
   verifiedStudentVaultKeys.forEach((key) => {
@@ -300,6 +307,52 @@ export function getAllStudentsFromVaults(): StudentUser[] {
     } catch (e) {
       console.warn(`[DataVault] Error reading key ${key}:`, e);
     }
+  });
+
+  // Also reconstruct real registered students from local receipts, test submissions, feedback & device requests
+  const activityRecoveryKeys: { key: string; mobileField: string; nameField: string; defaultApproved: boolean }[] = [
+    { key: VAULT_KEYS.PAYMENTS, mobileField: "studentMobile", nameField: "studentName", defaultApproved: true },
+    { key: VAULT_KEYS.PAYMENTS_VAULT, mobileField: "studentMobile", nameField: "studentName", defaultApproved: true },
+    { key: VAULT_KEYS.SUBMISSIONS, mobileField: "studentMobile", nameField: "studentName", defaultApproved: true },
+    { key: VAULT_KEYS.SUBMISSIONS_VAULT, mobileField: "studentMobile", nameField: "studentName", defaultApproved: true },
+    { key: "mcq_app_device_requests_v1", mobileField: "studentMobile", nameField: "studentName", defaultApproved: true },
+    { key: "mcq_app_user_feedbacks_v1", mobileField: "studentMobile", nameField: "studentName", defaultApproved: true },
+  ];
+
+  activityRecoveryKeys.forEach(({ key, mobileField, nameField, defaultApproved }) => {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return;
+
+      parsed.forEach((item: any) => {
+        if (!item || typeof item !== "object") return;
+        const rawMob = String(item[mobileField] || item.mobile || "").replace(/\D/g, "").slice(-10);
+        const rawName = String(item[nameField] || item.name || "").trim();
+        if (rawMob.length < 10) return;
+
+        const candidate = sanitizeStudentRecord({
+          id: item.studentId || `rec_${rawMob}`,
+          name: rawName || `Student (${rawMob})`,
+          mobile: rawMob,
+          examTarget: item.exam || item.examTarget || "MHT_CET",
+          paymentUtr: item.utrNumber || item.paymentUtr,
+          paymentStatus: item.utrNumber ? "paid" : "unpaid",
+          isFeePaid: Boolean(item.utrNumber),
+          isApproved: defaultApproved,
+          approvalStatus: defaultApproved ? "approved" : "pending",
+          registeredAt: item.createdAt || item.submittedAt || item.requestedAt || Date.now(),
+          lastLoginAt: item.submittedAt || item.createdAt || Date.now(),
+        });
+
+        if (isDummyOrDemoStudent(candidate) || isStudentDeleted(candidate, tombstones)) return;
+        const normKey = normalizeStudentKey(candidate);
+        if (!mergedMap.has(normKey)) {
+          mergedMap.set(normKey, candidate);
+        }
+      });
+    } catch {}
   });
 
   const allStudents = Array.from(mergedMap.values()).sort(
@@ -597,9 +650,11 @@ export async function syncAndHealWithCloud(): Promise<{
   const localMap = new Map<string, StudentUser>();
   localList.forEach((s) => localMap.set(normalizeStudentKey(s), s));
 
-  const [serverList, cloudList] = await Promise.all([
+  const [serverList, cloudList, cloudSubs, cloudFeedbacks] = await Promise.all([
     fetchStudentsFromServerBackup().catch(() => []),
     fetchStudentsFromCloud().catch(() => []),
+    fetchStudentTestSubmissionsFromCloud().catch(() => []),
+    fetchFeedbackReportsFromCloud().catch(() => []),
   ]);
 
   let restoredFromServer = 0;
@@ -639,6 +694,31 @@ export async function syncAndHealWithCloud(): Promise<{
       if (cloudTime > existingTime) {
         localMap.set(key, { ...existing, ...cs });
       }
+    }
+  });
+
+  // Recover any real student present in cloud submissions or cloud feedback who isn't yet in students collection
+  [...cloudSubs, ...cloudFeedbacks].forEach((entry: any) => {
+    if (!entry || typeof entry !== "object") return;
+    const mob = String(entry.studentMobile || "").replace(/\D/g, "").slice(-10);
+    if (mob.length < 10) return;
+    const cs = sanitizeStudentRecord({
+      id: entry.studentId || `rec_cloud_${mob}`,
+      name: entry.studentName || `Student (${mob})`,
+      mobile: mob,
+      examTarget: entry.exam || "MHT_CET",
+      isApproved: true,
+      approvalStatus: "approved",
+      paymentStatus: "paid",
+      isFeePaid: true,
+      registeredAt: entry.submittedAt || entry.createdAt || Date.now(),
+      lastLoginAt: entry.submittedAt || entry.createdAt || Date.now(),
+    });
+    if (isDummyOrDemoStudent(cs) || isStudentDeleted(cs, tombstones)) return;
+    const key = normalizeStudentKey(cs);
+    if (!localMap.has(key)) {
+      localMap.set(key, cs);
+      restoredFromCloud++;
     }
   });
 
@@ -700,6 +780,20 @@ export async function syncAndHealWithCloud(): Promise<{
     cloudStatus: health.status,
     cloudError: health.message,
   };
+}
+
+/**
+ * Clears any accidentally recorded deleted tombstones for real accounts and performs a full
+ * multi-vault + server + Firebase cloud deep recovery scan.
+ */
+export async function resetTombstonesAndDeepRecover() {
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.removeItem(VAULT_KEYS.DELETED_TOMBSTONES);
+    } catch {}
+  }
+  invalidateStudentsVaultCache();
+  return syncAndHealWithCloud();
 }
 
 /**

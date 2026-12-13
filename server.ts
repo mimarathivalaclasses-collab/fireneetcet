@@ -185,6 +185,104 @@ function isDummyServerStudent(s: any): boolean {
     }
   });
 
+  // Persistent App Open & View Tracking Endpoints (Admin Visibility)
+  const VIEW_LOGS_FILE = path.join(DATA_DIR, "visitor_logs.json");
+
+  function readServerViewLogs(): any[] {
+    try {
+      if (!fs.existsSync(VIEW_LOGS_FILE)) return [];
+      const raw = fs.readFileSync(VIEW_LOGS_FILE, "utf8");
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function writeServerViewLogs(list: any[]): void {
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      fs.writeFileSync(VIEW_LOGS_FILE, JSON.stringify(list.slice(0, 300), null, 2), "utf8");
+    } catch (err) {
+      console.warn("[ServerViews] Failed writing view logs:", err);
+    }
+  }
+
+  app.get("/api/views", (_req, res) => {
+    const logs = readServerViewLogs().sort((a, b) => (b.lastActiveAt || b.openedAt || 0) - (a.lastActiveAt || a.openedAt || 0));
+    res.json({ success: true, count: logs.length, logs });
+  });
+
+  app.post("/api/views", (req, res) => {
+    try {
+      const incomingLog = req.body?.log;
+      const incomingList: any[] = Array.isArray(req.body?.logs)
+        ? req.body.logs
+        : incomingLog
+        ? [incomingLog]
+        : [];
+
+      const existing = readServerViewLogs();
+      const map = new Map<string, any>();
+      existing.forEach((item) => {
+        if (item && typeof item === "object" && item.sessionId) {
+          map.set(String(item.sessionId), item);
+        }
+      });
+
+      incomingList.forEach((item) => {
+        if (!item || typeof item !== "object" || !item.sessionId) return;
+        const sid = String(item.sessionId).slice(0, 128);
+        const prev = map.get(sid);
+        const mergedViews = Array.from(
+          new Set([
+            ...(Array.isArray(prev?.viewsVisited) ? prev.viewsVisited : []),
+            ...(Array.isArray(item.viewsVisited) ? item.viewsVisited : []),
+          ])
+        ).slice(0, 30);
+
+        const prevName = String(prev?.viewerName || "");
+        const nextName = String(item.viewerName || "Guest Visitor").slice(0, 120);
+        const resolvedName =
+          nextName && nextName !== "Guest Visitor" ? nextName : prevName || "Guest Visitor";
+
+        const prevMobile = String(prev?.viewerMobile || "");
+        const nextMobile = String(item.viewerMobile || "Guest").slice(0, 20);
+        const resolvedMobile =
+          nextMobile && nextMobile !== "Guest" ? nextMobile : prevMobile || "Guest";
+
+        map.set(sid, {
+          ...prev,
+          ...item,
+          id: sid,
+          sessionId: sid,
+          viewerName: resolvedName,
+          viewerMobile: resolvedMobile,
+          openedAt: Math.min(prev?.openedAt || Number(item.openedAt) || Date.now(), Number(item.openedAt) || Date.now()),
+          lastActiveAt: Math.max(prev?.lastActiveAt || 0, Number(item.lastActiveAt) || Date.now()),
+          viewsVisited: mergedViews,
+          totalPageViews: Math.max(prev?.totalPageViews || 0, Number(item.totalPageViews) || mergedViews.length || 1),
+        });
+      });
+
+      const sorted = Array.from(map.values())
+        .sort((a, b) => (b.lastActiveAt || b.openedAt || 0) - (a.lastActiveAt || a.openedAt || 0))
+        .slice(0, 300);
+
+      writeServerViewLogs(sorted);
+      res.json({ success: true, count: sorted.length, logs: sorted });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || "Failed saving view log" });
+    }
+  });
+
+  app.delete("/api/views", (_req, res) => {
+    writeServerViewLogs([]);
+    res.json({ success: true, count: 0 });
+  });
+
   // Generate customized exam questions using Gemini API (100% English)
   app.post("/api/gemini/generate-questions", async (req, res) => {
     try {

@@ -55,6 +55,7 @@ import {
   AgentUser,
   AgentPayoutRequest,
   UserFeedbackReport,
+  AppViewLogItem,
 } from "../types";
 import { getOrCreateDeviceId, getDeviceName } from "../utils/deviceSecurity";
 import {
@@ -77,10 +78,17 @@ import {
   deleteStudentPermanently,
   purgeDummyStudentsFromVaults,
   syncAndHealWithCloud,
+  resetTombstonesAndDeepRecover,
   exportAllDataAsJsonBackup,
   restoreAllDataFromJson,
   VAULT_EVENT_NAME,
 } from "../services/dataVault";
+import {
+  getAppViewLogs,
+  syncAppViewLogs,
+  clearAllAppViewLogs,
+  VIEW_LOGS_EVENT_NAME,
+} from "../services/activityTracker";
 import { saveUserSession } from "../utils/authSession";
 
 interface AdminApprovalDashboardProps {
@@ -100,8 +108,8 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
 }) => {
   // Navigation Tabs in Admin Console (Classes tab permanently removed)
   const [activeTab, setActiveTab] = useState<
-    "pending_approvals" | "all_students" | "student_progress" | "payments" | "feedback_inbox" | "agents"
-  >("pending_approvals");
+    "pending_approvals" | "all_students" | "app_views" | "student_progress" | "payments" | "feedback_inbox" | "agents"
+  >("all_students");
 
   // Admin Authentication State
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() => {
@@ -115,6 +123,9 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
 
   // Core Data Lists
   const [students, setStudents] = useState<StudentUser[]>([]);
+  const [appViewLogs, setAppViewLogs] = useState<AppViewLogItem[]>(() => getAppViewLogs());
+  const [viewLogFilter, setViewLogFilter] = useState<"ALL" | "REGISTERED" | "GUEST" | "TODAY">("ALL");
+  const [viewLogSearch, setViewLogSearch] = useState<string>("");
   const [testSubmissions, setTestSubmissions] = useState<StudentTestSubmission[]>([]);
   const [feedbackReports, setFeedbackReports] = useState<UserFeedbackReport[]>([]);
   const [payments, setPayments] = useState<PaymentReceiptRecord[]>([]);
@@ -170,8 +181,15 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
       if (e?.detail) setCloudHealth(e.detail);
       else setCloudHealth(getCloudSyncHealth());
     };
+    const onViewLogsUpdate = () => {
+      setAppViewLogs(getAppViewLogs());
+    };
     window.addEventListener(FIREBASE_STATUS_EVENT, onFirebaseUpdate);
-    return () => window.removeEventListener(FIREBASE_STATUS_EVENT, onFirebaseUpdate);
+    window.addEventListener(VIEW_LOGS_EVENT_NAME, onViewLogsUpdate);
+    return () => {
+      window.removeEventListener(FIREBASE_STATUS_EVENT, onFirebaseUpdate);
+      window.removeEventListener(VIEW_LOGS_EVENT_NAME, onViewLogsUpdate);
+    };
   }, []);
 
   // Lockout countdown
@@ -245,8 +263,30 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
 
       const payoutsRaw = localStorage.getItem("mcq_app_agent_payouts_v1");
       setAgentPayouts(payoutsRaw ? JSON.parse(payoutsRaw) : []);
+
+      // Sync & load App View / Visitor Tracking Logs
+      const syncedViews = await syncAppViewLogs();
+      setAppViewLogs(syncedViews);
     } catch (e) {
       console.error("Error loading admin data", e);
+    }
+  };
+
+  // Deep Recover: Clears old deleted tombstones & scans every browser key, receipts, submissions, server, and cloud
+  const handleDeepRecoverOldData = async () => {
+    setIsCloudSyncing(true);
+    try {
+      await testCloudConnection();
+      const res = await resetTombstonesAndDeepRecover();
+      await loadAllData();
+      setActiveTab("all_students");
+      showToast(
+        `Deep Recovery complete! Total ${res.totalStudents} registered students loaded (${res.restoredFromCloud} Cloud, ${res.restoredFromServer} Server).`
+      );
+    } catch {
+      showToast("Deep recovery scan finished.");
+    } finally {
+      setIsCloudSyncing(false);
     }
   };
 
@@ -900,6 +940,23 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
               </button>
 
               <button
+                onClick={() => setActiveTab("app_views")}
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  activeTab === "app_views"
+                    ? "bg-violet-600 text-white font-black shadow-sm"
+                    : "text-slate-300 hover:bg-slate-800"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <Eye className="w-4 h-4 text-violet-300" />
+                  <span>App Views & Visitors</span>
+                </div>
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-violet-500/30 text-violet-200 font-mono">
+                  {appViewLogs.length}
+                </span>
+              </button>
+
+              <button
                 onClick={() => setActiveTab("student_progress")}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   activeTab === "student_progress"
@@ -1002,6 +1059,7 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
                 <span className="text-sm font-black text-slate-900">
                   {activeTab === "pending_approvals" && "Pending Student Approvals"}
                   {activeTab === "all_students" && "All Registered Students Management"}
+                  {activeTab === "app_views" && "App Views & Visitor Log (Who Opened & When)"}
                   {activeTab === "student_progress" && "Student Performance & Activity Tracker"}
                   {activeTab === "payments" && "Payment Receipts & UTR Verification"}
                   {activeTab === "feedback_inbox" && "Student Feedback & Error Reports Inbox"}
@@ -1102,6 +1160,16 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
                 </button>
                 <button
                   type="button"
+                  onClick={handleDeepRecoverOldData}
+                  disabled={isCloudSyncing}
+                  className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] flex items-center gap-1.5 cursor-pointer transition-all shadow-xs disabled:opacity-50"
+                  title="Scan all legacy vaults, receipts, submissions, server backup & cloud to restore old students"
+                >
+                  <Database className="w-3.5 h-3.5" />
+                  <span>Deep Recover Old Data</span>
+                </button>
+                <button
+                  type="button"
                   onClick={handleManualCloudSync}
                   disabled={isCloudSyncing}
                   className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1.5 cursor-pointer transition-all shadow-xs disabled:opacity-50"
@@ -1152,6 +1220,14 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
                 }`}
               >
                 Students ({students.length})
+              </button>
+              <button
+                onClick={() => setActiveTab("app_views")}
+                className={`px-3 py-1 rounded-lg shrink-0 ${
+                  activeTab === "app_views" ? "bg-violet-600 text-white font-black" : "text-slate-300"
+                }`}
+              >
+                Views ({appViewLogs.length})
               </button>
               <button
                 onClick={() => setActiveTab("student_progress")}
@@ -1809,6 +1885,205 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
                   )}
                 </div>
               )}
+
+              {/* TAB: APP VIEWS & VISITOR TRACKING LOG */}
+              {activeTab === "app_views" && (() => {
+                const startOfToday = new Date();
+                startOfToday.setHours(0, 0, 0, 0);
+                const todayCutoff = startOfToday.getTime();
+
+                const todayOpens = appViewLogs.filter((l) => (l.openedAt || 0) >= todayCutoff).length;
+                const registeredOpens = appViewLogs.filter((l) => l.viewerRole !== "guest").length;
+                const guestOpens = appViewLogs.filter((l) => l.viewerRole === "guest").length;
+
+                const filteredLogs = appViewLogs.filter((log) => {
+                  if (viewLogFilter === "REGISTERED" && log.viewerRole === "guest") return false;
+                  if (viewLogFilter === "GUEST" && log.viewerRole !== "guest") return false;
+                  if (viewLogFilter === "TODAY" && (log.openedAt || 0) < todayCutoff) return false;
+                  if (viewLogSearch.trim()) {
+                    const q = viewLogSearch.toLowerCase();
+                    const hay = `${log.viewerName} ${log.viewerMobile} ${log.deviceName} ${log.sourceHost || ""} ${(log.viewsVisited || []).join(" ")}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
+                  }
+                  return true;
+                });
+
+                const formatExactTime = (ts: number) => {
+                  if (!ts) return "Unknown";
+                  return new Date(ts).toLocaleString("en-IN", {
+                    day: "2-digit",
+                    month: "short",
+                    year: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    second: "2-digit",
+                    hour12: true,
+                  });
+                };
+
+                const formatRelative = (ts: number) => {
+                  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+                  if (diffSec < 60) return "Just now";
+                  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+                  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+                  return `${Math.floor(diffSec / 86400)}d ago`;
+                };
+
+                return (
+                  <div className="space-y-4">
+                    {/* Summary KPI Cards */}
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs">
+                        <div className="text-[11px] font-bold text-slate-500 uppercase">Total App Opens</div>
+                        <div className="text-2xl font-black text-slate-900 font-mono mt-1">{appViewLogs.length}</div>
+                      </div>
+                      <div className="bg-white rounded-2xl p-4 border border-violet-200 shadow-2xs">
+                        <div className="text-[11px] font-bold text-violet-600 uppercase">Opened Today</div>
+                        <div className="text-2xl font-black text-violet-700 font-mono mt-1">{todayOpens}</div>
+                      </div>
+                      <div className="bg-white rounded-2xl p-4 border border-emerald-200 shadow-2xs">
+                        <div className="text-[11px] font-bold text-emerald-600 uppercase">Registered Student Opens</div>
+                        <div className="text-2xl font-black text-emerald-700 font-mono mt-1">{registeredOpens}</div>
+                      </div>
+                      <div className="bg-white rounded-2xl p-4 border border-amber-200 shadow-2xs">
+                        <div className="text-[11px] font-bold text-amber-600 uppercase">Guest Visits</div>
+                        <div className="text-2xl font-black text-amber-700 font-mono mt-1">{guestOpens}</div>
+                      </div>
+                    </div>
+
+                    {/* Filter & Action Toolbar */}
+                    <div className="bg-white p-3.5 rounded-2xl border border-slate-200 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5">
+                      <div className="relative flex-1">
+                        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={viewLogSearch}
+                          onChange={(e) => setViewLogSearch(e.target.value)}
+                          placeholder="Search by viewer name, mobile, device, or page visited..."
+                          className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-violet-600"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {(["ALL", "TODAY", "REGISTERED", "GUEST"] as const).map((f) => (
+                          <button
+                            key={f}
+                            type="button"
+                            onClick={() => setViewLogFilter(f)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all ${
+                              viewLogFilter === f
+                                ? "bg-violet-600 text-white"
+                                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                            }`}
+                          >
+                            {f === "ALL" ? "All Views" : f === "TODAY" ? "Today" : f === "REGISTERED" ? "Students" : "Guests"}
+                          </button>
+                        ))}
+
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const updated = await syncAppViewLogs();
+                            setAppViewLogs(updated);
+                            showToast(`Loaded ${updated.length} app open & view log(s).`);
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>Refresh</span>
+                        </button>
+
+                        {appViewLogs.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await clearAllAppViewLogs();
+                              setAppViewLogs([]);
+                              showToast("Cleared visitor & view logs.");
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Clear</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Views & Visitors Log Table */}
+                    {filteredLogs.length === 0 ? (
+                      <div className="bg-white rounded-2xl p-10 text-center border border-slate-200 text-slate-500 text-xs space-y-2">
+                        <Eye className="w-10 h-10 text-slate-300 mx-auto" />
+                        <p className="font-bold text-slate-800 text-sm">No matching view logs yet</p>
+                        <p>Every student or visitor who opens the app is automatically logged here with exact date, time, device, and pages viewed.</p>
+                      </div>
+                    ) : (
+                      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-x-auto">
+                        <table className="w-full text-left text-xs border-collapse min-w-[780px]">
+                          <thead>
+                            <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-black text-slate-600 uppercase">
+                              <th className="p-3">Who Opened</th>
+                              <th className="p-3">Mobile / Role</th>
+                              <th className="p-3">Opened Date &amp; Time</th>
+                              <th className="p-3">Last Active</th>
+                              <th className="p-3">Screens / Views Visited</th>
+                              <th className="p-3">Device &amp; Domain</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {filteredLogs.map((log) => (
+                              <tr key={log.sessionId} className="hover:bg-slate-50">
+                                <td className="p-3">
+                                  <div className="font-black text-slate-900">{log.viewerName || "Guest Visitor"}</div>
+                                  <div className="text-[10px] font-bold text-slate-500">Exam: {log.examTarget}</div>
+                                </td>
+                                <td className="p-3">
+                                  <div className="font-mono font-bold text-slate-800">{log.viewerMobile || "Guest"}</div>
+                                  <span
+                                    className={`inline-block mt-0.5 px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                                      log.viewerRole === "admin"
+                                        ? "bg-amber-100 text-amber-900"
+                                        : log.viewerRole === "student"
+                                        ? "bg-emerald-100 text-emerald-800"
+                                        : "bg-slate-100 text-slate-600"
+                                    }`}
+                                  >
+                                    {log.viewerRole === "admin" ? "Admin" : log.viewerRole === "student" ? "Student" : "Guest"}
+                                  </span>
+                                </td>
+                                <td className="p-3">
+                                  <div className="font-bold text-slate-900">{formatExactTime(log.openedAt)}</div>
+                                  <div className="text-[10px] font-semibold text-violet-600">{formatRelative(log.openedAt)}</div>
+                                </td>
+                                <td className="p-3">
+                                  <div className="font-semibold text-slate-700">{formatExactTime(log.lastActiveAt)}</div>
+                                  <div className="text-[10px] text-slate-500">{log.totalPageViews || 1} screen view(s)</div>
+                                </td>
+                                <td className="p-3 max-w-[240px]">
+                                  <div className="flex flex-wrap gap-1">
+                                    {(log.viewsVisited || ["home"]).map((v, idx) => (
+                                      <span
+                                        key={idx}
+                                        className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold"
+                                      >
+                                        {v.replace(/_/g, " ")}
+                                      </span>
+                                    ))}
+                                  </div>
+                                </td>
+                                <td className="p-3">
+                                  <div className="font-semibold text-slate-700">{log.deviceName || "Browser"}</div>
+                                  <div className="text-[10px] font-mono text-slate-500">{log.sourceHost || "app"}</div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           </main>
         </div>

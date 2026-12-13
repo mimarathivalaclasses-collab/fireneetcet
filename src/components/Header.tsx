@@ -57,6 +57,7 @@ export const Header: React.FC<HeaderProps> = ({
   language,
   onToggleLanguage,
   onChangeLanguage,
+  activeTab,
   onSelectTab,
   onNavigate,
   currentUser = null,
@@ -239,16 +240,41 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </div>
 
-        {/* 3. RIGHT SECTION: Notes, Language, Theme, and Login / Profile */}
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          
+        {/* 3. RIGHT SECTION: Quick App Features Bar + Theme + Login / Profile */}
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          {/* Desktop Quick Feature Links (shows what's inside the app right at the top) */}
+          <div className="hidden lg:flex items-center gap-1 mr-1">
+            {[
+              { id: "practice" as NavigationTab, label: "Practice" },
+              { id: "pyq" as NavigationTab, label: "PYQs 2019–25" },
+              { id: "mock_test" as NavigationTab, label: "Mock Tests" },
+              { id: "grand_tests" as NavigationTab, label: "Grand Tests" },
+            ].map((item) => {
+              const isCurrent = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleNavClick(item.id)}
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold transition-all cursor-pointer ${
+                    isCurrent
+                      ? "bg-orange-600 text-white shadow-xs"
+                      : "bg-slate-100 dark:bg-slate-800 hover:bg-orange-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+
           {/* Quick Notes Button */}
           <button
             id="header-btn-quick-notes"
             type="button"
             onClick={() => handleNavClick("notes")}
             className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 text-xs font-black shadow-2xs cursor-pointer active:scale-95 transition-all"
-            title="200 Key Points & Notes"
+            title="Full Chapter Notes & 200 Points"
           >
             <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span className="hidden sm:inline">Notes</span>

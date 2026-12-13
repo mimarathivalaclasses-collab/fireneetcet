@@ -72,6 +72,7 @@ import {
   clearUserSession,
   AUTH_EVENT_NAME,
 } from "./utils/authSession";
+import { recordAppView } from "./services/activityTracker";
 
 const STORAGE_KEYS = {
   QUESTIONS: "mcq_app_questions_v1",
@@ -242,6 +243,15 @@ export default function App() {
       console.warn("[App] Startup data recovery notice:", err);
     });
   }, []);
+
+  // Record every app open & view transition with current identity and exam target
+  useEffect(() => {
+    recordAppView({
+      viewName: activeTab,
+      currentUser,
+      examTarget: currentExam,
+    });
+  }, [activeTab, currentUser?.id, currentUser?.mobile, currentExam]);
 
   const handleNavigateTab = (nextTab: NavigationTab) => {
     if (nextTab === activeTab) return;

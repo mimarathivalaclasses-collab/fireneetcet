@@ -412,6 +412,116 @@ export const HomeGuidanceView: React.FC<HomeGuidanceViewProps> = ({
       {/* 0. Mobile PWA Install Prompt */}
       <PWAInstallPrompt />
 
+      {/* 0.5 Top 'What Is Inside This App' Overview Directory (Visible immediately at the top) */}
+      <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-orange-950 text-white rounded-2xl p-4 sm:p-5 border border-orange-500/30 shadow-md space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-[11px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Mi Marathiwala Classes, Ambad • Complete Study &amp; Exam Platform</span>
+            </div>
+            <h2 className="text-sm sm:text-base font-black text-white mt-0.5">
+              Everything Included in This App ({examBadgeTitle})
+            </h2>
+          </div>
+          <span className="px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 text-[11px] font-bold text-orange-100">
+            MHT-CET • NEET • JEE Main
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+          {[
+            {
+              label: "Practice MCQs",
+              sub: "25,000+ Qs",
+              tab: "practice" as NavigationTab,
+              color: "hover:border-orange-400 bg-white/5",
+              Icon: Play,
+              iconColor: "text-orange-400",
+            },
+            {
+              label: "Full Notes & PDF",
+              sub: "52 Ch · 200 Pts",
+              tab: "notes" as NavigationTab,
+              color: "hover:border-emerald-400 bg-white/5",
+              Icon: BookOpen,
+              iconColor: "text-emerald-400",
+            },
+            {
+              label: "PYQ Mock Tests",
+              sub: "2019–2025 Papers",
+              tab: "pyq" as NavigationTab,
+              color: "hover:border-blue-400 bg-white/5",
+              Icon: Calendar,
+              iconColor: "text-blue-400",
+            },
+            {
+              label: "10 Grand Tests",
+              sub: "Full Exam Mode",
+              tab: "grand_tests" as NavigationTab,
+              color: "hover:border-amber-400 bg-white/5",
+              Icon: Trophy,
+              iconColor: "text-amber-400",
+            },
+            {
+              label: "Topic Mock Tests",
+              sub: "Custom CBT",
+              tab: "mock_test" as NavigationTab,
+              color: "hover:border-indigo-400 bg-white/5",
+              Icon: FileSpreadsheet,
+              iconColor: "text-indigo-400",
+            },
+            {
+              label: "Formulas & Cards",
+              sub: "Quick Recall",
+              tab: "formulas" as NavigationTab,
+              color: "hover:border-purple-400 bg-white/5",
+              Icon: Zap,
+              iconColor: "text-purple-400",
+            },
+            {
+              label: "Digital OMR & PDF",
+              sub: "Papers & Sheet",
+              tab: "omr" as NavigationTab,
+              color: "hover:border-cyan-400 bg-white/5",
+              Icon: CircleDot,
+              iconColor: "text-cyan-400",
+            },
+            {
+              label: "Mistakes & Rank",
+              sub: "Analytics + Top 50",
+              tab: "analytics" as NavigationTab,
+              color: "hover:border-rose-400 bg-white/5",
+              Icon: BarChart3,
+              iconColor: "text-rose-400",
+            },
+          ].map((feat) => {
+            const FeatIcon = feat.Icon;
+            return (
+              <button
+                key={feat.label}
+                type="button"
+                onClick={() => onNavigate(feat.tab)}
+                className={`p-2.5 rounded-xl border border-white/10 ${feat.color} text-left transition-all cursor-pointer active:scale-95 flex flex-col justify-between gap-1.5`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <FeatIcon className={`w-4 h-4 ${feat.iconColor} shrink-0`} />
+                  <ArrowRight className="w-3 h-3 text-white/40 shrink-0" />
+                </div>
+                <div>
+                  <div className="text-[11px] font-black text-white leading-tight truncate">
+                    {feat.label}
+                  </div>
+                  <div className="text-[10px] font-semibold text-slate-300 truncate mt-0.5">
+                    {feat.sub}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* 1. Compact Greeting & Account / Streak Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl px-4 py-3 shadow-xs">
         <div className="flex items-center gap-3 min-w-0">

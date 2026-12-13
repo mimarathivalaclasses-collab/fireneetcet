@@ -578,3 +578,20 @@ export interface CoachingRegistrationApplication {
   adminNotes?: string;
 }
 
+export interface AppViewLogItem {
+  id: string;
+  sessionId: string;
+  viewerName: string;
+  viewerMobile: string;
+  viewerRole: "student" | "admin" | "guest";
+  examTarget: ExamType;
+  openedAt: number;
+  lastActiveAt: number;
+  viewsVisited: string[];
+  totalPageViews: number;
+  deviceId: string;
+  deviceName: string;
+  sourceHost?: string;
+}
+
+

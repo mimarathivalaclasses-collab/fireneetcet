@@ -4,11 +4,12 @@ import {
   collection,
   doc,
   setDoc,
+  getDoc,
   getDocs,
   updateDoc,
   deleteDoc,
 } from "firebase/firestore";
-import { StudentUser, UserFeedbackReport, TestResultData, StudentTestSubmission, AgentUser } from "../types";
+import { StudentUser, UserFeedbackReport, TestResultData, StudentTestSubmission, AgentUser, AppViewLogItem } from "../types";
 
 export const firebaseConfig = {
   apiKey: "AIzaSyDsjW4JPyQLljXq8wotHBV1G25aiFYzXlo",
@@ -412,3 +413,39 @@ export async function fetchAgentsFromCloud(): Promise<AgentUser[]> {
     return [];
   }
 }
+
+// ==========================================
+// 5. APP OPEN & VIEW TRACKING CLOUD SYNC
+// ==========================================
+
+export async function saveAppViewLogsToCloud(logs: AppViewLogItem[]): Promise<boolean> {
+  try {
+    const docRef = doc(db, COLLECTIONS.SYSTEM_CONFIG, "app_view_logs_v1");
+    await setDoc(
+      docRef,
+      {
+        logs: logs.slice(0, 150),
+        updatedAt: Date.now(),
+      },
+      { merge: true }
+    );
+    return true;
+  } catch (error) {
+    console.warn("Firestore saveAppViewLogsToCloud skipped/error:", error);
+    return false;
+  }
+}
+
+export async function fetchAppViewLogsFromCloud(): Promise<AppViewLogItem[]> {
+  try {
+    const docRef = doc(db, COLLECTIONS.SYSTEM_CONFIG, "app_view_logs_v1");
+    const snap = await getDoc(docRef);
+    if (!snap.exists()) return [];
+    const data = snap.data();
+    return Array.isArray(data?.logs) ? (data.logs as AppViewLogItem[]) : [];
+  } catch (error) {
+    console.warn("Firestore fetchAppViewLogsFromCloud error:", error);
+    return [];
+  }
+}
+
