@@ -4,6 +4,7 @@ import { EXTRA_QUESTIONS } from "./extraQuestionsData";
 import { TARGET_TRIUMPH_PHYSICS_QUESTIONS } from "./targetTriumphPhysicsData";
 import { NEET_180_FULL_QUESTIONS } from "./neetFullMock180Questions";
 import { SPECIAL_1_QUESTIONS } from "./special1MockQuestions";
+import { PRACTICE_SETS_QUESTIONS } from "./practiceSetsQuestionsData";
 
 const BASE_QUESTIONS: Question[] = [
   // ==========================================
@@ -1369,6 +1370,7 @@ function deduplicateBaseQuestions(list: Question[]): Question[] {
 
 export const INITIAL_QUESTIONS: Question[] = deduplicateBaseQuestions([
   ...SPECIAL_1_QUESTIONS,
+  ...PRACTICE_SETS_QUESTIONS,
   ...BASE_QUESTIONS,
   ...PYQ_QUESTIONS,
   ...EXTRA_QUESTIONS,

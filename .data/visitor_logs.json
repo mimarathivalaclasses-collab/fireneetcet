@@ -1,0 +1,19 @@
+[
+  {
+    "id": "visit_1798597642308_t66i62",
+    "sessionId": "visit_1798597642308_t66i62",
+    "viewerName": "Guest Visitor",
+    "viewerMobile": "Guest",
+    "viewerRole": "guest",
+    "examTarget": "NEET",
+    "openedAt": 1798597642308,
+    "lastActiveAt": 1798597642318,
+    "viewsVisited": [
+      "home"
+    ],
+    "totalPageViews": 1,
+    "deviceId": "DEV-LEXE2T05-MY9ILIBF",
+    "deviceName": "Linux (Chrome)",
+    "sourceHost": "localhost"
+  }
+]

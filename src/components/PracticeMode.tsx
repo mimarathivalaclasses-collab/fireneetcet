@@ -33,6 +33,11 @@ import { Question, ExamType, SubjectType, DifficultyLevel, LanguageMode } from "
 import { CHAPTERS_DATA, getSubjectsForExam, getMarkingScheme } from "../data/chaptersData";
 import { generateProceduralQuestions } from "../utils/proceduralQuestionGenerator";
 import { deduplicateQuestionsList } from "../utils/proceduralQuestionEngine";
+import {
+  getPracticeSetsCatalog,
+  buildQuestionsForPracticeSet,
+  PracticeSetPack,
+} from "../data/practiceSetsCatalog";
 import { recordDailyActivity } from "../utils/achievementSystem";
 import { speakExplanation, stopExplanation } from "../utils/audioSpeechHelper";
 import { triggerHaptic } from "../utils/haptics";
@@ -82,8 +87,9 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   useEffect(() => {
     setSelectedSubject(initialSubject || "All");
     setSelectedChapter(initialChapter || "All");
+    setActivePracticeSetPack(null);
     setCurrentIndex(0);
-  }, [initialSubject, initialChapter]);
+  }, [initialSubject, initialChapter, currentExam]);
 
   // Active question index in filtered list
   const [currentIndex, setCurrentIndex] = useState<number>(0);
@@ -110,6 +116,19 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   const [extraGeneratedQuestions, setExtraGeneratedQuestions] = useState<Question[]>([]);
   const [isAudioPlaying, setIsAudioPlaying] = useState<boolean>(false);
 
+  // Curated 100+ Practice Sets Library State
+  const [showSetsLibrary, setShowSetsLibrary] = useState<boolean>(
+    !customPracticeQuestions && initialChapter === "All"
+  );
+  const [setCategoryFilter, setSetCategoryFilter] = useState<
+    "All" | PracticeSetPack["category"]
+  >("All");
+  const [showAllSetsGrid, setShowAllSetsGrid] = useState<boolean>(false);
+  const [activePracticeSetPack, setActivePracticeSetPack] = useState<{
+    pack: PracticeSetPack;
+    questions: Question[];
+  } | null>(null);
+
   // Stop audio on question change
   useEffect(() => {
     stopExplanation();
@@ -135,11 +154,46 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   const handleGenerateAutoSet = () => {
     const newQs = generateProceduralQuestions(currentExam, autoSubj, autoCount, autoDiff);
     setExtraGeneratedQuestions((prev) => [...newQs, ...prev]);
+    setActivePracticeSetPack(null);
     setSelectedSubject(autoSubj);
     setSelectedChapter("All");
     setSelectedDifficulty("All");
     setCurrentIndex(0);
     setShowAutoSetModal(false);
+  };
+
+  const practiceSetsCatalog = useMemo(() => getPracticeSetsCatalog(currentExam), [currentExam]);
+
+  const filteredPracticeSets = useMemo(() => {
+    return practiceSetsCatalog.filter((pack) => {
+      if (selectedSubject !== "All" && pack.subject !== "All" && pack.subject !== selectedSubject) {
+        return false;
+      }
+      if (setCategoryFilter !== "All" && pack.category !== setCategoryFilter) {
+        return false;
+      }
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        if (
+          !pack.title.toLowerCase().includes(q) &&
+          !pack.chapter.toLowerCase().includes(q) &&
+          !pack.subject.toLowerCase().includes(q)
+        ) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [practiceSetsCatalog, selectedSubject, setCategoryFilter, searchQuery]);
+
+  const handleLaunchPracticeSet = (pack: PracticeSetPack) => {
+    triggerHaptic("selection");
+    const builtQuestions = buildQuestionsForPracticeSet(pack, currentExam, allPracticeQuestions);
+    setActivePracticeSetPack({ pack, questions: builtQuestions });
+    setCurrentIndex(0);
+    setShowSetsLibrary(false);
+    setAiDoubtResponse(null);
+    setIsAiDoubtOpen(false);
   };
 
   // Available subjects for current exam
@@ -171,6 +225,10 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   }, [selectedAnswers]);
 
   const filteredQuestions = useMemo(() => {
+    if (activePracticeSetPack && activePracticeSetPack.questions.length > 0) {
+      return deduplicateQuestionsList(activePracticeSetPack.questions);
+    }
+
     if (customPracticeQuestions && customPracticeQuestions.length > 0) {
       let baseCustom = customPracticeQuestions;
       if (searchQuery.trim()) {
@@ -185,40 +243,54 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
       return deduplicateQuestionsList(baseCustom);
     }
 
-    let rawMatches = allPracticeQuestions.filter((q) => {
-      // Exam match
-      if (q.exam !== currentExam) return false;
+    const filterPass = (allowCrossExamChapterMatch: boolean) =>
+      allPracticeQuestions.filter((q) => {
+        if (!allowCrossExamChapterMatch && q.exam !== currentExam) return false;
+        if (allowCrossExamChapterMatch && currentExam === "NEET" && q.subject === "Mathematics") {
+          return false;
+        }
 
-      // Subject match
-      if (selectedSubject !== "All" && q.subject !== selectedSubject) return false;
+        // Subject match
+        if (selectedSubject !== "All" && q.subject !== selectedSubject) return false;
 
-      // Chapter match
-      if (selectedChapter !== "All" && q.chapter !== selectedChapter) return false;
+        // Chapter match
+        if (selectedChapter !== "All" && q.chapter.toLowerCase() !== selectedChapter.toLowerCase()) {
+          return false;
+        }
 
-      // Difficulty match
-      if (selectedDifficulty !== "All" && q.difficulty !== selectedDifficulty) return false;
+        // Difficulty match
+        if (selectedDifficulty !== "All" && q.difficulty !== selectedDifficulty) return false;
 
-      // Bookmarks only
-      if (onlyBookmarks && !bookmarkedIds.has(q.id)) return false;
+        // Bookmarks only
+        if (onlyBookmarks && !bookmarkedIds.has(q.id)) return false;
 
-      // Unattempted only (checks active session answers AND past attempts for zero repetition)
-      if (onlyUnattempted && (selectedAnswers[q.id] !== undefined || recentAttemptedSet.has(q.id))) {
-        return false;
+        // Unattempted only (checks active session answers AND past attempts for zero repetition)
+        if (onlyUnattempted && (selectedAnswers[q.id] !== undefined || recentAttemptedSet.has(q.id))) {
+          return false;
+        }
+
+        // Search query
+        if (searchQuery.trim()) {
+          const query = searchQuery.toLowerCase();
+          const matchEn = q.questionText.toLowerCase().includes(query);
+          const matchChap = q.chapter.toLowerCase().includes(query);
+          const matchTopic = q.topic?.toLowerCase().includes(query) || false;
+          if (!matchEn && !matchChap && !matchTopic) return false;
+        }
+
+        return true;
+      });
+
+    let rawMatches = filterPass(false);
+    // If specific chapter/subject filter returns few matches for currentExam, include shared syllabus MCQs
+    if (rawMatches.length < 5 && !onlyBookmarks && (selectedChapter !== "All" || selectedSubject !== "All")) {
+      const expanded = filterPass(true);
+      if (expanded.length > rawMatches.length) {
+        rawMatches = expanded;
       }
+    }
 
-      // Search query
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
-        const matchEn = q.questionText.toLowerCase().includes(query);
-        const matchChap = q.chapter.toLowerCase().includes(query);
-        const matchTopic = q.topic?.toLowerCase().includes(query) || false;
-        if (!matchEn && !matchChap && !matchTopic) return false;
-      }
-
-      return true;
-    });
-
-    let deduplicated = deduplicateQuestionsList(rawMatches);
+    const deduplicated = deduplicateQuestionsList(rawMatches);
 
     // If student requested shuffling, apply randomized order
     if (shuffleSeed > 0) {
@@ -232,6 +304,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
     return deduplicated;
   }, [
+    activePracticeSetPack,
     customPracticeQuestions,
     allPracticeQuestions,
     currentExam,
@@ -392,6 +465,35 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      {activePracticeSetPack && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs font-bold">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Layers className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>
+              Active Practice Set: <strong>{activePracticeSetPack.pack.title}</strong> ({filteredQuestions.length} Questions)
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowSetsLibrary(true)}
+              className="px-3 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 font-bold cursor-pointer"
+            >
+              Browse All {practiceSetsCatalog.length} Sets
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActivePracticeSetPack(null);
+                setCurrentIndex(0);
+              }}
+              className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-black cursor-pointer"
+            >
+              Exit Set
+            </button>
+          </div>
+        </div>
+      )}
       {customPracticeQuestions && customPracticeQuestions.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-950 text-xs font-bold">
           <span>
@@ -442,6 +544,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
             <button
               id="filter-subj-all"
               onClick={() => {
+                setActivePracticeSetPack(null);
                 setSelectedSubject("All");
                 setSelectedChapter("All");
                 setCurrentIndex(0);
@@ -459,6 +562,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                 key={sub}
                 id={`filter-subj-${sub.toLowerCase()}`}
                 onClick={() => {
+                  setActivePracticeSetPack(null);
                   setSelectedSubject(sub);
                   setSelectedChapter("All");
                   setCurrentIndex(0);
@@ -474,8 +578,22 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
             ))}
           </div>
 
-          {/* Action Buttons: Pomodoro Timer, Auto Question Set Generator & AI Generator */}
+          {/* Action Buttons: Practice Sets Library, Pomodoro Timer, Auto Question Set Generator & AI Generator */}
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              id="btn-toggle-practice-sets"
+              type="button"
+              onClick={() => setShowSetsLibrary((prev) => !prev)}
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-black transition-all shadow-xs cursor-pointer ${
+                showSetsLibrary
+                  ? "bg-orange-600 text-white ring-2 ring-orange-300"
+                  : "bg-orange-50 hover:bg-orange-100 text-orange-800 border border-orange-200"
+              }`}
+            >
+              <Layers className="w-4 h-4" />
+              <span>Practice Sets ({practiceSetsCatalog.length})</span>
+            </button>
+
             {/* Pomodoro Timer Toggle */}
             <button
               id="btn-pomodoro-toggle"
@@ -495,10 +613,10 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
               id="btn-auto-question-set"
               onClick={() => setShowAutoSetModal(true)}
               className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white text-xs font-black transition-all shadow-xs cursor-pointer ring-1 ring-emerald-400"
-              title="Create 1,250,000+ Auto Question Sets"
+              title="Create Custom Unlimited Practice Sets"
             >
               <Zap className="w-4 h-4 text-amber-300 fill-amber-300" />
-              <span>⚡ Auto Sets (12.5L+ MCQs)</span>
+              <span>⚡ Custom Set Builder</span>
             </button>
 
             {/* Quick AI Generator Shortcut */}
@@ -570,6 +688,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
               id="filter-chapter"
               value={selectedChapter}
               onChange={(e) => {
+                setActivePracticeSetPack(null);
                 setSelectedChapter(e.target.value);
                 setCurrentIndex(0);
               }}
@@ -680,6 +799,100 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
         </div>
       </div>
 
+      {/* Ready-Made Practice Sets Library (90–105 Structured Sets Across All Subjects) */}
+      {showSetsLibrary && (
+        <div className="bg-white rounded-2xl border border-orange-200 shadow-sm p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2">
+                <Layers className="w-4 h-4 text-orange-600" />
+                <span>
+                  {filteredPracticeSets.length} Ready-Made Practice Sets ({currentExam.replace("_", "-")})
+                </span>
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Pick any Subject Mega Set, Speed Booster, PYQ Sprint, or Chapter Drill to launch 25–50 non-repeating MCQs.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(["All", "Subject Mega Set", "Chapter Drill", "Speed Booster", "PYQ Sprint"] as const).map(
+                (cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSetCategoryFilter(cat)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                      setCategoryFilter === cat
+                        ? "bg-slate-900 text-white"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                )
+              )}
+              <button
+                type="button"
+                onClick={() => setShowSetsLibrary(false)}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
+              >
+                Hide
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[420px] overflow-y-auto pr-1">
+            {(showAllSetsGrid ? filteredPracticeSets : filteredPracticeSets.slice(0, 12)).map(
+              (pack) => (
+                <div
+                  key={pack.id}
+                  className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:border-orange-300 transition-all flex flex-col justify-between gap-2.5"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-orange-100 text-orange-800">
+                        {pack.subject === "All" ? "Mixed" : pack.subject} · {pack.category}
+                      </span>
+                      <span className="text-[10px] font-bold text-slate-600 font-mono">
+                        {pack.badge}
+                      </span>
+                    </div>
+                    <h3 className="text-xs font-black text-slate-900 leading-snug">
+                      {pack.title}
+                    </h3>
+                    <p className="text-[11px] text-slate-500 leading-snug line-clamp-2">
+                      {pack.subtitle}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleLaunchPracticeSet(pack)}
+                    className="w-full py-2 rounded-lg bg-slate-900 hover:bg-orange-600 text-white text-xs font-black transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-white" />
+                    <span>Solve Practice Set ({pack.questionCount} Qs)</span>
+                  </button>
+                </div>
+              )
+            )}
+          </div>
+
+          {filteredPracticeSets.length > 12 && (
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                onClick={() => setShowAllSetsGrid((prev) => !prev)}
+                className="px-4 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-800 text-xs font-black cursor-pointer"
+              >
+                {showAllSetsGrid
+                  ? "Show Fewer Sets"
+                  : `Show All ${filteredPracticeSets.length} Practice Sets ↓`}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Main Content Area */}
       {filteredQuestions.length === 0 ? (
         <div className="bg-white rounded-2xl p-12 border border-slate-200 text-center space-y-4">
@@ -692,25 +905,48 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
           <p className="text-xs text-slate-500 max-w-md mx-auto">
             You can use the AI Question Generator to create unlimited new questions for this chapter or subject!
           </p>
-          <div className="flex justify-center gap-3 pt-2">
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                const sub = selectedSubject === "All" ? availableSubjects[0] || "Physics" : selectedSubject;
+                const fallbackPack: PracticeSetPack = {
+                  id: `instant_${sub}_${selectedChapter}`,
+                  title: `${selectedChapter === "All" ? sub : selectedChapter} — Instant 25Q Practice Set`,
+                  subtitle: `25 guaranteed unique ${sub} questions for ${currentExam}`,
+                  subject: sub,
+                  chapter: selectedChapter,
+                  questionCount: 25,
+                  difficulty: selectedDifficulty === "All" ? "Mixed" : selectedDifficulty,
+                  category: selectedChapter === "All" ? "Subject Mega Set" : "Chapter Drill",
+                  badge: "25 Qs",
+                };
+                handleLaunchPracticeSet(fallbackPack);
+              }}
+              className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-700 shadow-xs flex items-center gap-1.5 cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-white" />
+              <span>Start 25Q Practice Set</span>
+            </button>
             <button
               onClick={() => {
+                setActivePracticeSetPack(null);
                 setSelectedSubject("All");
                 setSelectedChapter("All");
                 setSelectedDifficulty("All");
                 setSearchQuery("");
                 setOnlyBookmarks(false);
               }}
-              className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 font-semibold text-xs hover:bg-slate-200"
+              className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 font-semibold text-xs hover:bg-slate-200 cursor-pointer"
             >
               Clear Filters
             </button>
             <button
               onClick={onOpenAiGenerator}
-              className="px-4 py-2 rounded-xl bg-purple-600 text-white font-semibold text-xs hover:bg-purple-700 shadow-xs flex items-center gap-1.5"
+              className="px-4 py-2 rounded-xl bg-purple-600 text-white font-semibold text-xs hover:bg-purple-700 shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <Sparkles className="w-4 h-4" />
-              <span>Create New Questions (AI Generator)</span>
+              <span>AI Generator</span>
             </button>
           </div>
         </div>

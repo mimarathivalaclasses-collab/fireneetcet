@@ -162,7 +162,7 @@ export interface TopicNote {
   sections: TopicNoteSection[];
   solvedExamples?: SolvedExampleItem[];
   points100?: ChapterPointItem[];
-  quickRevisionPoints: {
+  quickRevisionPoints?: {
     en: string;
   }[];
   keyFormulasTable: {

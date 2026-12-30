@@ -328,6 +328,127 @@ export const CHAPTERS_DATA: ChapterInfo[] = [
     exams: ["NEET", "MHT_CET"],
     weightage: "Medium"
   },
+  // ADDITIONAL SYLLABUS CHAPTERS FOR COMPLETE NOTES & PRACTICE SETS
+  {
+    name: "Capacitors & Dielectrics",
+    subject: "Physics",
+    exams: ["NEET", "JEE_MAIN", "MHT_CET"],
+    weightage: "High"
+  },
+  {
+    name: "Thermal Properties of Matter & Heat Transfer",
+    subject: "Physics",
+    exams: ["NEET", "JEE_MAIN", "MHT_CET"],
+    weightage: "Medium"
+  },
+  {
+    name: "Elasticity & Mechanical Properties of Solids",
+    subject: "Physics",
+    exams: ["NEET", "JEE_MAIN", "MHT_CET"],
+    weightage: "Medium"
+  },
+  {
+    name: "Centre of Mass, Impulse & Linear Momentum",
+    subject: "Physics",
+    exams: ["NEET", "JEE_MAIN", "MHT_CET"],
+    weightage: "High"
+  },
+  {
+    name: "Electromagnetic Waves & Communication Systems",
+    subject: "Physics",
+    exams: ["NEET", "JEE_MAIN", "MHT_CET"],
+    weightage: "Medium"
+  },
+  {
+    name: "Structure of Atom & Quantum Mechanics",
+    subject: "Chemistry",
+    exams: ["NEET", "JEE_MAIN", "MHT_CET"],
+    weightage: "High"
+  },
+  {
+    name: "General Organic Chemistry (GOC) & Isomerism",
+    subject: "Chemistry",
+    exams: ["NEET", "JEE_MAIN", "MHT_CET"],
+    weightage: "High"
+  },
+  {
+    name: "Surface Chemistry & Principles of Metallurgy",
+    subject: "Chemistry",
+    exams: ["NEET", "JEE_MAIN", "MHT_CET"],
+    weightage: "Medium"
+  },
+  {
+    name: "d & f Block Elements & Lanthanoid Contraction",
+    subject: "Chemistry",
+    exams: ["NEET", "JEE_MAIN", "MHT_CET"],
+    weightage: "High"
+  },
+  {
+    name: "Redox Reactions, Hydrogen & Volumetric Analysis",
+    subject: "Chemistry",
+    exams: ["NEET", "JEE_MAIN", "MHT_CET"],
+    weightage: "High"
+  },
+  {
+    name: "Sets, Relations & Functions",
+    subject: "Mathematics",
+    exams: ["JEE_MAIN", "MHT_CET"],
+    weightage: "High"
+  },
+  {
+    name: "Limits, Continuity & Differentiability",
+    subject: "Mathematics",
+    exams: ["JEE_MAIN", "MHT_CET"],
+    weightage: "High"
+  },
+  {
+    name: "Binomial Theorem & Mathematical Induction",
+    subject: "Mathematics",
+    exams: ["JEE_MAIN", "MHT_CET"],
+    weightage: "Medium"
+  },
+  {
+    name: "Statistics, Dispersion & Mathematical Reasoning",
+    subject: "Mathematics",
+    exams: ["JEE_MAIN", "MHT_CET"],
+    weightage: "High"
+  },
+  {
+    name: "Application of Integrals & Area Under Curves",
+    subject: "Mathematics",
+    exams: ["JEE_MAIN", "MHT_CET"],
+    weightage: "High"
+  },
+  {
+    name: "Morphology of Flowering Plants",
+    subject: "Biology",
+    exams: ["NEET", "MHT_CET"],
+    weightage: "High"
+  },
+  {
+    name: "Anatomy of Flowering Plants",
+    subject: "Biology",
+    exams: ["NEET", "MHT_CET"],
+    weightage: "High"
+  },
+  {
+    name: "Structural Organisation in Animals (Tissues, Cockroach & Frog)",
+    subject: "Biology",
+    exams: ["NEET", "MHT_CET"],
+    weightage: "Medium"
+  },
+  {
+    name: "Breathing & Exchange of Gases",
+    subject: "Biology",
+    exams: ["NEET", "MHT_CET"],
+    weightage: "High"
+  },
+  {
+    name: "Chemical Coordination & Endocrine Integration",
+    subject: "Biology",
+    exams: ["NEET", "MHT_CET"],
+    weightage: "High"
+  },
 ];
 
 export function getSubjectsForExam(exam: ExamType): SubjectType[] {

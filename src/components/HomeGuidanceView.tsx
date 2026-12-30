@@ -432,8 +432,8 @@ export const HomeGuidanceView: React.FC<HomeGuidanceViewProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
           {[
             {
-              label: "Practice MCQs",
-              sub: "25,000+ Qs",
+              label: "Practice Sets & MCQs",
+              sub: "100+ Sets · All Subjects",
               tab: "practice" as NavigationTab,
               color: "hover:border-orange-400 bg-white/5",
               Icon: Play,
@@ -441,7 +441,7 @@ export const HomeGuidanceView: React.FC<HomeGuidanceViewProps> = ({
             },
             {
               label: "Full Notes & PDF",
-              sub: "52 Ch · 200 Pts",
+              sub: "98 Ch · 200 Pts",
               tab: "notes" as NavigationTab,
               color: "hover:border-emerald-400 bg-white/5",
               Icon: BookOpen,
