@@ -21,6 +21,7 @@ const NOTES_FILE = path.join(DATA_DIR, "notes.json");
 const BOOKMARKS_FILE = path.join(DATA_DIR, "bookmarks.json");
 const ANNOUNCEMENTS_FILE = path.join(DATA_DIR, "announcements.json");
 const PASSWORD_RESETS_FILE = path.join(DATA_DIR, "password_resets.json");
+const SESSIONS_FILE = path.join(DATA_DIR, "sessions.json");
 
 function ensureDataDir(): void {
   if (!fs.existsSync(DATA_DIR)) {
@@ -103,7 +104,33 @@ interface SessionEntry {
 }
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
-const activeSessions = new Map<string, SessionEntry>();
+
+function loadSessionsMap(): Map<string, SessionEntry> {
+  const map = new Map<string, SessionEntry>();
+  const now = Date.now();
+  const list = readJsonArray<SessionEntry>(SESSIONS_FILE, []);
+  for (const s of list) {
+    if (s?.token && typeof s.expiresAt === "number" && s.expiresAt > now) {
+      map.set(s.token, s);
+    }
+  }
+  return map;
+}
+
+const activeSessions = loadSessionsMap();
+
+function persistSessions(): void {
+  const now = Date.now();
+  const valid: SessionEntry[] = [];
+  for (const [k, v] of activeSessions.entries()) {
+    if (v.expiresAt > now) {
+      valid.push(v);
+    } else {
+      activeSessions.delete(k);
+    }
+  }
+  writeJsonArray(SESSIONS_FILE, valid.slice(-200));
+}
 
 interface AdminAuthStore {
   passcodeHash: string;
@@ -138,6 +165,7 @@ function issueSession(payload: Omit<SessionEntry, "token" | "expiresAt">): strin
     token,
     expiresAt: Date.now() + SESSION_TTL_MS,
   });
+  persistSessions();
   return token;
 }
 
@@ -155,6 +183,7 @@ function getSession(req: Request): SessionEntry | null {
   if (!session) return null;
   if (Date.now() > session.expiresAt) {
     activeSessions.delete(token);
+    persistSessions();
     return null;
   }
   return session;
@@ -625,7 +654,10 @@ async function startServer() {
 
   app.post("/api/admin/logout", (req, res) => {
     const token = extractBearerToken(req);
-    if (token) activeSessions.delete(token);
+    if (token) {
+      activeSessions.delete(token);
+      persistSessions();
+    }
     res.json({ success: true });
   });
 

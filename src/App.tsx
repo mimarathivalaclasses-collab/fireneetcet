@@ -22,6 +22,7 @@ import {
   TopView,
 } from "./platform/types";
 import {
+  getStudentToken,
   loadSavedStudentSession,
   platformApi,
   setAdminSessionToken,
@@ -339,7 +340,11 @@ export function App() {
           allTests={allTests}
           allNotes={allNotes}
           announcements={catalog.announcements}
-          onStudentUpdate={(updated) => setStudent(updated)}
+          onStudentUpdate={(updated) => {
+            setStudent(updated);
+            const tok = getStudentToken();
+            if (tok) setStudentSession(tok, updated);
+          }}
           onStartTest={handleStartTest}
           onLogout={handleStudentLogout}
           onGoHome={() => navigate("home")}

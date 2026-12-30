@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Bookmark,
   Download,
@@ -35,6 +35,12 @@ export const NotesLibrary: React.FC<NotesLibraryProps> = ({
   const [viewerNote, setViewerNote] = useState<StudyNote | null>(initialOpenNote || null);
   const [pdfDetail, setPdfDetail] = useState<StudyNote | null>(null);
   const [loadingPdf, setLoadingPdf] = useState(false);
+
+  useEffect(() => {
+    if (initialOpenNote) {
+      void openNoteViewer(initialOpenNote);
+    }
+  }, [initialOpenNote?.id]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

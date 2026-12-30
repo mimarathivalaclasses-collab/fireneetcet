@@ -66,9 +66,10 @@ export const MockTestEngine: React.FC<MockTestEngineProps> = ({
   const [attemptId] = useState<string>(
     initialDraft?.id || `att_${test.id}_${Date.now()}`
   );
-  const [currentIndex, setCurrentIndex] = useState<number>(
-    initialDraft?.currentQuestionIndex || 0
-  );
+  const [currentIndex, setCurrentIndex] = useState<number>(() => {
+    const raw = initialDraft?.currentQuestionIndex || 0;
+    return questions.length > 0 ? Math.max(0, Math.min(raw, questions.length - 1)) : 0;
+  });
   const [answers, setAnswers] = useState<Record<string, number>>(
     initialDraft?.answers || {}
   );
@@ -201,45 +202,52 @@ export const MockTestEngine: React.FC<MockTestEngineProps> = ({
     }
   }, [remainingSeconds]);
 
-  // Auto-save draft locally on every change (prevents accidental loss)
+  // Keep latest remainingSeconds in a ref so server sync doesn't reset every tick
+  const remainingRef = useRef<number>(remainingSeconds);
+  remainingRef.current = remainingSeconds;
+
+  const buildDraftPayload = (remSec: number): TestAttempt => ({
+    id: attemptId,
+    testId: test.id,
+    testTitle: test.title,
+    exam: test.exam,
+    studentId: student?.id || "guest",
+    studentName: student?.name || "Student",
+    studentMobile: student?.mobile,
+    status: "in_progress",
+    answers,
+    markedForReview: marked,
+    currentQuestionIndex: currentIndex,
+    remainingSeconds: remSec,
+    timeTakenSeconds: Math.max(0, totalSeconds - remSec),
+    totalQuestions: safeQuestions.length,
+    correctCount: 0,
+    incorrectCount: 0,
+    unattemptedCount: safeQuestions.length - Object.keys(answers).length,
+    score: 0,
+    totalMarks: test.totalMarks,
+    accuracy: 0,
+    startedAt,
+    updatedAt: Date.now(),
+  });
+
+  // Save draft to localStorage on every change including timer tick
   useEffect(() => {
     if (submittedResult || safeQuestions.length === 0) return;
-    const draft: TestAttempt = {
-      id: attemptId,
-      testId: test.id,
-      testTitle: test.title,
-      exam: test.exam,
-      studentId: student?.id || "guest",
-      studentName: student?.name || "Student",
-      studentMobile: student?.mobile,
-      status: "in_progress",
-      answers,
-      markedForReview: marked,
-      currentQuestionIndex: currentIndex,
-      remainingSeconds,
-      timeTakenSeconds: Math.max(0, totalSeconds - remainingSeconds),
-      totalQuestions: safeQuestions.length,
-      correctCount: 0,
-      incorrectCount: 0,
-      unattemptedCount: safeQuestions.length - Object.keys(answers).length,
-      score: 0,
-      totalMarks: test.totalMarks,
-      accuracy: 0,
-      startedAt,
-      updatedAt: Date.now(),
-    };
-    saveLocalDraftAttempt(draft);
+    saveLocalDraftAttempt(buildDraftPayload(remainingSeconds));
+  }, [answers, marked, currentIndex, remainingSeconds, submittedResult]);
 
-    if (student) {
-      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
-      syncTimerRef.current = window.setTimeout(() => {
-        platformApi.saveAttempt(draft).catch(() => {});
-      }, 2000);
-    }
+  // Debounced server sync on answer/mark/navigation changes (not interrupted by 1s ticks)
+  useEffect(() => {
+    if (submittedResult || safeQuestions.length === 0 || !student) return;
+    if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = window.setTimeout(() => {
+      platformApi.saveAttempt(buildDraftPayload(remainingRef.current)).catch(() => {});
+    }, 1500);
     return () => {
       if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
     };
-  }, [answers, marked, currentIndex, remainingSeconds, submittedResult]);
+  }, [answers, marked, currentIndex, submittedResult, student?.id]);
 
   const handleSelectOption = (optionIndex: number) => {
     if (!currentQ) return;

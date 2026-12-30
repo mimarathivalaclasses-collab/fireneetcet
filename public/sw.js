@@ -1,10 +1,9 @@
-// Service Worker for NCJ MOCK TEST APP PWA
-const CACHE_NAME = 'ncj-mock-test-pwa-v2';
+// Service Worker for Mi Marathiwala Classes PWA
+const CACHE_NAME = 'mimarathiwala-pwa-v3';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
-  '/ncj-logo.png',
   '/icon.svg',
   '/icon-192.png',
   '/icon-512.png',
@@ -36,13 +35,23 @@ self.addEventListener('activate', (event) => {
 
 // Fetch Event - Network First with Cache Fallback for dynamic updates
 self.addEventListener('fetch', (event) => {
-  // Ignore non-GET requests or chrome-extension URLs
+  // Ignore non-GET requests or non-HTTP URLs
   if (event.request.method !== 'GET' || !event.request.url.startsWith('http')) {
     return;
   }
 
-  // API calls or Firebase calls: Network only or bypass cache
-  if (event.request.url.includes('/api/') || event.request.url.includes('firestore') || event.request.url.includes('firebase')) {
+  const url = event.request.url;
+  // Bypass API, Firebase, and Vite dev module paths
+  if (
+    url.includes('/api/') ||
+    url.includes('firestore') ||
+    url.includes('firebase') ||
+    url.includes('/@vite') ||
+    url.includes('/@react-refresh') ||
+    url.includes('/@fs/') ||
+    url.includes('/node_modules/') ||
+    url.includes('/src/')
+  ) {
     return;
   }
 
