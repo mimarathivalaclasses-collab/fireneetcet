@@ -1,8 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  ArrowLeft,
   Bookmark,
+  BookOpen,
+  ChevronRight,
   Download,
   FileText,
+  FolderOpen,
   Printer,
   Search,
   X,
@@ -21,6 +25,13 @@ interface NotesLibraryProps {
   compact?: boolean;
 }
 
+const SUBJECT_ACCENTS: Record<SubjectName, { bg: string; border: string; text: string }> = {
+  Physics: { bg: "bg-blue-50", border: "border-blue-200", text: "text-[#2563EB]" },
+  Chemistry: { bg: "bg-violet-50", border: "border-violet-200", text: "text-[#7C3AED]" },
+  Mathematics: { bg: "bg-amber-50", border: "border-amber-200", text: "text-amber-700" },
+  Biology: { bg: "bg-emerald-50", border: "border-emerald-200", text: "text-emerald-700" },
+};
+
 export const NotesLibrary: React.FC<NotesLibraryProps> = ({
   notes,
   bookmarkedIds,
@@ -31,6 +42,7 @@ export const NotesLibrary: React.FC<NotesLibraryProps> = ({
 }) => {
   const [search, setSearch] = useState("");
   const [selectedSubject, setSelectedSubject] = useState<SubjectName | "All">("All");
+  const [selectedChapter, setSelectedChapter] = useState<string | null>(null);
   const [selectedExam, setSelectedExam] = useState<ExamCategory | "All">("All");
   const [viewerNote, setViewerNote] = useState<StudyNote | null>(initialOpenNote || null);
   const [pdfDetail, setPdfDetail] = useState<StudyNote | null>(null);
@@ -38,14 +50,16 @@ export const NotesLibrary: React.FC<NotesLibraryProps> = ({
 
   useEffect(() => {
     if (initialOpenNote) {
+      setSelectedSubject(initialOpenNote.subject);
+      setSelectedChapter(initialOpenNote.chapter || "General");
       void openNoteViewer(initialOpenNote);
     }
   }, [initialOpenNote?.id]);
 
-  const filtered = useMemo(() => {
+  // Step 1 filter by Exam & Search
+  const examAndSearchFiltered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return notes.filter((n) => {
-      if (selectedSubject !== "All" && n.subject !== selectedSubject) return false;
       if (selectedExam !== "All" && n.examCategory !== selectedExam) return false;
       if (q) {
         const hay = `${n.title} ${n.chapter} ${n.subject} ${n.examCategory} ${n.description || ""}`.toLowerCase();
@@ -53,7 +67,56 @@ export const NotesLibrary: React.FC<NotesLibraryProps> = ({
       }
       return true;
     });
-  }, [notes, search, selectedSubject, selectedExam]);
+  }, [notes, search, selectedExam]);
+
+  // Subject -> Chapters index
+  const subjectStats = useMemo(() => {
+    return SUBJECT_LIST.map((subj) => {
+      const subjNotes = examAndSearchFiltered.filter((n) => n.subject === subj);
+      const chapterMap = new Map<string, StudyNote[]>();
+      for (const n of subjNotes) {
+        const ch = (n.chapter || "General").trim();
+        const arr = chapterMap.get(ch) || [];
+        arr.push(n);
+        chapterMap.set(ch, arr);
+      }
+      const chapters = Array.from(chapterMap.entries()).map(([chapter, items]) => ({
+        chapter,
+        subject: subj,
+        notes: items,
+        exams: Array.from(new Set(items.map((i) => i.examCategory))),
+      }));
+      return {
+        subject: subj,
+        chapters,
+        notesCount: subjNotes.length,
+      };
+    });
+  }, [examAndSearchFiltered]);
+
+  // Chapters currently visible when a subject is selected
+  const visibleChapters = useMemo(() => {
+    if (selectedSubject === "All") {
+      return subjectStats.flatMap((s) => s.chapters);
+    }
+    return subjectStats.find((s) => s.subject === selectedSubject)?.chapters || [];
+  }, [subjectStats, selectedSubject]);
+
+  // Notes inside selected Chapter (or flat filtered when searching)
+  const visibleNotes = useMemo(() => {
+    if (search.trim()) {
+      return examAndSearchFiltered.filter(
+        (n) =>
+          (selectedSubject === "All" || n.subject === selectedSubject) &&
+          (!selectedChapter || (n.chapter || "General").trim() === selectedChapter)
+      );
+    }
+    if (!selectedChapter) return [];
+    return examAndSearchFiltered.filter((n) => {
+      if (selectedSubject !== "All" && n.subject !== selectedSubject) return false;
+      return (n.chapter || "General").trim() === selectedChapter;
+    });
+  }, [examAndSearchFiltered, search, selectedSubject, selectedChapter]);
 
   const openNoteViewer = async (note: StudyNote) => {
     setViewerNote(note);
@@ -77,26 +140,89 @@ export const NotesLibrary: React.FC<NotesLibraryProps> = ({
     if (onClearInitialNote) onClearInitialNote();
   };
 
+  const handleSelectSubject = (subj: SubjectName | "All") => {
+    setSelectedSubject(subj);
+    setSelectedChapter(null);
+  };
+
   const activeBuiltInDetail =
     viewerNote && viewerNote.isBuiltIn ? getBuiltInNoteDetail(viewerNote.id) : null;
 
   const activePdfSrc = pdfDetail?.pdfDataUrl || pdfDetail?.pdfUrl || viewerNote?.pdfUrl || "";
+
+  const isSearchMode = Boolean(search.trim());
+
+  const renderNoteCard = (note: StudyNote) => {
+    const isBookmarked = bookmarkedIds.has(note.id);
+    const dateText = new Date(note.uploadedAt || Date.now()).toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+    return (
+      <article
+        key={note.id}
+        className="soft-card soft-card-hover rounded-2xl p-5 flex flex-col justify-between gap-4"
+      >
+        <div className="space-y-2">
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-xs font-semibold text-[#7C3AED]">
+              {note.subject} · {note.examCategory}
+            </div>
+            <button
+              type="button"
+              onClick={() => onToggleBookmark(note)}
+              aria-label={isBookmarked ? "Remove bookmark" : "Bookmark note"}
+              className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
+                isBookmarked
+                  ? "text-[#F59E0B] bg-amber-50"
+                  : "text-[#64748B] hover:bg-slate-100"
+              }`}
+            >
+              <Bookmark className={`w-4 h-4 ${isBookmarked ? "fill-[#F59E0B]" : ""}`} />
+            </button>
+          </div>
+          <h3 className="text-base font-semibold text-[#172033] leading-snug line-clamp-2">
+            {note.title}
+          </h3>
+          <p className="text-xs font-medium text-[#2563EB]">Chapter: {note.chapter}</p>
+          {note.description && (
+            <p className="text-xs text-[#64748B] line-clamp-2 leading-relaxed">
+              {note.description}
+            </p>
+          )}
+        </div>
+
+        <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+          <span className="text-[#64748B] tabular-nums">{dateText}</span>
+          <button
+            type="button"
+            onClick={() => openNoteViewer(note)}
+            className="px-3.5 py-1.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>{note.isBuiltIn ? "Open Notes" : "View PDF"}</span>
+          </button>
+        </div>
+      </article>
+    );
+  };
 
   return (
     <div className={compact ? "space-y-6" : "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6"}>
       {!compact && (
         <div className="space-y-1.5">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#172033]">
-            Notes Library
+            Notes Library (Subject → Chapter → Notes)
           </h1>
           <p className="text-sm text-[#64748B]">
-            Chapter-wise revision notes, formulas, solved examples, and PDF materials across
-            Physics, Chemistry, Mathematics, and Biology.
+            Select your Subject, pick a Chapter, and open structured revision notes, formulas,
+            solved examples, and downloadable PDFs.
           </p>
         </div>
       )}
 
-      {/* Search & Filters */}
+      {/* Search, Exam Filter & Subject Tabs */}
       <div className="soft-card rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
           <div className="md:col-span-6 relative">
@@ -105,14 +231,17 @@ export const NotesLibrary: React.FC<NotesLibraryProps> = ({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search notes by title, chapter, or keyword..."
+              placeholder="Search subject, chapter, or note topic..."
               className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
             />
           </div>
           <div className="md:col-span-3">
             <select
               value={selectedExam}
-              onChange={(e) => setSelectedExam(e.target.value as ExamCategory | "All")}
+              onChange={(e) => {
+                setSelectedExam(e.target.value as ExamCategory | "All");
+                setSelectedChapter(null);
+              }}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
             >
               <option value="All">All Exams</option>
@@ -123,92 +252,265 @@ export const NotesLibrary: React.FC<NotesLibraryProps> = ({
               <option value="12th">12th Standard</option>
             </select>
           </div>
-          <div className="md:col-span-3 flex items-center justify-end text-xs text-[#64748B] tabular-nums">
-            Showing {filtered.length} notes
+          <div className="md:col-span-3 flex items-center justify-end text-xs font-medium text-[#64748B] tabular-nums">
+            {examAndSearchFiltered.length} notes available
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(["All", ...SUBJECT_LIST] as const).map((subj) => (
+        {/* Subject Selector */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => handleSelectSubject("All")}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+              selectedSubject === "All"
+                ? "bg-[#2563EB] text-white"
+                : "bg-slate-100 text-[#64748B] hover:text-[#172033]"
+            }`}
+          >
+            All Subjects ({examAndSearchFiltered.length})
+          </button>
+          {subjectStats.map((s) => (
             <button
-              key={subj}
+              key={s.subject}
               type="button"
-              onClick={() => setSelectedSubject(subj)}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                selectedSubject === subj
+              onClick={() => handleSelectSubject(s.subject)}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                selectedSubject === s.subject
                   ? "bg-[#2563EB] text-white"
                   : "bg-slate-100 text-[#64748B] hover:text-[#172033]"
               }`}
             >
-              {subj === "All" ? "All Subjects" : subj}
+              {s.subject} ({s.chapters.length} Ch · {s.notesCount})
             </button>
           ))}
         </div>
+
+        {/* Breadcrumb Navigation: Subject -> Chapter -> Notes */}
+        <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 font-medium text-[#64748B]">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedSubject("All");
+                setSelectedChapter(null);
+              }}
+              className={`hover:text-[#2563EB] cursor-pointer ${
+                selectedSubject === "All" && !selectedChapter ? "text-[#172033] font-bold" : ""
+              }`}
+            >
+              Subjects
+            </button>
+            {selectedSubject !== "All" && (
+              <>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                <button
+                  type="button"
+                  onClick={() => setSelectedChapter(null)}
+                  className={`hover:text-[#2563EB] cursor-pointer ${
+                    !selectedChapter ? "text-[#2563EB] font-bold" : ""
+                  }`}
+                >
+                  {selectedSubject}
+                </button>
+              </>
+            )}
+            {selectedChapter && (
+              <>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                <span className="text-[#172033] font-bold">{selectedChapter}</span>
+              </>
+            )}
+          </div>
+
+          {selectedChapter && (
+            <button
+              type="button"
+              onClick={() => setSelectedChapter(null)}
+              className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#172033] font-semibold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to Chapters</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Notes Grid */}
-      {filtered.length === 0 ? (
-        <div className="soft-card rounded-2xl p-10 text-center space-y-2">
-          <p className="text-sm font-semibold text-[#172033]">No matching notes found</p>
-          <p className="text-xs text-[#64748B]">Try adjusting your search or exam filter.</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filtered.map((note) => {
-            const isBookmarked = bookmarkedIds.has(note.id);
-            const dateText = new Date(note.uploadedAt || Date.now()).toLocaleDateString("en-IN", {
-              day: "numeric",
-              month: "short",
-              year: "numeric",
-            });
-            return (
-              <article
-                key={note.id}
-                className="soft-card soft-card-hover rounded-2xl p-5 flex flex-col justify-between gap-4"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="text-xs font-medium text-[#7C3AED]">
-                      {note.subject} · {note.examCategory}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onToggleBookmark(note)}
-                      aria-label={isBookmarked ? "Remove bookmark" : "Bookmark note"}
-                      className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
-                        isBookmarked
-                          ? "text-[#F59E0B] bg-amber-50"
-                          : "text-[#64748B] hover:bg-slate-100"
-                      }`}
+      {/* LEVEL 1: ALL SUBJECTS + CHAPTER DIRECTORY */}
+      {!isSearchMode && selectedSubject === "All" && !selectedChapter && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {subjectStats.map((s) => {
+              const acc = SUBJECT_ACCENTS[s.subject];
+              return (
+                <button
+                  key={s.subject}
+                  type="button"
+                  onClick={() => handleSelectSubject(s.subject)}
+                  className="soft-card soft-card-hover rounded-2xl p-5 text-left space-y-3 cursor-pointer"
+                >
+                  <div className="flex items-center justify-between">
+                    <span
+                      className={`w-10 h-10 rounded-xl ${acc.bg} border ${acc.border} ${acc.text} flex items-center justify-center`}
                     >
-                      <Bookmark className={`w-4 h-4 ${isBookmarked ? "fill-[#F59E0B]" : ""}`} />
-                    </button>
+                      <FolderOpen className="w-5 h-5" />
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-[#64748B]" />
                   </div>
-                  <h3 className="text-base font-semibold text-[#172033] leading-snug line-clamp-2">
-                    {note.title}
-                  </h3>
-                  <p className="text-xs text-[#64748B]">Chapter: {note.chapter}</p>
-                  {note.description && (
-                    <p className="text-xs text-[#64748B] line-clamp-2 leading-relaxed">
-                      {note.description}
+                  <div>
+                    <h3 className="text-base font-bold text-[#172033]">{s.subject}</h3>
+                    <p className="text-xs text-[#64748B] mt-0.5 tabular-nums">
+                      {s.chapters.length} Chapters · {s.notesCount} Notes
                     </p>
-                  )}
-                </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
 
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
-                  <span className="text-[#64748B] tabular-nums">{dateText}</span>
-                  <button
-                    type="button"
-                    onClick={() => openNoteViewer(note)}
-                    className="px-3.5 py-1.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>{note.isBuiltIn ? "Open Notes" : "View PDF"}</span>
-                  </button>
-                </div>
-              </article>
-            );
-          })}
+          {/* All Chapters grouped by Subject so user can jump straight to Sub -> Chapter */}
+          <div className="space-y-5">
+            {subjectStats
+              .filter((s) => s.chapters.length > 0)
+              .map((s) => {
+                const acc = SUBJECT_ACCENTS[s.subject];
+                return (
+                  <div key={s.subject} className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-sm font-bold text-[#172033] flex items-center gap-2">
+                        <span className={`px-2.5 py-0.5 rounded-md text-xs ${acc.bg} ${acc.text}`}>
+                          {s.subject}
+                        </span>
+                        <span className="text-xs font-normal text-[#64748B]">
+                          ({s.chapters.length} chapters)
+                        </span>
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectSubject(s.subject)}
+                        className="text-xs font-semibold text-[#2563EB] hover:underline cursor-pointer"
+                      >
+                        View {s.subject} Chapters →
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                      {s.chapters.map((ch) => (
+                        <button
+                          key={`${s.subject}_${ch.chapter}`}
+                          type="button"
+                          onClick={() => {
+                            setSelectedSubject(s.subject);
+                            setSelectedChapter(ch.chapter);
+                          }}
+                          className="soft-card soft-card-hover rounded-xl p-4 text-left flex items-center justify-between gap-3 cursor-pointer"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="text-[11px] font-semibold text-[#7C3AED]">
+                              {ch.subject} · {ch.exams.join(", ")}
+                            </div>
+                            <div className="text-sm font-semibold text-[#172033] truncate">
+                              {ch.chapter}
+                            </div>
+                            <div className="text-xs text-[#64748B] tabular-nums">
+                              {ch.notes.length} {ch.notes.length === 1 ? "Note" : "Notes"} inside
+                            </div>
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-[#64748B] shrink-0" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      )}
+
+      {/* LEVEL 2: SELECTED SUBJECT -> CHAPTER CARDS */}
+      {!isSearchMode && selectedSubject !== "All" && !selectedChapter && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold text-[#172033]">
+              {selectedSubject} — Select a Chapter
+            </h2>
+            <span className="text-xs text-[#64748B] tabular-nums">
+              {visibleChapters.length} chapters
+            </span>
+          </div>
+          {visibleChapters.length === 0 ? (
+            <div className="soft-card rounded-2xl p-10 text-center space-y-2">
+              <p className="text-sm font-semibold text-[#172033]">No chapters available</p>
+              <p className="text-xs text-[#64748B]">Try changing the exam filter above.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {visibleChapters.map((ch) => (
+                <button
+                  key={ch.chapter}
+                  type="button"
+                  onClick={() => setSelectedChapter(ch.chapter)}
+                  className="soft-card soft-card-hover rounded-2xl p-5 text-left flex flex-col justify-between gap-3 cursor-pointer"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#7C3AED]">
+                        {ch.subject} · {ch.exams.join(", ")}
+                      </span>
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-blue-50 text-[#2563EB] tabular-nums">
+                        {ch.notes.length} {ch.notes.length === 1 ? "Note" : "Notes"}
+                      </span>
+                    </div>
+                    <h3 className="text-base font-bold text-[#172033]">{ch.chapter}</h3>
+                    <p className="text-xs text-[#64748B] line-clamp-2">
+                      {ch.notes[0]?.description || "Chapter notes, formula sheets, and solved examples."}
+                    </p>
+                  </div>
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-[#2563EB]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <BookOpen className="w-3.5 h-3.5" />
+                      Open Chapter Notes
+                    </span>
+                    <ChevronRight className="w-4 h-4" />
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* LEVEL 3: NOTES INSIDE CHAPTER (OR SEARCH RESULTS) */}
+      {(isSearchMode || selectedChapter) && (
+        <div className="space-y-4">
+          {selectedChapter && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-[#2563EB]">
+                  {selectedSubject !== "All" ? selectedSubject : visibleNotes[0]?.subject} · Chapter Notes
+                </p>
+                <h2 className="text-lg font-bold text-[#172033]">{selectedChapter}</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedChapter(null)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#172033] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>All Chapters</span>
+              </button>
+            </div>
+          )}
+
+          {visibleNotes.length === 0 ? (
+            <div className="soft-card rounded-2xl p-10 text-center space-y-2">
+              <p className="text-sm font-semibold text-[#172033]">No matching notes found</p>
+              <p className="text-xs text-[#64748B]">Try adjusting your search or exam filter.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {visibleNotes.map(renderNoteCard)}
+            </div>
+          )}
         </div>
       )}
 

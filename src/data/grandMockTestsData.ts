@@ -4,6 +4,7 @@ import { PYQ_QUESTIONS } from "./pyqQuestionsData";
 import {
   buildGuaranteedNonRepeatingMock,
   deduplicateQuestionsList,
+  getRecentQuestionSignatures,
   normalizeQuestionSignature
 } from "../utils/proceduralQuestionEngine";
 import { NEET_180_FULL_QUESTIONS, NEET_180_GRAND_TEST_ITEM } from "./neetFullMock180Questions";
@@ -602,8 +603,8 @@ export function buildGrandMockQuestionSet(
     }));
   }
 
-  // If this is the specific 180-Question NEET Grand Mock, return the exact official 180 questions in order
-  if (testItem.id === "grand-test-neet-180" || testItem.id === "grand-test-03") {
+  // If this is the exact official 180-Question NEET Grand Mock card, deliver the curated 180 questions
+  if (testItem.id === "grand-test-neet-180") {
     const cleanList = deduplicateQuestionsList(NEET_180_FULL_QUESTIONS);
     return cleanList.map((q, idx) => ({
       ...q,
@@ -611,49 +612,58 @@ export function buildGrandMockQuestionSet(
     }));
   }
 
-  // If this is NEET Grand Mock 02, deliver high-yield authentic NEET questions with a different ordering
-  if (testItem.id === "grand-test-04") {
-    const cleanList = deduplicateQuestionsList(NEET_180_FULL_QUESTIONS);
-    // Group by subjects: Physics 45, Chemistry 45, Biology 90
-    const phy = cleanList.filter((q) => q.subject === "Physics");
-    const chem = cleanList.filter((q) => q.subject === "Chemistry");
-    const bio = cleanList.filter((q) => q.subject === "Biology");
-
-    // Invert/interleave to give a distinct 180-Q real NEET exam experience
-    const mock2Set = [...phy.reverse(), ...chem.reverse(), ...bio.reverse()];
-    return mock2Set.map((q, idx) => ({
-      ...q,
-      id: `grand-test-04-neet-q-${idx + 1}`,
-      pyqYear: q.pyqYear || "NEET 2026 High-Yield"
-    }));
-  }
-
   const resultQuestions: Question[] = [];
   const globalSeenSignatures = new Set<string>();
+  const recentSigs = getRecentQuestionSignatures();
+
+  // Deterministic seed hash from test ID/number so different mock tests pick different starting slices
+  const seedNum =
+    typeof testItem.testNumber === "number" && testItem.testNumber > 0
+      ? testItem.testNumber
+      : Array.from(testItem.id || "1").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
 
   // Master pool with deduplication upfront
   const rawPool = [
-    ...SPECIAL_1_QUESTIONS,
-    ...NEET_180_FULL_QUESTIONS,
-    ...availableQuestions,
     ...INITIAL_QUESTIONS,
     ...PYQ_QUESTIONS,
+    ...availableQuestions,
+    ...SPECIAL_1_QUESTIONS,
+    ...NEET_180_FULL_QUESTIONS,
   ];
   const pool = deduplicateQuestionsList(rawPool);
 
-  testItem.subjectDistribution.forEach((dist) => {
-    // 1. Gather all questions matching subject from pool, prioritizing exam-specific questions
+  testItem.subjectDistribution.forEach((dist, distIdx) => {
     const isNeet = testItem.exam === "NEET";
-    const matchingSubjectQuestions = pool
-      .filter((q) => q.subject === dist.subject)
-      .sort((a, b) => {
-        if (isNeet) {
-          const aIsNeet = (a.exam === "NEET" || (a.pyqYear && a.pyqYear.toLowerCase().includes("neet")) || (a.id && a.id.toLowerCase().includes("neet"))) ? 1 : 0;
-          const bIsNeet = (b.exam === "NEET" || (b.pyqYear && b.pyqYear.toLowerCase().includes("neet")) || (b.id && b.id.toLowerCase().includes("neet"))) ? 1 : 0;
-          return bIsNeet - aIsNeet;
-        }
-        return Math.random() - 0.5;
-      });
+    const isCet = testItem.exam === "MHT_CET";
+    const isJee = testItem.exam === "JEE_MAIN";
+
+    const matchingSubjectRaw = pool.filter((q) => q.subject === dist.subject);
+    const offset = matchingSubjectRaw.length > 0 ? (seedNum * 17 + distIdx * 11) % matchingSubjectRaw.length : 0;
+    const rotatedSubjectPool =
+      matchingSubjectRaw.length > 0
+        ? [...matchingSubjectRaw.slice(offset), ...matchingSubjectRaw.slice(0, offset)]
+        : [];
+
+    // Prioritize: (1) not recently seen in previous tests, (2) matching exam, (3) deterministic varied order
+    const matchingSubjectQuestions = rotatedSubjectPool.sort((a, b) => {
+      const aRecent = recentSigs.has(normalizeQuestionSignature(a.questionText)) ? 1 : 0;
+      const bRecent = recentSigs.has(normalizeQuestionSignature(b.questionText)) ? 1 : 0;
+      if (aRecent !== bRecent) return aRecent - bRecent;
+
+      const aExamMatch =
+        (isNeet && a.exam === "NEET") ||
+        (isCet && a.exam === "MHT_CET") ||
+        (isJee && a.exam === "JEE_MAIN")
+          ? 1
+          : 0;
+      const bExamMatch =
+        (isNeet && b.exam === "NEET") ||
+        (isCet && b.exam === "MHT_CET") ||
+        (isJee && b.exam === "JEE_MAIN")
+          ? 1
+          : 0;
+      return bExamMatch - aExamMatch;
+    });
 
     const subjectChosen: Question[] = [];
     for (const q of matchingSubjectQuestions) {
@@ -674,7 +684,7 @@ export function buildGrandMockQuestionSet(
         "All",
         deficit,
         pool,
-        globalSeenSignatures
+        new Set(globalSeenSignatures)
       );
       for (const gq of generated) {
         const sig = normalizeQuestionSignature(gq.questionText);

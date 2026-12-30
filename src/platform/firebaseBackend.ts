@@ -1,5 +1,4 @@
 import {
-  getAuth,
   GoogleAuthProvider,
   signInWithPopup,
   signInWithEmailAndPassword,
@@ -26,7 +25,8 @@ import {
   orderBy,
   limit,
 } from "firebase/firestore";
-import { app, db } from "../services/firebase";
+import { db, auth } from "../services/firebase";
+export { auth };
 import {
   AdminAnalyticsOverview,
   Announcement,
@@ -42,8 +42,8 @@ import {
   StudyNote,
   TestAttempt,
 } from "./types";
+import { DEFAULT_COURSES } from "./data/catalogBridge";
 
-export const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
@@ -353,19 +353,20 @@ export async function firebaseRequestPasswordReset(identifier: string, note?: st
 export async function fbGetPublicCatalog(): Promise<Partial<PublicCatalog> | null> {
   try {
     const [coursesSnap, testsSnap, notesSnap, annSnap, attSnap] = await Promise.all([
-      getDocs(collection(db, "courses")),
-      getDocs(collection(db, "mock_tests")),
-      getDocs(collection(db, "notes")),
+      getDocs(query(collection(db, "courses"), limit(100))),
+      getDocs(query(collection(db, "mock_tests"), limit(100))),
+      getDocs(query(collection(db, "notes"), limit(100))),
       getDocs(query(collection(db, "announcements"), orderBy("createdAt", "desc"), limit(15))).catch(
-        () => getDocs(collection(db, "announcements"))
+        () => getDocs(query(collection(db, "announcements"), limit(15)))
       ),
       getDocs(query(collection(db, "test_attempts"), where("status", "==", "submitted"), limit(30))).catch(
         () => null
       ),
     ]);
-    const courses = coursesSnap.docs
+    const fetchedCourses = coursesSnap.docs
       .map((d) => ({ ...(d.data() as Course), id: d.id }))
       .filter((c) => c.isPublished !== false);
+    const courses = fetchedCourses.length > 0 ? fetchedCourses : DEFAULT_COURSES;
     const mockTests = testsSnap.docs
       .map((d) => ({ ...(d.data() as PlatformMockTest), id: d.id }))
       .filter((t) => t.isPublished !== false);
@@ -527,7 +528,7 @@ export async function fbGetBookmarks() {
 
 // Admin Firestore helpers
 export async function fbGetAllStudents(): Promise<PlatformStudent[]> {
-  const snap = await getDocs(collection(db, "students"));
+  const snap = await getDocs(query(collection(db, "students"), limit(500)));
   return snap.docs
     .map((d) => ({ ...(d.data() as PlatformStudent), id: d.id }))
     .sort((a, b) => (b.registeredAt || 0) - (a.registeredAt || 0));
@@ -536,13 +537,13 @@ export async function fbGetAllStudents(): Promise<PlatformStudent[]> {
 export async function fbGetAdminAnalytics(): Promise<AdminAnalyticsOverview> {
   const [studentsSnap, coursesSnap, testsSnap, notesSnap, enrSnap, attSnap, resetSnap] =
     await Promise.all([
-      getDocs(collection(db, "students")),
-      getDocs(collection(db, "courses")),
-      getDocs(collection(db, "mock_tests")),
-      getDocs(collection(db, "notes")),
-      getDocs(collection(db, "enrollments")),
-      getDocs(collection(db, "test_attempts")),
-      getDocs(collection(db, "password_resets")).catch(() => ({ docs: [] as any[] })),
+      getDocs(query(collection(db, "students"), limit(500))),
+      getDocs(query(collection(db, "courses"), limit(100))),
+      getDocs(query(collection(db, "mock_tests"), limit(100))),
+      getDocs(query(collection(db, "notes"), limit(200))),
+      getDocs(query(collection(db, "enrollments"), limit(500))),
+      getDocs(query(collection(db, "test_attempts"), limit(500))),
+      getDocs(query(collection(db, "password_resets"), limit(100))).catch(() => ({ docs: [] as any[] })),
     ]);
 
   const students = studentsSnap.docs.map((d) => ({ ...(d.data() as PlatformStudent), id: d.id }));
@@ -790,13 +791,105 @@ export async function fbDeleteSelfAccount(password: string): Promise<void> {
   }
 }
 
+const DEFAULT_SEED_COURSES: Course[] = [
+  {
+    id: "course_mhtcet_pcm",
+    title: "MHT-CET PCM Complete Batch",
+    examCategory: "MHT-CET",
+    batchName: "Target Engineering 2026",
+    description:
+      "Structured Physics, Chemistry, and Mathematics preparation tailored to the Maharashtra CET Cell syllabus with chapter-wise notes, daily MCQs, and full-length mock tests.",
+    subjects: ["Physics", "Chemistry", "Mathematics"],
+    fee: 29,
+    durationLabel: "Full Academic Year",
+    totalLessons: 96,
+    totalTests: 25,
+    instructor: "Mi Marathiwala Faculty",
+    isPublished: true,
+    createdAt: 1796020991619,
+  },
+  {
+    id: "course_mhtcet_pcb",
+    title: "MHT-CET PCB Pharmacy & Agri Batch",
+    examCategory: "MHT-CET",
+    batchName: "Target Pharmacy 2026",
+    description:
+      "Complete Physics, Chemistry, and Biology coverage for Pharmacy and Agriculture entrance aspirants with rapid revision sheets and high-yield PYQs.",
+    subjects: ["Physics", "Chemistry", "Biology"],
+    fee: 29,
+    durationLabel: "Full Academic Year",
+    totalLessons: 92,
+    totalTests: 22,
+    instructor: "Mi Marathiwala Faculty",
+    isPublished: true,
+    createdAt: 1796193791619,
+  },
+  {
+    id: "course_neet_ug",
+    title: "NEET UG Medical Foundation & Test Series",
+    examCategory: "NEET",
+    batchName: "MBBS Target Batch",
+    description:
+      "NCERT-aligned Biology, Physics, and Chemistry preparation featuring 180-question full mocks, accuracy tracking, and step-by-step error analysis.",
+    subjects: ["Biology", "Physics", "Chemistry"],
+    fee: 49,
+    durationLabel: "Full Academic Year",
+    totalLessons: 110,
+    totalTests: 20,
+    instructor: "Mi Marathiwala Faculty",
+    isPublished: true,
+    createdAt: 1796452991619,
+  },
+  {
+    id: "course_jee_main",
+    title: "JEE Main Concept & Speed Program",
+    examCategory: "JEE",
+    batchName: "NIT / IIIT Target Batch",
+    description:
+      "Deep conceptual clarity and numerical problem-solving drills for JEE Main Physics, Chemistry, and Mathematics with timed mock practice.",
+    subjects: ["Physics", "Chemistry", "Mathematics"],
+    fee: 49,
+    durationLabel: "Full Academic Year",
+    totalLessons: 105,
+    totalTests: 18,
+    instructor: "Mi Marathiwala Faculty",
+    isPublished: true,
+    createdAt: 1796884991619,
+  },
+  {
+    id: "course_11_12_boards",
+    title: "11th & 12th Standard Science Mastery",
+    examCategory: "12th",
+    batchName: "HSC Board + CET Bridge",
+    description:
+      "Board-aligned theory chapters, formula booklets, solved examples, and conceptual checkpoints bridging 11th and 12th Standard smoothly.",
+    subjects: ["Physics", "Chemistry", "Mathematics", "Biology"],
+    fee: 29,
+    durationLabel: "Annual Access",
+    totalLessons: 88,
+    totalTests: 16,
+    instructor: "Mi Marathiwala Faculty",
+    isPublished: true,
+    createdAt: 1797403391619,
+  },
+];
+
+let courseSeedAttempted = false;
+
 export async function fbGetAdminCourses(): Promise<Course[]> {
-  const snap = await getDocs(collection(db, "courses"));
+  const snap = await getDocs(query(collection(db, "courses"), limit(100)));
+  if (snap.empty && !courseSeedAttempted && isFirebaseAdminUser(auth.currentUser)) {
+    courseSeedAttempted = true;
+    try {
+      await Promise.all(DEFAULT_SEED_COURSES.map((c) => setDoc(doc(db, "courses", c.id), c, { merge: true })));
+      return DEFAULT_SEED_COURSES;
+    } catch {}
+  }
   return snap.docs.map((d) => ({ ...(d.data() as Course), id: d.id }));
 }
 
 export async function fbGetAdminMockTests(): Promise<PlatformMockTest[]> {
-  const snap = await getDocs(collection(db, "mock_tests"));
+  const snap = await getDocs(query(collection(db, "mock_tests"), limit(100)));
   return snap.docs.map((d) => ({ ...(d.data() as PlatformMockTest), id: d.id }));
 }
 
@@ -813,7 +906,7 @@ export async function fbSaveStudentAdmin(
     role: "student" as const,
     examTarget: normalizeExam(rest.examTarget),
     isActive: rest.isActive !== false,
-    isApproved: true,
+    isApproved: Boolean(rest.isApproved),
     registeredAt: rest.registeredAt || Date.now(),
     updatedAt: Date.now(),
   });
@@ -839,16 +932,40 @@ export async function fbDeleteEnrollment(id: string): Promise<void> {
 export async function fbSubmitPaymentUtr(utr: string, amount: number): Promise<void> {
   const user = auth.currentUser;
   if (!user) throw new Error("Please sign in first.");
-  await setDoc(
-    doc(db, "students", user.uid),
-    {
-      ownerUid: user.uid,
+  const ref = doc(db, "students", user.uid);
+  const existingSnap = await getDoc(ref).catch(() => null);
+  if (existingSnap && existingSnap.exists()) {
+    await updateDoc(ref, {
       paymentUtr: utr.trim(),
       paymentStatus: "pending_verification",
       paymentAmount: amount,
       paymentSubmittedAt: Date.now(),
       updatedAt: Date.now(),
-    },
+    });
+    return;
+  }
+  await setDoc(
+    ref,
+    stripUndefined({
+      id: user.uid,
+      ownerUid: user.uid,
+      name: user.displayName || "Student",
+      mobile: (user.email || "").startsWith("student.")
+        ? (user.email || "").replace(/\D/g, "").slice(-10)
+        : "0000000000",
+      email: (user.email || "").includes("@mimarathiwalas.app") ? undefined : user.email || undefined,
+      role: "student",
+      examTarget: "MHT-CET",
+      className: "12th Standard",
+      isActive: true,
+      isApproved: false,
+      paymentUtr: utr.trim(),
+      paymentStatus: "pending_verification",
+      paymentAmount: amount,
+      paymentSubmittedAt: Date.now(),
+      registeredAt: Date.now(),
+      updatedAt: Date.now(),
+    }),
     { merge: true }
   );
 }

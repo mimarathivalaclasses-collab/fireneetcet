@@ -33,6 +33,7 @@ export type StudentTab =
   | "overview"
   | "my_courses"
   | "mock_tests"
+  | "imp_pyq"
   | "practice"
   | "notes"
   | "pyq"

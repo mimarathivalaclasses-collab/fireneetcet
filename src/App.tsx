@@ -36,6 +36,7 @@ import {
   subscribeFirebaseAuth,
 } from "./platform/firebaseBackend";
 import {
+  DEFAULT_COURSES,
   EXAM_LIST,
   getBuiltInMockTests,
   getBuiltInNotes,
@@ -237,6 +238,19 @@ export function App() {
     [admin, student, navigate, showToast]
   );
 
+  const handleStartCustomTest = useCallback(
+    (test: PlatformMockTest, questions: PlatformQuestion[]) => {
+      if (!questions || questions.length === 0) {
+        showToast("err", "No questions found for this exam setup.");
+        return;
+      }
+      setActiveTest(test);
+      setActiveQuestions(questions);
+      navigate("take_test");
+    },
+    [navigate, showToast]
+  );
+
   const handleOpenNote = useCallback(
     (note: StudyNote) => {
       setInitialNote(note);
@@ -314,13 +328,17 @@ export function App() {
     navigate("home");
   };
 
+  const effectiveCourses = useMemo(() => {
+    return catalog.courses && catalog.courses.length > 0 ? catalog.courses : DEFAULT_COURSES;
+  }, [catalog.courses]);
+
   const filteredCourses = useMemo(() => {
-    return (catalog.courses || []).filter(
+    return effectiveCourses.filter(
       (c) =>
         c.isPublished !== false &&
         (courseExamFilter === "All" || c.examCategory === courseExamFilter)
     );
-  }, [catalog.courses, courseExamFilter]);
+  }, [effectiveCourses, courseExamFilter]);
 
   const filteredTests = useMemo(() => {
     const q = testSearch.trim().toLowerCase();
@@ -396,7 +414,7 @@ export function App() {
       {effectiveView === "student_dashboard" && student && (
         <StudentDashboard
           student={student}
-          courses={catalog.courses}
+          courses={effectiveCourses}
           allTests={allTests}
           allNotes={allNotes}
           announcements={catalog.announcements}
@@ -406,6 +424,7 @@ export function App() {
             if (tok) setStudentSession(tok, updated);
           }}
           onStartTest={handleStartTest}
+          onStartCustomTest={handleStartCustomTest}
           onLogout={handleStudentLogout}
           onGoHome={() => navigate("home")}
         />
@@ -448,7 +467,7 @@ export function App() {
 
             {effectiveView === "home" && (
               <HomePage
-                catalog={catalog}
+                catalog={{ ...catalog, courses: effectiveCourses }}
                 allTests={allTests}
                 allNotes={allNotes}
                 onNavigate={navigate}

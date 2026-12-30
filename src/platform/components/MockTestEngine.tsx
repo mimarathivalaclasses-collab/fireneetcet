@@ -33,6 +33,10 @@ import {
   saveLocalDraftAttempt,
 } from "../api";
 import { escapeHtml } from "../../utils/htmlEscape";
+import {
+  markQuestionsAsSeen,
+  normalizeQuestionSignature,
+} from "../../utils/proceduralQuestionEngine";
 
 interface MockTestEngineProps {
   test: PlatformMockTest;
@@ -88,7 +92,27 @@ export const MockTestEngine: React.FC<MockTestEngineProps> = ({
   const [reviewFilter, setReviewFilter] = useState<"all" | "correct" | "incorrect" | "unattempted">("all");
   const syncTimerRef = useRef<number | null>(null);
 
-  const safeQuestions = questions.length > 0 ? questions : [];
+  const safeQuestions = useMemo(() => {
+    const seenSigs = new Set<string>();
+    const seenIds = new Set<string>();
+    const clean: PlatformQuestion[] = [];
+    for (const q of questions) {
+      if (!q?.questionText) continue;
+      const sig = normalizeQuestionSignature(q.questionText);
+      if ((q.id && seenIds.has(q.id)) || seenSigs.has(sig)) continue;
+      if (q.id) seenIds.add(q.id);
+      seenSigs.add(sig);
+      clean.push(q);
+    }
+    return clean;
+  }, [questions]);
+
+  useEffect(() => {
+    if (safeQuestions.length > 0 && !test.id.startsWith("imp_pyq_")) {
+      markQuestionsAsSeen(safeQuestions);
+    }
+  }, [safeQuestions, test.id]);
+
   const currentQ = safeQuestions[currentIndex] || safeQuestions[0];
 
   const computeResults = (

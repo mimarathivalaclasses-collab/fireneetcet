@@ -1011,7 +1011,212 @@ export const PROCEDURAL_TEMPLATES: GeneratorTemplate[] = [
       };
     },
   },
+
+  // 31. Chemistry - Molarity Calculation
+  {
+    subject: "Chemistry",
+    chapter: "Some Basic Concepts of Chemistry & Solutions",
+    topic: "Molarity of Aqueous Solution",
+    difficulty: "Easy",
+    generate: () => {
+      const naohMoles = getRandomChoice([0.2, 0.25, 0.4, 0.5, 0.75, 1.2, 1.5, 2.0]);
+      const grams = (naohMoles * 40).toFixed(1).replace(/\.0$/, "");
+      const volMl = getRandomChoice([250, 500, 1000, 2000]);
+      const M = ((naohMoles * 1000) / volMl).toFixed(2);
+      return {
+        idPrefix: `proc_chem_molarity`,
+        chapter: "Solutions & Colligative Properties",
+        topic: "Molarity Calculation",
+        difficulty: "Easy",
+        questionText: `What is the molarity of a solution prepared by dissolving ${grams} g of NaOH (molar mass = 40 g/mol) in water to make a total volume of ${volMl} mL?`,
+        correctAnswer: `${M} M`,
+        wrongAnswers: [
+          `${(Number(M) * 2).toFixed(2)} M`,
+          `${(Number(M) / 2).toFixed(2)} M`,
+          `${(naohMoles + 0.1).toFixed(2)} M`,
+        ],
+        formula: `M = (mass / molar mass) × (1000 / V_mL)`,
+        explanation: `Moles of NaOH = ${grams}/40 = ${naohMoles} mol. Volume = ${volMl / 1000} L, so Molarity = ${M} M.`,
+      };
+    },
+  },
+
+  // 32. Chemistry - Strong Base / Acid pH Numerical
+  {
+    subject: "Chemistry",
+    chapter: "Ionic Equilibrium",
+    topic: "pH of Strong Acid and Base",
+    difficulty: "Easy",
+    generate: () => {
+      const exp = getRandomChoice([1, 2, 3, 4, 5]);
+      const coeff = getRandomChoice([1, 2, 5]);
+      const isBase = coeff % 2 === 0;
+      const concStr = `${coeff} × 10⁻${exp} M`;
+      const logC = Math.log10(coeff);
+      const val = Number((exp - logC).toFixed(2));
+      const pH = isBase ? Number((14 - val).toFixed(2)) : val;
+      return {
+        idPrefix: `proc_chem_strong_ph`,
+        chapter: "Ionic Equilibrium",
+        topic: "pH Scale Numerical",
+        difficulty: "Easy",
+        questionText: isBase
+          ? `Calculate the pH of an aqueous NaOH solution of concentration ${concStr} at 298 K. (Take log₁₀2 = 0.30, log₁₀5 = 0.70)`
+          : `Calculate the pH of an aqueous HCl solution of concentration ${concStr} at 298 K. (Take log₁₀2 = 0.30, log₁₀5 = 0.70)`,
+        correctAnswer: `${pH.toFixed(1)}`,
+        wrongAnswers: [
+          `${(14 - pH + 0.5).toFixed(1)}`,
+          `${(pH + 1.0).toFixed(1)}`,
+          `${Math.max(0.5, pH - 1.5).toFixed(1)}`,
+        ],
+        formula: isBase ? `pOH = -log₁₀[OH⁻]; pH = 14 - pOH` : `pH = -log₁₀[H⁺]`,
+        explanation: isBase
+          ? `pOH = ${exp} - log₁₀(${coeff}) ≈ ${val.toFixed(1)}, hence pH = 14 - ${val.toFixed(1)} = ${pH.toFixed(1)}.`
+          : `pH = -log₁₀(${coeff} × 10⁻${exp}) = ${exp} - log₁₀(${coeff}) ≈ ${pH.toFixed(1)}.`,
+      };
+    },
+  },
+
+  // 33. Chemistry - Ideal Gas Law Numerical
+  {
+    subject: "Chemistry",
+    chapter: "Thermodynamics & Gaseous State",
+    topic: "Ideal Gas Equation PV = nRT",
+    difficulty: "Medium",
+    generate: () => {
+      const n = getRandomChoice([1, 2, 3, 4]);
+      const T = getRandomChoice([300, 350, 400, 450, 500]);
+      const V = getRandomChoice([4.1, 8.2, 16.4, 24.6]);
+      const P = (n * 0.082 * T) / V;
+      return {
+        idPrefix: `proc_chem_ideal_gas`,
+        chapter: "Thermodynamics",
+        topic: "Ideal Gas Law",
+        difficulty: "Medium",
+        questionText: `${n} mol of an ideal gas is confined in a rigid vessel of volume ${V} L at ${T} K. What pressure does it exert? (Take R = 0.082 L·atm/mol·K)`,
+        correctAnswer: `${P.toFixed(1)} atm`,
+        wrongAnswers: [
+          `${(P * 2).toFixed(1)} atm`,
+          `${(P / 2).toFixed(1)} atm`,
+          `${(P + 1.5).toFixed(1)} atm`,
+        ],
+        formula: `P = nRT / V = (${n} × 0.082 × ${T}) / ${V}`,
+        explanation: `Using the ideal gas equation PV = nRT, P = (${n} × 0.082 × ${T}) / ${V} = ${P.toFixed(1)} atm.`,
+      };
+    },
+  },
+
+  // 34. Chemistry - First Order Rate Constant Time Calculation
+  {
+    subject: "Chemistry",
+    chapter: "Chemical Kinetics",
+    topic: "First Order Reaction Fraction Remaining",
+    difficulty: "Medium",
+    generate: () => {
+      const halfLife = getRandomChoice([10, 15, 20, 25, 30, 40]);
+      const nHalfLives = getRandomChoice([2, 3, 4]);
+      const totalTime = halfLife * nHalfLives;
+      const pctRemaining = Number((100 / Math.pow(2, nHalfLives)).toFixed(2));
+      return {
+        idPrefix: `proc_chem_kin_rem`,
+        chapter: "Chemical Kinetics",
+        topic: "First Order Half-Life Decay",
+        difficulty: "Medium",
+        questionText: `A first-order decomposition reaction has a half-life of ${halfLife} minutes. What percentage of the initial reactant remains unreacted after ${totalTime} minutes?`,
+        correctAnswer: `${pctRemaining}%`,
+        wrongAnswers: [
+          `${(pctRemaining * 2).toFixed(2)}%`,
+          `${(100 - pctRemaining).toFixed(2)}%`,
+          `${(pctRemaining / 2).toFixed(2)}%`,
+        ],
+        formula: `Fraction remaining = (1/2)^n where n = t / t₁/₂ = ${nHalfLives}`,
+        explanation: `Number of half-lives n = ${totalTime}/${halfLife} = ${nHalfLives}. Remaining percentage = 100 × (1/2)^${nHalfLives} = ${pctRemaining}%.`,
+      };
+    },
+  },
+
+  // 35. Biology - Chargaff's Rule DNA Base Composition
+  {
+    subject: "Biology",
+    chapter: "Molecular Basis of Inheritance",
+    topic: "Chargaff's Rule Numerical",
+    difficulty: "Easy",
+    generate: () => {
+      const adenPct = getRandomChoice([14, 16, 18, 22, 24, 28, 32, 34]);
+      const cytPct = 50 - adenPct;
+      return {
+        idPrefix: `proc_bio_chargaff`,
+        chapter: "Molecular Basis of Inheritance",
+        topic: "Chargaff Base Pairing Rule",
+        difficulty: "Easy",
+        questionText: `In a double-stranded DNA sample obeying Chargaff's rules, Adenine (A) constitutes ${adenPct}% of the total nitrogenous bases. What is the percentage of Cytosine (C) in this DNA?`,
+        correctAnswer: `${cytPct}%`,
+        wrongAnswers: [`${adenPct}%`, `${100 - adenPct}%`, `${adenPct * 2}%`],
+        formula: `A = T and G = C; %A + %C = 50%`,
+        explanation: `Since A = T = ${adenPct}%, together A + T = ${2 * adenPct}%. Remaining ${100 - 2 * adenPct}% is shared equally by G and C, giving C = ${cytPct}%.`,
+      };
+    },
+  },
+
+  // 36. Biology - Genetics Gamete Types Numerical
+  {
+    subject: "Biology",
+    chapter: "Principles of Inheritance and Variation (Genetics)",
+    topic: "Types of Gametes Formula 2ⁿ",
+    difficulty: "Easy",
+    generate: () => {
+      const genotypes = [
+        { geno: "AaBbCc", n: 3 },
+        { geno: "AaBbCcDd", n: 4 },
+        { geno: "AAbbCcDd", n: 2 },
+        { geno: "AaBBCcDdEe", n: 4 },
+        { geno: "AaBbCCddEe", n: 3 },
+        { geno: "AaBb", n: 2 },
+      ];
+      const g = getRandomChoice(genotypes);
+      const gametes = Math.pow(2, g.n);
+      return {
+        idPrefix: `proc_bio_gametes`,
+        chapter: "Principles of Inheritance and Variation (Genetics)",
+        topic: "Gamete Diversity",
+        difficulty: "Easy",
+        questionText: `How many genetically distinct types of gametes can be produced by an organism with the genotype ${g.geno} assuming independent assortment?`,
+        correctAnswer: `${gametes}`,
+        wrongAnswers: [`${gametes * 2}`, `${g.n * 2}`, `${Math.max(1, gametes / 2)}`],
+        formula: `Number of gamete types = 2ⁿ (n = number of heterozygous loci = ${g.n})`,
+        explanation: `Counting the heterozygous gene pairs in ${g.geno} gives n = ${g.n}. Thus distinct gametes = 2^${g.n} = ${gametes}.`,
+      };
+    },
+  },
 ];
+
+const RECENT_Q_STORAGE_KEY = "mm_recent_q_sigs_v1";
+
+export function getRecentQuestionSignatures(): Set<string> {
+  try {
+    if (typeof localStorage === "undefined") return new Set();
+    const raw = localStorage.getItem(RECENT_Q_STORAGE_KEY);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? new Set<string>(arr) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export function markQuestionsAsSeen(questions: Array<{ questionText?: string }>): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    const prev = getRecentQuestionSignatures();
+    for (const q of questions) {
+      if (q?.questionText) {
+        prev.add(normalizeQuestionSignature(q.questionText));
+      }
+    }
+    const merged = Array.from(prev).slice(-450);
+    localStorage.setItem(RECENT_Q_STORAGE_KEY, JSON.stringify(merged));
+  } catch {}
+}
 
 /**
  * Generate a batch of dynamic procedural questions with strict zero-duplicate enforcement.
@@ -1143,10 +1348,13 @@ export function buildGuaranteedNonRepeatingMock(
     // Safe fallback if localStorage is inaccessible
   }
 
+  const recentSigs = getRecentQuestionSignatures();
+
   const scoreExamRelevance = (q: Question): number => {
     let score = 0;
-    if (!recentAttemptedIds.has(q.id)) {
-      score += 50;
+    const qSig = normalizeQuestionSignature(q.questionText);
+    if (!recentAttemptedIds.has(q.id) && !recentSigs.has(qSig)) {
+      score += 80;
     }
     if (q.exam === exam) score += 20;
     if (exam === "NEET") {
@@ -1159,7 +1367,7 @@ export function buildGuaranteedNonRepeatingMock(
       if (q.pyqYear && q.pyqYear.toLowerCase().includes("jee")) score += 15;
       if (q.id && q.id.toLowerCase().includes("jee")) score += 10;
     }
-    score += Math.random() * 5;
+    score += Math.random() * 12;
     return score;
   };
 

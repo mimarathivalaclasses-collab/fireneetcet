@@ -268,7 +268,7 @@ export function buildQuestionsForPracticeSet(
         pack.subject,
         target - picked.length,
         diffToUse,
-        seen
+        new Set(seen)
       );
       extraProc.forEach(pushIfUnique);
     }
@@ -281,7 +281,7 @@ export function buildQuestionsForPracticeSet(
       pack.chapter,
       target - picked.length,
       allQuestions,
-      seen
+      new Set(seen)
     );
     remaining.forEach(pushIfUnique);
   }

@@ -2,135 +2,187 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
     function isSignedIn() {
       return request.auth != null;
     }
 
     function isAdmin() {
-      return isSignedIn() && (
-        request.auth.token.email == 'mimarathivalaclasses@gmail.com' ||
-        request.auth.token.admin == true
-      );
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'mimarathivalaclasses@gmail.com';
     }
 
     function isValidId(id) {
-      return id is string && id.size() > 0 && id.size() <= 128;
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function isOwner(ownerUid) {
-      return isSignedIn() && ownerUid == request.auth.uid;
+      return isSignedIn() && ownerUid is string && ownerUid == request.auth.uid;
     }
 
-    // STUDENTS (protected: only owner or admin can read/update)
+    function isValidStudent(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() <= 120
+        && (!('email' in data) || (data.email is string && data.email.size() <= 120))
+        && (!('mobile' in data) || (data.mobile is string && data.mobile.size() <= 20))
+        && (!('className' in data) || (data.className is string && data.className.size() <= 150))
+        && (!('examTarget' in data) || (data.examTarget is string && data.examTarget.size() <= 32))
+        && (!('paymentUtr' in data) || (data.paymentUtr is string && data.paymentUtr.size() <= 64))
+        && (!('password' in data));
+    }
+
+    // Connection check probe document
+    match /test/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // STUDENTS (protected: only owner or verified admin can read/update)
     match /students/{studentId} {
-      allow read: if isAdmin() || isOwner(studentId) || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
-      allow create: if isAdmin() || (
-        isSignedIn()
-        && isValidId(studentId)
-        && request.resource.data.ownerUid == request.auth.uid
-        && request.resource.data.name is string && request.resource.data.name.size() > 0
-        && (!('password' in request.resource.data))
+      allow get: if isAdmin() || isOwner(studentId) || (isSignedIn() && isOwner(existing().ownerUid));
+      allow list: if isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(studentId) && isValidStudent(incoming()) && (
+        isAdmin() || (
+          incoming().ownerUid == request.auth.uid
+          && incoming().role == 'student'
+          && (!('isApproved' in incoming()) || incoming().isApproved == false)
+          && (!('isActive' in incoming()) || incoming().isActive == true)
+          && (!('paymentStatus' in incoming()) || incoming().paymentStatus == 'unpaid' || incoming().paymentStatus == 'pending_verification')
+        )
       );
-      allow update: if isAdmin() || (
-        isSignedIn()
-        && (studentId == request.auth.uid || resource.data.ownerUid == request.auth.uid)
-        && !('role' in request.resource.data.diff(resource.data).affectedKeys())
-        && !('isActive' in request.resource.data.diff(resource.data).affectedKeys())
-        && !('isApproved' in request.resource.data.diff(resource.data).affectedKeys())
+      allow update: if isSignedIn() && isValidId(studentId) && isValidStudent(incoming()) && (
+        isAdmin() || (
+          (studentId == request.auth.uid || existing().ownerUid == request.auth.uid)
+          && (!('role' in incoming().diff(existing()).affectedKeys()))
+          && (!('isActive' in incoming().diff(existing()).affectedKeys()))
+          && (!('isApproved' in incoming().diff(existing()).affectedKeys()))
+          && (!('paymentStatus' in incoming()) || incoming().paymentStatus == 'unpaid' || incoming().paymentStatus == 'pending_verification' || incoming().paymentStatus == existing().paymentStatus)
+        )
       );
-      allow delete: if isAdmin() || isOwner(studentId);
+      allow delete: if isValidId(studentId) && (isAdmin() || isOwner(studentId));
     }
 
-    // PUBLIC CATALOG (anyone can read; only Admin can write)
+    // PUBLIC CATALOG (public read; only Admin can write)
     match /courses/{courseId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(courseId)
+        && incoming().title is string && incoming().title.size() > 0 && incoming().title.size() <= 160;
+      allow delete: if isAdmin() && isValidId(courseId);
     }
 
     match /mock_tests/{testId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(testId)
+        && incoming().title is string && incoming().title.size() > 0 && incoming().title.size() <= 200;
+      allow delete: if isAdmin() && isValidId(testId);
     }
 
     match /questions/{questionId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(questionId)
+        && incoming().questionText is string && incoming().questionText.size() > 0 && incoming().questionText.size() <= 4000;
+      allow delete: if isAdmin() && isValidId(questionId);
     }
 
     match /notes/{noteId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(noteId)
+        && incoming().title is string && incoming().title.size() > 0 && incoming().title.size() <= 200;
+      allow delete: if isAdmin() && isValidId(noteId);
     }
 
     match /announcements/{annId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(annId)
+        && incoming().title is string && incoming().title.size() > 0 && incoming().title.size() <= 200
+        && incoming().message is string && incoming().message.size() <= 2000;
+      allow delete: if isAdmin() && isValidId(annId);
     }
 
     // ENROLLMENTS (owner or admin)
     match /enrollments/{enrollmentId} {
-      allow read: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
-      allow create: if isAdmin() || (isSignedIn() && request.resource.data.ownerUid == request.auth.uid);
-      allow update, delete: if isAdmin();
+      allow read: if isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(enrollmentId) && (
+        isAdmin() || (incoming().ownerUid == request.auth.uid && incoming().courseId is string && incoming().courseId.size() <= 128)
+      );
+      allow update, delete: if isAdmin() && isValidId(enrollmentId);
     }
 
     // TEST ATTEMPTS (owner can save/submit own; admin can read all)
     match /test_attempts/{attemptId} {
-      allow read: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
-      allow create: if isSignedIn() && request.resource.data.ownerUid == request.auth.uid;
-      allow update: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
-      allow delete: if isAdmin();
+      allow read: if isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(attemptId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().testId is string && incoming().testId.size() <= 128;
+      allow update: if isSignedIn() && isValidId(attemptId) && (
+        isAdmin() || (existing().ownerUid == request.auth.uid && incoming().ownerUid == request.auth.uid)
+      );
+      allow delete: if isAdmin() && isValidId(attemptId);
     }
 
     // BOOKMARKS (private to owner)
     match /bookmarks/{bookmarkId} {
-      allow read: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.ownerUid == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow read: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(bookmarkId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().itemId is string && incoming().itemId.size() <= 128;
+      allow delete: if isSignedIn() && isValidId(bookmarkId) && existing().ownerUid == request.auth.uid;
       allow update: if false;
     }
 
     // PASSWORD RESET REQUESTS
     match /password_resets/{resetId} {
-      allow create: if isValidId(resetId) && request.resource.data.mobile is string;
+      allow create: if isValidId(resetId)
+        && incoming().mobile is string
+        && incoming().mobile.size() == 10
+        && incoming().status == 'pending';
       allow read, update, delete: if isAdmin();
     }
 
     // LEGACY COLLECTIONS
     match /agents/{agentId} {
-      allow read, create, update: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
-      allow delete: if isAdmin();
+      allow read: if isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create, update: if isValidId(agentId) && (isAdmin() || (isSignedIn() && incoming().ownerUid == request.auth.uid));
+      allow delete: if isAdmin() && isValidId(agentId);
     }
 
     match /student_test_submissions/{submissionId} {
-      allow read: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
-      allow create: if isSignedIn() && isValidId(submissionId) && request.resource.data.score is number;
-      allow update, delete: if isAdmin();
+      allow read: if isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(submissionId) && incoming().score is number;
+      allow update, delete: if isAdmin() && isValidId(submissionId);
     }
 
     match /test_results/{resultId} {
-      allow read: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow read: if isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid);
       allow create: if isSignedIn() && isValidId(resultId);
-      allow update, delete: if isAdmin();
+      allow update, delete: if isAdmin() && isValidId(resultId);
     }
 
     match /feedback_reports/{reportId} {
-      allow read: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
-      allow create: if isSignedIn() && isValidId(reportId) && request.resource.data.description is string;
-      allow update, delete: if isAdmin();
+      allow read: if isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(reportId) && incoming().description is string && incoming().description.size() <= 2000;
+      allow update, delete: if isAdmin() && isValidId(reportId);
     }
 
     match /institutes/{instituteId} {
       allow read: if true;
-      allow create, update, delete: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(instituteId);
     }
 
     match /system_config/{configId} {
-      allow read, write: if isAdmin();
-    }
-
-    match /{document=**} {
-      allow read, write: if false;
+      allow read, write: if isAdmin() && isValidId(configId);
     }
   }
 }

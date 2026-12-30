@@ -5,25 +5,86 @@ import {
   doc,
   setDoc,
   getDoc,
+  getDocFromServer,
   getDocs,
   updateDoc,
   deleteDoc,
 } from "firebase/firestore";
+import { getAuth } from "firebase/auth";
+import firebaseAppletConfig from "../../firebase-applet-config.json";
 import { StudentUser, UserFeedbackReport, TestResultData, StudentTestSubmission, AgentUser, AppViewLogItem } from "../types";
 
-export const firebaseConfig = {
-  apiKey: "AIzaSyDsjW4JPyQLljXq8wotHBV1G25aiFYzXlo",
-  authDomain: "mimarathiwalaclasses.firebaseapp.com",
-  projectId: "mimarathiwalaclasses",
-  storageBucket: "mimarathiwalaclasses.firebasestorage.app",
-  messagingSenderId: "510272029698",
-  appId: "1:510272029698:web:203f4727b20fb2aff6d31b",
-  measurementId: "G-JLX1JC9Z29",
-};
+export const firebaseConfig = firebaseAppletConfig;
 
-// Initialize Firebase App safely
+// Initialize Firebase App & provisioned Firestore database safely
 export const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
-export const db = getFirestore(app);
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const auth = getAuth(app);
+
+export enum OperationType {
+  CREATE = "create",
+  UPDATE = "update",
+  DELETE = "delete",
+  LIST = "list",
+  GET = "get",
+  WRITE = "write",
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error("Firestore Error: ", JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+async function testConnection() {
+  try {
+    await getDocFromServer(doc(db, "test", "connection"));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("the client is offline")) {
+      console.error("Please check your Firebase configuration.");
+    }
+  }
+}
+if (typeof window !== "undefined") {
+  void testConnection();
+}
 
 // Firestore Collections
 export const COLLECTIONS = {

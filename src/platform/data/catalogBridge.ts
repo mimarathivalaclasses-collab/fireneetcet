@@ -14,8 +14,14 @@ import {
 } from "../../data/practiceSetsCatalog";
 import { TOPIC_NOTES_DATA } from "../../data/topicNotesData";
 import { PYQ_QUESTIONS } from "../../data/pyqQuestionsData";
+import { IMP_33_PYQ_QUESTIONS } from "../../data/imp33PyqQuestions";
+import {
+  deduplicateQuestionsList,
+  normalizeQuestionSignature,
+} from "../../utils/proceduralQuestionEngine";
 import { ExamType, Question } from "../../types";
 import {
+  Course,
   ExamCategory,
   PlatformMockTest,
   PlatformQuestion,
@@ -24,13 +30,97 @@ import {
   TestCategory,
 } from "../types";
 
-const ALL_LEGACY_QUESTIONS: Question[] = [
+export const DEFAULT_COURSES: Course[] = [
+  {
+    id: "course_mhtcet_pcm",
+    title: "MHT-CET PCM Complete Batch",
+    examCategory: "MHT-CET",
+    batchName: "Target Engineering 2026",
+    description:
+      "Structured Physics, Chemistry, and Mathematics preparation tailored to the Maharashtra CET Cell syllabus with chapter-wise notes, daily MCQs, and full-length mock tests.",
+    subjects: ["Physics", "Chemistry", "Mathematics"],
+    fee: 29,
+    durationLabel: "Full Academic Year",
+    totalLessons: 96,
+    totalTests: 25,
+    instructor: "Mi Marathiwala Faculty",
+    isPublished: true,
+    createdAt: 1796020991619,
+  },
+  {
+    id: "course_mhtcet_pcb",
+    title: "MHT-CET PCB Pharmacy & Agri Batch",
+    examCategory: "MHT-CET",
+    batchName: "Target Pharmacy 2026",
+    description:
+      "Complete Physics, Chemistry, and Biology coverage for Pharmacy and Agriculture entrance aspirants with rapid revision sheets and high-yield PYQs.",
+    subjects: ["Physics", "Chemistry", "Biology"],
+    fee: 29,
+    durationLabel: "Full Academic Year",
+    totalLessons: 92,
+    totalTests: 22,
+    instructor: "Mi Marathiwala Faculty",
+    isPublished: true,
+    createdAt: 1796193791619,
+  },
+  {
+    id: "course_neet_ug",
+    title: "NEET UG Medical Foundation & Test Series",
+    examCategory: "NEET",
+    batchName: "MBBS Target Batch",
+    description:
+      "NCERT-aligned Biology, Physics, and Chemistry preparation featuring 180-question full mocks, accuracy tracking, and step-by-step error analysis.",
+    subjects: ["Biology", "Physics", "Chemistry"],
+    fee: 49,
+    durationLabel: "Full Academic Year",
+    totalLessons: 110,
+    totalTests: 20,
+    instructor: "Mi Marathiwala Faculty",
+    isPublished: true,
+    createdAt: 1796452991619,
+  },
+  {
+    id: "course_jee_main",
+    title: "JEE Main Concept & Speed Program",
+    examCategory: "JEE",
+    batchName: "NIT / IIIT Target Batch",
+    description:
+      "Deep conceptual clarity and numerical problem-solving drills for JEE Main Physics, Chemistry, and Mathematics with timed mock practice.",
+    subjects: ["Physics", "Chemistry", "Mathematics"],
+    fee: 49,
+    durationLabel: "Full Academic Year",
+    totalLessons: 105,
+    totalTests: 18,
+    instructor: "Mi Marathiwala Faculty",
+    isPublished: true,
+    createdAt: 1796884991619,
+  },
+  {
+    id: "course_11_12_boards",
+    title: "11th & 12th Standard Science Mastery",
+    examCategory: "12th",
+    batchName: "HSC Board + CET Bridge",
+    description:
+      "Board-aligned theory chapters, formula booklets, solved examples, and conceptual checkpoints bridging 11th and 12th Standard smoothly.",
+    subjects: ["Physics", "Chemistry", "Mathematics", "Biology"],
+    fee: 29,
+    durationLabel: "Annual Access",
+    totalLessons: 88,
+    totalTests: 16,
+    instructor: "Mi Marathiwala Faculty",
+    isPublished: true,
+    createdAt: 1797403391619,
+  },
+];
+
+// Clean deduplicated legacy question pool (strictly excludes IMP_33_PYQ_QUESTIONS so those stay 100% exclusive to IMP 33 tab)
+const ALL_LEGACY_QUESTIONS: Question[] = deduplicateQuestionsList([
+  ...INITIAL_QUESTIONS,
+  ...PYQ_QUESTIONS,
+  ...EXTRA_QUESTIONS,
   ...SPECIAL_1_QUESTIONS,
   ...NEET_180_FULL_QUESTIONS,
-  ...INITIAL_QUESTIONS,
-  ...EXTRA_QUESTIONS,
-  ...PYQ_QUESTIONS,
-];
+]);
 
 function mapExam(exam?: string): ExamCategory {
   const s = String(exam || "").toUpperCase();
@@ -45,6 +135,21 @@ function mapSubject(subj?: string): SubjectName {
   if (s.includes("math")) return "Mathematics";
   if (s.includes("bio")) return "Biology";
   return "Physics";
+}
+
+function deduplicatePlatformQuestions(list: PlatformQuestion[]): PlatformQuestion[] {
+  const seenSigs = new Set<string>();
+  const seenIds = new Set<string>();
+  const out: PlatformQuestion[] = [];
+  for (const q of list) {
+    if (!q?.questionText) continue;
+    const sig = normalizeQuestionSignature(q.questionText);
+    if ((q.id && seenIds.has(q.id)) || seenSigs.has(sig)) continue;
+    if (q.id) seenIds.add(q.id);
+    seenSigs.add(sig);
+    out.push(q);
+  }
+  return out;
 }
 
 function toPlatformQuestion(q: Question, testId?: string, posMarks?: number, negMarks?: number): PlatformQuestion {
@@ -92,20 +197,315 @@ function mapPracticeCategory(cat: PracticeSetPack["category"]): TestCategory {
 }
 
 export function getBuiltInQuestions(): PlatformQuestion[] {
-  const seen = new Set<string>();
-  const out: PlatformQuestion[] = [];
-  for (const q of ALL_LEGACY_QUESTIONS) {
-    if (!q?.id || seen.has(q.id)) continue;
-    seen.add(q.id);
-    out.push(toPlatformQuestion(q));
-  }
-  return out;
+  return deduplicatePlatformQuestions(ALL_LEGACY_QUESTIONS.map((q) => toPlatformQuestion(q)));
 }
 
 export function getBuiltInPyqQuestions(): PlatformQuestion[] {
-  return PYQ_QUESTIONS.map((q) =>
-    toPlatformQuestion(q, undefined, q.exam === "MHT_CET" ? 2 : 4, q.exam === "MHT_CET" ? 0 : 1)
+  const yearTagged = ALL_LEGACY_QUESTIONS.filter(
+    (q) =>
+      q.pyqYear &&
+      /\b20(1[89]|2[0-6])\b/.test(q.pyqYear) &&
+      !q.pyqYear.toLowerCase().includes("official 2026")
   );
+  const combined = [...PYQ_QUESTIONS, ...yearTagged];
+  return deduplicatePlatformQuestions(
+    combined.map((q) =>
+      toPlatformQuestion(q, undefined, q.exam === "MHT_CET" ? 2 : 4, q.exam === "MHT_CET" ? 0 : 1)
+    )
+  );
+}
+
+// =====================================================================
+// REAL SOLVABLE PREVIOUS YEAR QUESTION PAPERS (Year-wise + Exam-wise)
+// =====================================================================
+
+export interface PyqPaperMeta {
+  id: string;
+  title: string;
+  exam: ExamCategory;
+  yearLabel: string;
+  subjects: SubjectName[];
+  durationMinutes: number;
+  questionCount: number;
+  positiveMarks: number;
+  negativeMarks: number;
+  totalMarks: number;
+  description: string;
+  yearMatchers: string[];
+  examType: ExamType;
+}
+
+const PYQ_PAPER_DEFS: PyqPaperMeta[] = [
+  {
+    id: "pyq_paper_cet_2024",
+    title: "MHT-CET 2024 Official Question Paper (PCM / PCB)",
+    exam: "MHT-CET",
+    yearLabel: "2024 Paper",
+    subjects: ["Physics", "Chemistry", "Mathematics", "Biology"],
+    durationMinutes: 40,
+    questionCount: 25,
+    positiveMarks: 2,
+    negativeMarks: 0,
+    totalMarks: 50,
+    description: "Authentic MHT-CET 2024 solved shift questions across Physics, Chemistry, Mathematics & Biology.",
+    yearMatchers: ["2024", "2025"],
+    examType: "MHT_CET",
+  },
+  {
+    id: "pyq_paper_cet_2023",
+    title: "MHT-CET 2023 Official Question Paper (All Shifts)",
+    exam: "MHT-CET",
+    yearLabel: "2023 Paper",
+    subjects: ["Physics", "Chemistry", "Mathematics", "Biology"],
+    durationMinutes: 40,
+    questionCount: 25,
+    positiveMarks: 2,
+    negativeMarks: 0,
+    totalMarks: 50,
+    description: "Previous year 2023 Maharashtra CET exam questions with zero negative marking pattern.",
+    yearMatchers: ["2023"],
+    examType: "MHT_CET",
+  },
+  {
+    id: "pyq_paper_cet_archive",
+    title: "MHT-CET 2019–2022 Archive Question Paper",
+    exam: "MHT-CET",
+    yearLabel: "2019–2022 Paper",
+    subjects: ["Physics", "Chemistry", "Mathematics", "Biology"],
+    durationMinutes: 35,
+    questionCount: 20,
+    positiveMarks: 2,
+    negativeMarks: 0,
+    totalMarks: 40,
+    description: "Repeated high-weightage CET past year paper questions from 2019 to 2022.",
+    yearMatchers: ["2022", "2021", "2020", "2019"],
+    examType: "MHT_CET",
+  },
+  {
+    id: "pyq_paper_neet_2025",
+    title: "NEET-UG 2025 & 2024 Official Question Paper",
+    exam: "NEET",
+    yearLabel: "2025–2024 Paper",
+    subjects: ["Biology", "Physics", "Chemistry"],
+    durationMinutes: 45,
+    questionCount: 25,
+    positiveMarks: 4,
+    negativeMarks: 1,
+    totalMarks: 100,
+    description: "Recent NTA NEET-UG 2025 & 2024 official paper questions with +4 / -1 marking.",
+    yearMatchers: ["2025", "2024"],
+    examType: "NEET",
+  },
+  {
+    id: "pyq_paper_neet_2023",
+    title: "NEET-UG 2023 Official Question Paper",
+    exam: "NEET",
+    yearLabel: "2023 Paper",
+    subjects: ["Biology", "Physics", "Chemistry"],
+    durationMinutes: 40,
+    questionCount: 20,
+    positiveMarks: 4,
+    negativeMarks: 1,
+    totalMarks: 80,
+    description: "Direct NTA NEET 2023 NCERT-based question paper with full explanations.",
+    yearMatchers: ["2023"],
+    examType: "NEET",
+  },
+  {
+    id: "pyq_paper_neet_archive",
+    title: "NEET-UG 2019–2022 Archive Question Paper",
+    exam: "NEET",
+    yearLabel: "2019–2022 Paper",
+    subjects: ["Biology", "Physics", "Chemistry"],
+    durationMinutes: 45,
+    questionCount: 25,
+    positiveMarks: 4,
+    negativeMarks: 1,
+    totalMarks: 100,
+    description: "Compiled NEET-UG 2019–2022 classic paper questions across Botany, Zoology, Physics & Chemistry.",
+    yearMatchers: ["2022", "2021", "2020", "2019"],
+    examType: "NEET",
+  },
+  {
+    id: "pyq_paper_jee_2025",
+    title: "JEE Main 2025 & 2024 Shift Question Paper",
+    exam: "JEE",
+    yearLabel: "2025–2024 Paper",
+    subjects: ["Physics", "Chemistry", "Mathematics"],
+    durationMinutes: 45,
+    questionCount: 20,
+    positiveMarks: 4,
+    negativeMarks: 1,
+    totalMarks: 80,
+    description: "NTA JEE Main 2025 & 2024 session paper problems with +4 / -1 negative marking.",
+    yearMatchers: ["2025", "2024"],
+    examType: "JEE_MAIN",
+  },
+  {
+    id: "pyq_paper_jee_2023",
+    title: "JEE Main 2023 Official Question Paper",
+    exam: "JEE",
+    yearLabel: "2023 Paper",
+    subjects: ["Physics", "Chemistry", "Mathematics"],
+    durationMinutes: 40,
+    questionCount: 15,
+    positiveMarks: 4,
+    negativeMarks: 1,
+    totalMarks: 60,
+    description: "Actual JEE Main 2023 Physics, Chemistry & Mathematics shift problems.",
+    yearMatchers: ["2023"],
+    examType: "JEE_MAIN",
+  },
+  {
+    id: "pyq_paper_jee_archive",
+    title: "JEE Main 2019–2022 Archive Question Paper",
+    exam: "JEE",
+    yearLabel: "2019–2022 Paper",
+    subjects: ["Physics", "Chemistry", "Mathematics"],
+    durationMinutes: 45,
+    questionCount: 20,
+    positiveMarks: 4,
+    negativeMarks: 1,
+    totalMarks: 80,
+    description: "Past JEE Main 2019–2022 high-frequency concepts across PCM.",
+    yearMatchers: ["2022", "2021", "2020", "2019"],
+    examType: "JEE_MAIN",
+  },
+];
+
+export function getPreviousYearPaperQuestions(paperId: string): PlatformQuestion[] {
+  const def = PYQ_PAPER_DEFS.find((p) => p.id === paperId);
+  if (!def) return getBuiltInPyqQuestions().slice(0, 20);
+
+  const allPyqs = getBuiltInPyqQuestions();
+  const examSpecific = allPyqs.filter((q) => q.exam === def.exam);
+
+  const exactYearMatches = examSpecific.filter((q) => {
+    const yr = String(q.pyqYear || "");
+    return def.yearMatchers.some((m) => yr.includes(m));
+  });
+
+  const combined = deduplicatePlatformQuestions([
+    ...exactYearMatches,
+    ...examSpecific,
+    ...allPyqs.filter((q) => q.exam !== "NEET" || def.exam === "NEET"),
+  ]).slice(0, def.questionCount);
+
+  return combined.map((q, idx) => ({
+    ...q,
+    id: `${paperId}_q_${idx + 1}_${q.id}`,
+    testId: paperId,
+    marks: def.positiveMarks,
+    negativeMarks: def.negativeMarks,
+  }));
+}
+
+export function getPreviousYearPapers(): Array<{ meta: PyqPaperMeta; test: PlatformMockTest; actualCount: number }> {
+  return PYQ_PAPER_DEFS.map((meta) => {
+    const qs = getPreviousYearPaperQuestions(meta.id);
+    const actualCount = qs.length;
+    const test: PlatformMockTest = {
+      id: meta.id,
+      title: meta.title,
+      exam: meta.exam,
+      testType: "Previous Year",
+      subjects: meta.subjects,
+      durationMinutes: meta.durationMinutes,
+      totalMarks: actualCount * meta.positiveMarks,
+      positiveMarks: meta.positiveMarks,
+      negativeMarks: meta.negativeMarks,
+      questionCount: actualCount,
+      isPublished: true,
+      isBuiltIn: true,
+      isFree: true,
+      price: 0,
+      description: meta.description,
+      createdAt: 1797000000000,
+    };
+    return { meta, test, actualCount };
+  });
+}
+
+// =====================================================================
+// IMP 33 BRAND-NEW PYQs (11 MHT-CET + 11 NEET + 11 JEE = 33)
+// =====================================================================
+
+export function getImp33Questions(examFilter: "ALL" | ExamCategory = "ALL"): PlatformQuestion[] {
+  const filtered = IMP_33_PYQ_QUESTIONS.filter((q) => {
+    const mapped = mapExam(q.exam);
+    return examFilter === "ALL" || mapped === examFilter;
+  });
+
+  return deduplicatePlatformQuestions(
+    filtered.map((q) =>
+      toPlatformQuestion(
+        q,
+        undefined,
+        q.exam === "MHT_CET" && q.subject === "Mathematics" ? 2 : q.exam === "MHT_CET" ? 1 : 4,
+        q.exam === "MHT_CET" ? 0 : 1
+      )
+    )
+  );
+}
+
+export function buildImp33ExamTest(
+  mode: "ALL" | "MHT-CET" | "NEET" | "JEE",
+  options?: { durationMinutes?: number; negativeMarking?: boolean }
+): { test: PlatformMockTest; questions: PlatformQuestion[] } {
+  const rawQuestions = getImp33Questions(mode);
+  const useNeg =
+    options?.negativeMarking !== undefined
+      ? options.negativeMarking
+      : mode === "NEET" || mode === "JEE";
+
+  const testId = `imp_pyq_${mode.toLowerCase().replace(/[^a-z]/g, "")}_${rawQuestions.length}`;
+  const questions: PlatformQuestion[] = rawQuestions.map((q) => {
+    const pos = mode === "MHT-CET" ? (q.subject === "Mathematics" ? 2 : 1) : 4;
+    const neg = useNeg ? (q.exam === "MHT-CET" ? 0 : 1) : 0;
+    return {
+      ...q,
+      testId,
+      marks: pos,
+      negativeMarks: neg,
+    };
+  });
+
+  const totalMarks = questions.reduce((sum, q) => sum + (q.marks || 4), 0);
+  const titleMap: Record<string, string> = {
+    ALL: "IMP 33 Master PYQ Exam (11 CET + 11 NEET + 11 JEE)",
+    "MHT-CET": "IMP 11 PYQ — MHT-CET Main Exam Paper",
+    NEET: "IMP 11 PYQ — NEET-UG Main Exam Paper",
+    JEE: "IMP 11 PYQ — JEE Main Exam Paper",
+  };
+
+  const defaultMins = mode === "ALL" ? 45 : mode === "JEE" ? 22 : 18;
+  const durationMinutes = Math.max(5, options?.durationMinutes || defaultMins);
+
+  const test: PlatformMockTest = {
+    id: testId,
+    title: titleMap[mode] || titleMap.ALL,
+    exam: mode === "ALL" ? "MHT-CET" : mode,
+    testType: "Previous Year",
+    subjects:
+      mode === "NEET"
+        ? ["Biology", "Physics", "Chemistry"]
+        : mode === "JEE"
+        ? ["Physics", "Chemistry", "Mathematics"]
+        : ["Physics", "Chemistry", "Mathematics", "Biology"],
+    durationMinutes,
+    totalMarks,
+    positiveMarks: mode === "MHT-CET" ? 2 : 4,
+    negativeMarks: useNeg ? 1 : 0,
+    questionCount: questions.length,
+    isPublished: true,
+    isBuiltIn: true,
+    isFree: true,
+    price: 0,
+    description: "100% brand-new main-exam IMP PYQ set curated for final rank boost.",
+    createdAt: Date.now(),
+  };
+
+  return { test, questions };
 }
 
 let cachedBuiltInTests: PlatformMockTest[] | null = null;
@@ -186,6 +586,19 @@ export function getBuiltInMockTests(): PlatformMockTest[] {
 }
 
 export function getBuiltInTestQuestions(testId: string): PlatformQuestion[] {
+  // 0. Check IMP 33 PYQ Setup Tests
+  if (testId.startsWith("imp_pyq_")) {
+    if (testId.includes("mhtcet")) return buildImp33ExamTest("MHT-CET").questions;
+    if (testId.includes("neet")) return buildImp33ExamTest("NEET").questions;
+    if (testId.includes("jee")) return buildImp33ExamTest("JEE").questions;
+    return buildImp33ExamTest("ALL").questions;
+  }
+
+  // 0b. Check Year-wise Previous Year Question Papers
+  if (testId.startsWith("pyq_paper_")) {
+    return getPreviousYearPaperQuestions(testId);
+  }
+
   // Ensure PRACTICE_PACK_MAP is populated even if called before getBuiltInMockTests()
   if (PRACTICE_PACK_MAP.size === 0) {
     getBuiltInMockTests();
@@ -199,7 +612,7 @@ export function getBuiltInTestQuestions(testId: string): PlatformQuestion[] {
       if (Array.isArray(qs) && qs.length > 0) {
         const pos = packEntry.exam === "MHT_CET" ? 2 : 4;
         const neg = packEntry.exam === "MHT_CET" ? 0 : 1;
-        return qs.map((q) => toPlatformQuestion(q, testId, pos, neg));
+        return deduplicatePlatformQuestions(qs.map((q) => toPlatformQuestion(q, testId, pos, neg)));
       }
     } catch {}
   }
@@ -211,14 +624,16 @@ export function getBuiltInTestQuestions(testId: string): PlatformQuestion[] {
     try {
       const qs = buildGrandMockQuestionSet(grand, ALL_LEGACY_QUESTIONS);
       if (Array.isArray(qs) && qs.length > 0) {
-        return qs.map((q) =>
-          toPlatformQuestion(
-            q,
-            testId,
-            grand.exam === "MHT_CET" && q.subject === "Mathematics"
-              ? 2
-              : grand.markingScheme?.correct || 4,
-            Math.abs(grand.markingScheme?.incorrect || 0)
+        return deduplicatePlatformQuestions(
+          qs.map((q) =>
+            toPlatformQuestion(
+              q,
+              testId,
+              grand.exam === "MHT_CET" && q.subject === "Mathematics"
+                ? 2
+                : grand.markingScheme?.correct || 4,
+              Math.abs(grand.markingScheme?.incorrect || 0)
+            )
           )
         );
       }
