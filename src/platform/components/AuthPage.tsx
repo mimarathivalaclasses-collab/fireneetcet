@@ -20,7 +20,6 @@ import {
   firebaseAdminGoogleSignIn,
   firebaseRequestPasswordReset,
   firebaseSendMobileOtp,
-  firebaseStudentGoogleSignIn,
   firebaseStudentLogin,
   firebaseStudentRegister,
   firebaseVerifyMobileOtp,
@@ -80,14 +79,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [forgotNote, setForgotNote] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
-  // Student auth method states (OTP vs Password)
-  const [loginMethod, setLoginMethod] = useState<"otp" | "password">("otp");
+  // Student auth method states (Password default, OTP optional on login only)
+  const [loginMethod, setLoginMethod] = useState<"otp" | "password">("password");
   const [otpMobile, setOtpMobile] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [otpConfirmation, setOtpConfirmation] = useState<ConfirmationResult | null>(null);
-  const [regVerifyMethod, setRegVerifyMethod] = useState<"otp" | "password">("otp");
-  const [regOtpCode, setRegOtpCode] = useState("");
-  const [regOtpConfirmation, setRegOtpConfirmation] = useState<ConfirmationResult | null>(null);
   const [resendSeconds, setResendSeconds] = useState(0);
 
   // Admin form fields
@@ -100,8 +96,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     setSuccess(null);
     setOtpConfirmation(null);
     setOtpCode("");
-    setRegOtpConfirmation(null);
-    setRegOtpCode("");
     setResendSeconds(0);
     return () => {
       clearPhoneRecaptcha();
@@ -115,21 +109,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }, 1000);
     return () => window.clearInterval(id);
   }, [resendSeconds]);
-
-  const handleStudentGoogle = async () => {
-    setError(null);
-    setSuccess(null);
-    setGoogleLoading(true);
-    try {
-      const student = await firebaseStudentGoogleSignIn();
-      setStudentSession("firebase", student);
-      onStudentSuccess(student);
-    } catch (err: any) {
-      setError(err?.message || "Google sign-in failed. Please try again.");
-    } finally {
-      setGoogleLoading(false);
-    }
-  };
 
   const handleStudentLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -213,41 +192,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
     if (!consentAccepted) {
       setError("Please accept the Privacy Policy and Terms & Conditions.");
-      return;
-    }
-
-    if (regVerifyMethod === "otp") {
-      setLoading(true);
-      try {
-        if (!regOtpConfirmation) {
-          const conf = await firebaseSendMobileOtp(digits, "mm-recaptcha-container");
-          setRegOtpConfirmation(conf);
-          setRegOtpCode("");
-          setResendSeconds(30);
-          setSuccess(`6-digit SMS OTP sent to +91 ${digits}. Enter it below to complete registration.`);
-        } else {
-          const clean = regOtpCode.replace(/\D/g, "");
-          if (clean.length !== 6) {
-            setError("Please enter the 6-digit OTP received on your mobile.");
-            setLoading(false);
-            return;
-          }
-          const student = await firebaseVerifyMobileOtp(regOtpConfirmation, clean, {
-            name: name.trim(),
-            mobile: digits,
-            email: email.trim() || undefined,
-            examTarget,
-            className,
-            parentalConsent,
-          });
-          setStudentSession("firebase", student);
-          onStudentSuccess(student);
-        }
-      } catch (err: any) {
-        setError(err?.message || "OTP verification failed. Please try again.");
-      } finally {
-        setLoading(false);
-      }
       return;
     }
 
@@ -378,33 +322,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           {/* STUDENT LOGIN */}
           {mode === "login" && subMode === "main" && (
             <div className="space-y-5">
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={handleStudentGoogle}
-                className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-[#172033] text-sm font-semibold flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60"
-              >
-                {googleLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <GoogleIcon />}
-                <span>Continue with Google</span>
-              </button>
-
               <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError(null);
-                    setSuccess(null);
-                    setLoginMethod("otp");
-                  }}
-                  className={`py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                    loginMethod === "otp"
-                      ? "bg-white text-[#2563EB] shadow-xs"
-                      : "text-[#64748B] hover:text-[#172033]"
-                  }`}
-                >
-                  <Smartphone className="w-3.5 h-3.5" />
-                  <span>Mobile OTP (SMS)</span>
-                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -419,7 +337,23 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   }`}
                 >
                   <Lock className="w-3.5 h-3.5" />
-                  <span>Password</span>
+                  <span>Mobile + Password</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setSuccess(null);
+                    setLoginMethod("otp");
+                  }}
+                  className={`py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                    loginMethod === "otp"
+                      ? "bg-white text-[#2563EB] shadow-xs"
+                      : "text-[#64748B] hover:text-[#172033]"
+                  }`}
+                >
+                  <Smartphone className="w-3.5 h-3.5" />
+                  <span>Mobile OTP</span>
                 </button>
               </div>
 
@@ -594,6 +528,19 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   <span>WhatsApp Help</span>
                 </a>
               </div>
+              <div className="pt-2 border-t border-slate-100 text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setSuccess(null);
+                    onNavigate("admin_login");
+                  }}
+                  className="text-xs font-semibold text-[#7C3AED] hover:underline cursor-pointer"
+                >
+                  Owner / Admin Sign In →
+                </button>
+              </div>
             </div>
           )}
 
@@ -651,25 +598,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             </form>
           )}
 
-          {/* STUDENT REGISTER */}
+          {/* STUDENT REGISTER (Direct Mobile + Password, no OTP required) */}
           {mode === "register" && (
             <div className="space-y-5">
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={handleStudentGoogle}
-                className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-[#172033] text-sm font-semibold flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60"
-              >
-                {googleLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <GoogleIcon />}
-                <span>Register with Google</span>
-              </button>
-
-              <div className="flex items-center gap-3 text-[11px] uppercase tracking-wider text-[#64748B]">
-                <span className="h-px flex-1 bg-slate-200" />
-                <span>or register with mobile</span>
-                <span className="h-px flex-1 bg-slate-200" />
-              </div>
-
               <form onSubmit={handleStudentRegister} className="space-y-4">
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-[#172033]">Full Name</label>
@@ -739,94 +670,29 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setError(null);
-                      setSuccess(null);
-                      setRegVerifyMethod("otp");
-                    }}
-                    className={`py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                      regVerifyMethod === "otp"
-                        ? "bg-white text-[#2563EB] shadow-xs"
-                        : "text-[#64748B] hover:text-[#172033]"
-                    }`}
-                  >
-                    <Smartphone className="w-3.5 h-3.5" />
-                    <span>Verify with OTP</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setError(null);
-                      setSuccess(null);
-                      setRegOtpConfirmation(null);
-                      setRegVerifyMethod("password");
-                    }}
-                    className={`py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                      regVerifyMethod === "password"
-                        ? "bg-white text-[#2563EB] shadow-xs"
-                        : "text-[#64748B] hover:text-[#172033]"
-                    }`}
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>Use Password</span>
-                  </button>
-                </div>
-
-                {regVerifyMethod === "password" ? (
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[#172033]">
-                      Create Password
-                    </label>
-                    <div className="relative">
-                      <input
-                        type={showPassword ? "text" : "password"}
-                        required
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Minimum 6 characters"
-                        className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((prev) => !prev)}
-                        aria-label={showPassword ? "Hide password" : "Show password"}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#172033] cursor-pointer"
-                      >
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-                  </div>
-                ) : regOtpConfirmation ? (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-xs text-[#64748B]">
-                      <label className="font-semibold text-[#172033]">Enter 6-Digit SMS OTP</label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          clearPhoneRecaptcha();
-                          setRegOtpConfirmation(null);
-                          setRegOtpCode("");
-                        }}
-                        className="text-[#2563EB] font-medium hover:underline cursor-pointer"
-                      >
-                        Edit number
-                      </button>
-                    </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-[#172033]">
+                    Create Password
+                  </label>
+                  <div className="relative">
                     <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
+                      type={showPassword ? "text" : "password"}
                       required
-                      value={regOtpCode}
-                      onChange={(e) => setRegOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                      placeholder="● ● ● ● ● ●"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-base text-center tracking-[0.3em] font-semibold text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Minimum 6 characters"
+                      className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#172033] cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
                   </div>
-                ) : null}
+                </div>
 
                 <div className="space-y-2.5 pt-1 text-xs text-[#64748B]">
                   <label className="flex items-start gap-2 cursor-pointer">
@@ -875,13 +741,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   className="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
                 >
                   {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>
-                    {regVerifyMethod === "password"
-                      ? "Create Account"
-                      : regOtpConfirmation
-                      ? "Verify OTP & Create Account"
-                      : "Send SMS OTP"}
-                  </span>
+                  <span>Create Account</span>
                 </button>
               </form>
 

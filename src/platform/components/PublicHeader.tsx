@@ -80,6 +80,13 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
             <>
               <button
                 type="button"
+                onClick={() => handleNav("admin_login")}
+                className="px-3 py-2 rounded-lg text-xs font-semibold text-[#7C3AED] hover:bg-violet-50 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              >
+                Admin
+              </button>
+              <button
+                type="button"
                 onClick={() => handleNav("login")}
                 className="px-3.5 py-2 rounded-lg text-sm font-medium text-[#172033] hover:text-[#2563EB] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
               >
@@ -149,6 +156,13 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
                   className="w-full py-2.5 rounded-lg bg-[#2563EB] text-white text-sm font-medium cursor-pointer"
                 >
                   Register Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleNav("admin_login")}
+                  className="w-full py-2 rounded-lg text-xs font-semibold text-[#7C3AED] hover:bg-violet-50 cursor-pointer"
+                >
+                  Admin Sign In
                 </button>
               </>
             )}

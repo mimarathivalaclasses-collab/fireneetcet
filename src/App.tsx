@@ -30,8 +30,10 @@ import {
   setStudentSession,
 } from "./platform/api";
 import {
+  ADMIN_EMAIL,
   firebaseLoadStudentProfile,
   firebaseSignOut,
+  isExplicitAuthInFlight,
   isFirebaseAdminUser,
   subscribeFirebaseAuth,
 } from "./platform/firebaseBackend";
@@ -144,6 +146,9 @@ export function App() {
         }
         return;
       }
+      if (isExplicitAuthInFlight()) {
+        return;
+      }
       if (isFirebaseAdminUser(user)) {
         setAdminSessionToken("firebase");
         setAdmin({
@@ -153,10 +158,17 @@ export function App() {
           role: "super_admin",
           createdAt: Date.now(),
         });
+      } else if ((user.email || "").trim().toLowerCase() === ADMIN_EMAIL) {
+        // Admin account exists with unverified email — do not create a student doc for it
+        await firebaseSignOut().catch(() => {});
       } else {
-        const profile = await firebaseLoadStudentProfile(user);
-        setStudentSession("firebase", profile);
-        setStudent(profile);
+        try {
+          const profile = await firebaseLoadStudentProfile(user);
+          setStudentSession("firebase", profile);
+          setStudent(profile);
+        } catch (err) {
+          console.warn("Unable to sync student profile on auth restore:", err);
+        }
       }
     });
     return () => unsubscribe();

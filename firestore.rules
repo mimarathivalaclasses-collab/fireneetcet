@@ -66,7 +66,7 @@ service cloud.firestore {
 
     // STUDENTS (protected: only owner or verified admin can read/update)
     match /students/{studentId} {
-      allow get: if isAdmin() || isOwner(studentId) || (isSignedIn() && isOwner(existing().ownerUid));
+      allow get: if isAdmin() || isOwner(studentId) || (isSignedIn() && resource != null && isOwner(existing().ownerUid));
       allow list: if isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid);
       allow create: if isSignedIn() && isValidId(studentId) && isValidStudent(incoming()) && (
         isAdmin() || (

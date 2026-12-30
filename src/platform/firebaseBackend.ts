@@ -1,11 +1,14 @@
+import { initializeApp, getApps } from "firebase/app";
 import {
   GoogleAuthProvider,
   RecaptchaVerifier,
   ConfirmationResult,
+  getAuth,
   signInWithPopup,
   signInWithPhoneNumber,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendEmailVerification,
   sendPasswordResetEmail,
   EmailAuthProvider,
   reauthenticateWithCredential,
@@ -31,6 +34,7 @@ import {
 import {
   db,
   auth,
+  firebaseConfig,
   handleFirestoreError,
   OperationType,
 } from "../services/firebase";
@@ -65,7 +69,35 @@ export const ADMIN_EMAIL = "mimarathivalaclasses@gmail.com";
 
 export function isFirebaseAdminUser(user: User | null): boolean {
   if (!user || !user.email) return false;
-  return user.email.trim().toLowerCase() === ADMIN_EMAIL && user.emailVerified !== false;
+  return user.email.trim().toLowerCase() === ADMIN_EMAIL && user.emailVerified === true;
+}
+
+async function requireVerifiedAdmin(): Promise<User> {
+  const user = await waitForAuthReady();
+  if (!user || !user.email || user.email.trim().toLowerCase() !== ADMIN_EMAIL) {
+    throw new Error(`Admin sign-in required (${ADMIN_EMAIL}).`);
+  }
+  if (!user.emailVerified) {
+    throw new Error(
+      `Admin email (${ADMIN_EMAIL}) is not verified yet in Firebase. Click 'Sign in with Google' with ${ADMIN_EMAIL} (or click the verification email link sent to ${ADMIN_EMAIL}) and sign in again.`
+    );
+  }
+  return user;
+}
+
+let explicitAuthDepth = 0;
+
+export function isExplicitAuthInFlight(): boolean {
+  return explicitAuthDepth > 0;
+}
+
+async function runWithExplicitAuth<T>(fn: () => Promise<T>): Promise<T> {
+  explicitAuthDepth += 1;
+  try {
+    return await fn();
+  } finally {
+    explicitAuthDepth = Math.max(0, explicitAuthDepth - 1);
+  }
 }
 
 export async function waitForAuthReady(): Promise<User | null> {
@@ -201,11 +233,15 @@ function buildNewStudentFromUser(
     user.displayName ||
     (resolvedMobile !== "0000000000" ? `Student (${resolvedMobile.slice(-4)})` : "Student");
 
+  const safeEmail = (overrides?.email || (isSyntheticMobile ? undefined : emailStr || undefined))
+    ?.trim()
+    .slice(0, 120);
+
   return {
     id: user.uid,
-    name: fallbackName.trim().slice(0, 120),
+    name: fallbackName.trim().slice(0, 120) || "Student",
     mobile: resolvedMobile,
-    email: overrides?.email || (isSyntheticMobile ? undefined : emailStr || undefined),
+    email: safeEmail || undefined,
     role: "student",
     examTarget: overrides?.examTarget ? normalizeExam(overrides.examTarget) : "MHT-CET",
     className: (overrides?.className || "12th Standard").slice(0, 150),
@@ -289,25 +325,27 @@ export async function firebaseSignOut(): Promise<void> {
 }
 
 export async function firebaseAdminGoogleSignIn(): Promise<PlatformAdmin> {
-  try {
-    const cred = await signInWithPopup(auth, googleProvider);
-    const email = (cred.user.email || "").trim().toLowerCase();
-    if (email !== ADMIN_EMAIL) {
-      await fbSignOut(auth);
-      throw new Error(
-        `Access denied for ${email || "this account"}. Sign in with the owner email (${ADMIN_EMAIL}).`
-      );
+  return runWithExplicitAuth(async () => {
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      const email = (cred.user.email || "").trim().toLowerCase();
+      if (email !== ADMIN_EMAIL) {
+        await fbSignOut(auth);
+        throw new Error(
+          `Access denied for ${email || "this account"}. Sign in with the owner email (${ADMIN_EMAIL}).`
+        );
+      }
+      return {
+        id: cred.user.uid,
+        name: cred.user.displayName || "Super Admin",
+        email,
+        role: "super_admin",
+        createdAt: Date.now(),
+      };
+    } catch (err: any) {
+      throw new Error(cleanFirestoreError(err));
     }
-    return {
-      id: cred.user.uid,
-      name: cred.user.displayName || "Super Admin",
-      email,
-      role: "super_admin",
-      createdAt: Date.now(),
-    };
-  } catch (err: any) {
-    throw new Error(cleanFirestoreError(err));
-  }
+  });
 }
 
 export async function firebaseAdminEmailSignIn(
@@ -318,27 +356,38 @@ export async function firebaseAdminEmailSignIn(
   if (email !== ADMIN_EMAIL) {
     throw new Error(`Only the owner email (${ADMIN_EMAIL}) has Admin access.`);
   }
-  try {
-    const cred = await signInWithEmailAndPassword(auth, email, password);
-    return {
-      id: cred.user.uid,
-      name: cred.user.displayName || "Super Admin",
-      email,
-      role: "super_admin",
-      createdAt: Date.now(),
-    };
-  } catch (err: any) {
-    throw new Error(cleanFirestoreError(err));
-  }
+  return runWithExplicitAuth(async () => {
+    try {
+      const cred = await signInWithEmailAndPassword(auth, email, password);
+      if (!cred.user.emailVerified) {
+        await sendEmailVerification(cred.user).catch(() => {});
+        await fbSignOut(auth).catch(() => {});
+        throw new Error(
+          `Admin email (${ADMIN_EMAIL}) is not verified yet in Firebase, so Firestore blocks creating/updating records. We just sent a verification link to ${ADMIN_EMAIL} — click it in Gmail once and sign in again (or use 'Sign in with Google').`
+        );
+      }
+      return {
+        id: cred.user.uid,
+        name: cred.user.displayName || "Super Admin",
+        email,
+        role: "super_admin",
+        createdAt: Date.now(),
+      };
+    } catch (err: any) {
+      throw new Error(cleanFirestoreError(err));
+    }
+  });
 }
 
 export async function firebaseStudentGoogleSignIn(): Promise<PlatformStudent> {
-  try {
-    const cred = await signInWithPopup(auth, googleProvider);
-    return await ensureStudentDocInFirestore(cred.user);
-  } catch (err: any) {
-    throw new Error(cleanFirestoreError(err));
-  }
+  return runWithExplicitAuth(async () => {
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      return await ensureStudentDocInFirestore(cred.user);
+    } catch (err: any) {
+      throw new Error(cleanFirestoreError(err));
+    }
+  });
 }
 
 let activeRecaptchaVerifier: RecaptchaVerifier | null = null;
@@ -399,25 +448,27 @@ export async function firebaseVerifyMobileOtp(
   if (cleanCode.length !== 6) {
     throw new Error("Please enter the 6-digit OTP sent to your mobile number.");
   }
-  try {
-    const cred = await confirmation.confirm(cleanCode);
-    clearPhoneRecaptcha();
-    const cleanDigits = (cred.user.phoneNumber || overrides?.mobile || "")
-      .replace(/\D/g, "")
-      .slice(-10);
-    return await ensureStudentDocInFirestore(cred.user, {
-      ...(overrides?.name?.trim() ? { name: overrides.name.trim() } : {}),
-      ...(cleanDigits.length === 10 ? { mobile: cleanDigits } : {}),
-      ...(overrides?.email?.trim() ? { email: overrides.email.trim() } : {}),
-      ...(overrides?.examTarget ? { examTarget: normalizeExam(overrides.examTarget) } : {}),
-      ...(overrides?.className?.trim() ? { className: overrides.className.trim() } : {}),
-      ...(overrides?.parentalConsent !== undefined
-        ? { parentalConsent: Boolean(overrides.parentalConsent) }
-        : {}),
-    });
-  } catch (err: any) {
-    throw new Error(cleanFirestoreError(err));
-  }
+  return runWithExplicitAuth(async () => {
+    try {
+      const cred = await confirmation.confirm(cleanCode);
+      clearPhoneRecaptcha();
+      const cleanDigits = (cred.user.phoneNumber || overrides?.mobile || "")
+        .replace(/\D/g, "")
+        .slice(-10);
+      return await ensureStudentDocInFirestore(cred.user, {
+        ...(overrides?.name?.trim() ? { name: overrides.name.trim() } : {}),
+        ...(cleanDigits.length === 10 ? { mobile: cleanDigits } : {}),
+        ...(overrides?.email?.trim() ? { email: overrides.email.trim() } : {}),
+        ...(overrides?.examTarget ? { examTarget: normalizeExam(overrides.examTarget) } : {}),
+        ...(overrides?.className?.trim() ? { className: overrides.className.trim() } : {}),
+        ...(overrides?.parentalConsent !== undefined
+          ? { parentalConsent: Boolean(overrides.parentalConsent) }
+          : {}),
+      });
+    } catch (err: any) {
+      throw new Error(cleanFirestoreError(err));
+    }
+  });
 }
 
 export async function firebaseStudentRegister(payload: {
@@ -441,19 +492,21 @@ export async function firebaseStudentRegister(payload: {
     throw new Error("Please accept the Privacy Policy and Terms & Conditions.");
   }
   const authEmail = mobileToAuthEmail(digits);
-  try {
-    const cred = await createUserWithEmailAndPassword(auth, authEmail, payload.password.trim());
-    return await ensureStudentDocInFirestore(cred.user, {
-      name: payload.name.trim(),
-      mobile: digits,
-      email: payload.email?.trim() || undefined,
-      examTarget: normalizeExam(payload.examTarget),
-      className: payload.className?.trim() || "12th Standard",
-      parentalConsent: Boolean(payload.parentalConsent),
-    });
-  } catch (err: any) {
-    throw new Error(cleanFirestoreError(err));
-  }
+  return runWithExplicitAuth(async () => {
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, authEmail, payload.password.trim());
+      return await ensureStudentDocInFirestore(cred.user, {
+        name: payload.name.trim(),
+        mobile: digits,
+        email: payload.email?.trim() || undefined,
+        examTarget: normalizeExam(payload.examTarget),
+        className: payload.className?.trim() || "12th Standard",
+        parentalConsent: Boolean(payload.parentalConsent),
+      });
+    } catch (err: any) {
+      throw new Error(cleanFirestoreError(err));
+    }
+  });
 }
 
 export async function firebaseStudentLogin(
@@ -462,15 +515,17 @@ export async function firebaseStudentLogin(
 ): Promise<PlatformStudent> {
   const raw = identifier.trim();
   const authEmail = raw.includes("@") ? raw.toLowerCase() : mobileToAuthEmail(raw);
-  try {
-    const cred = await signInWithEmailAndPassword(auth, authEmail, password.trim());
-    const digits = raw.includes("@") ? undefined : raw.replace(/\D/g, "").slice(-10);
-    return await ensureStudentDocInFirestore(cred.user, {
-      ...(digits ? { mobile: digits } : {}),
-    });
-  } catch (err: any) {
-    throw new Error(cleanFirestoreError(err));
-  }
+  return runWithExplicitAuth(async () => {
+    try {
+      const cred = await signInWithEmailAndPassword(auth, authEmail, password.trim());
+      const digits = raw.includes("@") ? undefined : raw.replace(/\D/g, "").slice(-10);
+      return await ensureStudentDocInFirestore(cred.user, {
+        ...(digits ? { mobile: digits } : {}),
+      });
+    } catch (err: any) {
+      throw new Error(cleanFirestoreError(err));
+    }
+  });
 }
 
 export async function firebaseLoadStudentProfile(user: User): Promise<PlatformStudent> {
@@ -1022,7 +1077,7 @@ export async function fbGetAdminAnalytics(): Promise<AdminAnalyticsOverview> {
 }
 
 export async function fbSaveCourse(course: Course): Promise<Course> {
-  await waitForAuthReady();
+  await requireVerifiedAdmin();
   const id = sanitizeDocId(course.id || makeId("course"));
   const saved = stripUndefined({ ...course, id, updatedAt: Date.now() });
   await setDoc(doc(db, "courses", id), saved, { merge: true });
@@ -1030,12 +1085,12 @@ export async function fbSaveCourse(course: Course): Promise<Course> {
 }
 
 export async function fbDeleteCourse(id: string): Promise<void> {
-  await waitForAuthReady();
+  await requireVerifiedAdmin();
   await deleteDoc(doc(db, "courses", sanitizeDocId(id)));
 }
 
 export async function fbSaveMockTest(test: PlatformMockTest): Promise<PlatformMockTest> {
-  await waitForAuthReady();
+  await requireVerifiedAdmin();
   const id = sanitizeDocId(test.id || makeId("test"));
   const saved = stripUndefined({ ...test, id, updatedAt: Date.now() });
   await setDoc(doc(db, "mock_tests", id), saved, { merge: true });
@@ -1043,12 +1098,12 @@ export async function fbSaveMockTest(test: PlatformMockTest): Promise<PlatformMo
 }
 
 export async function fbDeleteMockTest(id: string): Promise<void> {
-  await waitForAuthReady();
+  await requireVerifiedAdmin();
   await deleteDoc(doc(db, "mock_tests", sanitizeDocId(id)));
 }
 
 export async function fbAddQuestion(q: Partial<PlatformQuestion>): Promise<PlatformQuestion> {
-  await waitForAuthReady();
+  await requireVerifiedAdmin();
   const id = sanitizeDocId(makeId("q"));
   const saved: PlatformQuestion = stripUndefined({
     id,
@@ -1076,12 +1131,12 @@ export async function fbGetQuestions(testId: string): Promise<PlatformQuestion[]
 }
 
 export async function fbDeleteQuestion(id: string): Promise<void> {
-  await waitForAuthReady();
+  await requireVerifiedAdmin();
   await deleteDoc(doc(db, "questions", sanitizeDocId(id)));
 }
 
 export async function fbSaveNote(note: Partial<StudyNote>): Promise<StudyNote> {
-  await waitForAuthReady();
+  await requireVerifiedAdmin();
   const id = sanitizeDocId(note.id || makeId("note"));
   const saved = stripUndefined({
     ...note,
@@ -1094,7 +1149,7 @@ export async function fbSaveNote(note: Partial<StudyNote>): Promise<StudyNote> {
 }
 
 export async function fbDeleteNote(id: string): Promise<void> {
-  await waitForAuthReady();
+  await requireVerifiedAdmin();
   await deleteDoc(doc(db, "notes", sanitizeDocId(id)));
 }
 
@@ -1103,7 +1158,7 @@ export async function fbCreateAnnouncement(payload: {
   message: string;
   audience: string;
 }): Promise<Announcement> {
-  await waitForAuthReady();
+  await requireVerifiedAdmin();
   const id = sanitizeDocId(makeId("ann"));
   const saved: Announcement = {
     id,
@@ -1118,7 +1173,7 @@ export async function fbCreateAnnouncement(payload: {
 }
 
 export async function fbDeleteAnnouncement(id: string): Promise<void> {
-  await waitForAuthReady();
+  await requireVerifiedAdmin();
   await deleteDoc(doc(db, "announcements", sanitizeDocId(id)));
 }
 
@@ -1245,14 +1300,45 @@ export async function fbGetAdminMockTests(): Promise<PlatformMockTest[]> {
 export async function fbSaveStudentAdmin(
   student: Partial<PlatformStudent> & { password?: string }
 ): Promise<PlatformStudent[]> {
-  await waitForAuthReady();
-  const id = sanitizeDocId(student.id || makeId("student"));
-  const { password: _omit, ...rest } = student;
+  await requireVerifiedAdmin();
+  const digits = String(student.mobile || "").replace(/\D/g, "").slice(-10);
+  const { password, ...rest } = student;
+
+  let targetId = student.id ? sanitizeDocId(student.id) : "";
+
+  // If Admin is adding a new student with a password, provision Firebase Auth credentials
+  // using an isolated secondary app instance so the Admin stays signed in.
+  if (!targetId && password && password.trim().length >= 6 && digits.length === 10) {
+    const workerApp =
+      getApps().find((a) => a.name === "mm_admin_worker") ||
+      initializeApp(firebaseConfig, "mm_admin_worker");
+    const workerAuth = getAuth(workerApp);
+    try {
+      const cred = await createUserWithEmailAndPassword(
+        workerAuth,
+        mobileToAuthEmail(digits),
+        password.trim()
+      );
+      targetId = sanitizeDocId(cred.user.uid);
+    } catch (authErr: any) {
+      const code = String(authErr?.code || "").toLowerCase();
+      if (!code.includes("email-already-in-use")) {
+        throw new Error(cleanFirestoreError(authErr));
+      }
+    } finally {
+      await fbSignOut(workerAuth).catch(() => {});
+    }
+  }
+
+  const id = targetId || makeId("student");
   const saved = stripUndefined({
     ...rest,
     id,
-    name: String(rest.name || "Student").trim().slice(0, 120),
-    mobile: String(rest.mobile || "").replace(/\D/g, "").slice(-10),
+    ownerUid: (rest as any).ownerUid || (targetId ? id : undefined),
+    name: String(rest.name || "Student").trim().slice(0, 120) || "Student",
+    mobile: digits,
+    email: rest.email?.trim() ? rest.email.trim().slice(0, 120) : undefined,
+    className: rest.className?.trim() ? rest.className.trim().slice(0, 150) : undefined,
     role: "student" as const,
     examTarget: normalizeExam(rest.examTarget),
     isActive: rest.isActive !== false,
@@ -1266,7 +1352,7 @@ export async function fbSaveStudentAdmin(
 }
 
 export async function fbToggleStudentActive(id: string, isActive: boolean): Promise<PlatformStudent> {
-  await waitForAuthReady();
+  await requireVerifiedAdmin();
   const ref = doc(db, "students", sanitizeDocId(id));
   await updateDoc(ref, { isActive, updatedAt: Date.now() });
   const snap = await getDoc(ref);
@@ -1274,12 +1360,12 @@ export async function fbToggleStudentActive(id: string, isActive: boolean): Prom
 }
 
 export async function fbDeleteStudentAdmin(id: string): Promise<void> {
-  await waitForAuthReady();
+  await requireVerifiedAdmin();
   await deleteDoc(doc(db, "students", sanitizeDocId(id)));
 }
 
 export async function fbDeleteEnrollment(id: string): Promise<void> {
-  await waitForAuthReady();
+  await requireVerifiedAdmin();
   await deleteDoc(doc(db, "enrollments", sanitizeDocId(id)));
 }
 
@@ -1325,7 +1411,7 @@ export async function fbToggleStudentApproved(
   id: string,
   isApproved: boolean
 ): Promise<PlatformStudent> {
-  await waitForAuthReady();
+  await requireVerifiedAdmin();
   const ref = doc(db, "students", sanitizeDocId(id));
   await updateDoc(ref, {
     isApproved,
