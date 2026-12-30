@@ -103,6 +103,9 @@ export function cleanFirestoreError(err: any): string {
   const code = String(err?.code || "").toLowerCase();
   const msg = String(err?.message || "");
   if (code.includes("auth/operation-not-allowed")) {
+    if (msg.toLowerCase().includes("region")) {
+      return "India (+91) SMS region is not enabled yet. In Firebase Console -> Authentication -> Settings -> SMS region policy, allow India (+91) and click Save.";
+    }
     return "Firebase sign-in method is not enabled yet. In Firebase Console -> Authentication -> Sign-in method, enable Phone (for Mobile OTP), Google, and Email/Password.";
   }
   if (code.includes("auth/billing-not-enabled") || code.includes("auth/quota-exceeded")) {
