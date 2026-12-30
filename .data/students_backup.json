@@ -3,7 +3,6 @@
     "id": "std-1787301935999",
     "name": "rahul patil",
     "mobile": "9876543210",
-    "password": "123456",
     "role": "student",
     "examTarget": "MHT_CET",
     "className": "Standard Batch",
@@ -19,13 +18,13 @@
     "overallAccuracy": 0,
     "highestScore": 0,
     "totalTestsTaken": 0,
-    "updatedAt": 1797001341478
+    "updatedAt": 1797001341478,
+    "passwordHash": "scrypt:6668761a5c0174825a6425c81a9aa855:22e08ea783b3db72be0b5202d2eae22ed143b3abfc5efe1b9afc5c78aa6387da2eaf89e1e3782b22b5c42055a8abf96bb360fbc86878f660d4bcda2935692876"
   },
   {
     "id": "student_user_9881063427",
     "name": "Student (9881063427)",
     "mobile": "9881063427",
-    "password": "123",
     "role": "student",
     "examTarget": "MHT_CET",
     "className": "Standard Batch",
@@ -41,13 +40,13 @@
     "overallAccuracy": 0,
     "highestScore": 0,
     "totalTestsTaken": 0,
-    "updatedAt": 1797001341478
+    "updatedAt": 1797001341478,
+    "passwordHash": "scrypt:4c3aa06916c428eac46af398aabe3ffe:9f02fbf18c0f7feb9ba452768fc39f1cf7ccc8771f29f5b93fa2ae1c7522ddf4f75400f9a76fd381e011f1da0ffcd43a8cee5adc4a10cc4b1fc31a991158e99a"
   },
   {
     "id": "student_user_8806145778",
     "name": "Student (8806145778)",
     "mobile": "8806145778",
-    "password": "123",
     "role": "student",
     "examTarget": "NEET",
     "className": "Standard Batch",
@@ -63,13 +62,13 @@
     "overallAccuracy": 0,
     "highestScore": 0,
     "totalTestsTaken": 0,
-    "updatedAt": 1797001341478
+    "updatedAt": 1797001341478,
+    "passwordHash": "scrypt:8c6b463c9778ed88693e48a9ef223b69:820aeb6e3bce9a44aebdf82820f2c360fe33b9a891deb73ca6beca297c0b49d26d7431f4c17d362988baa83880b314e99813aa4187142bf2ad6234696957433e"
   },
   {
     "id": "student_user_9822199711",
     "name": "Student (9822199711)",
     "mobile": "9822199711",
-    "password": "123",
     "role": "student",
     "examTarget": "JEE_MAIN",
     "className": "Standard Batch",
@@ -85,6 +84,7 @@
     "overallAccuracy": 0,
     "highestScore": 0,
     "totalTestsTaken": 0,
-    "updatedAt": 1797001341478
+    "updatedAt": 1797001341478,
+    "passwordHash": "scrypt:49652412f8596ecccddd17adefda62f6:b9a60bc009ee3cbe889f0a80ff4a96e6970c23ed2184f2e5921a4d74fef65034c60318f6b633c5f2125a6c40a39bcdb6b23498ecc13b29655d4c191a2359afd5"
   }
 ]

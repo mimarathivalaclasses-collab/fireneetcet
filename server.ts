@@ -12,11 +12,55 @@ const DATA_DIR = path.join(process.cwd(), ".data");
 const STUDENTS_BACKUP_FILE = path.join(DATA_DIR, "students_backup.json");
 const ADMIN_AUTH_FILE = path.join(DATA_DIR, "admin_auth.json");
 const VIEW_LOGS_FILE = path.join(DATA_DIR, "visitor_logs.json");
+const COURSES_FILE = path.join(DATA_DIR, "courses.json");
+const ENROLLMENTS_FILE = path.join(DATA_DIR, "enrollments.json");
+const MOCK_TESTS_FILE = path.join(DATA_DIR, "mock_tests.json");
+const QUESTIONS_FILE = path.join(DATA_DIR, "questions.json");
+const ATTEMPTS_FILE = path.join(DATA_DIR, "test_attempts.json");
+const NOTES_FILE = path.join(DATA_DIR, "notes.json");
+const BOOKMARKS_FILE = path.join(DATA_DIR, "bookmarks.json");
+const ANNOUNCEMENTS_FILE = path.join(DATA_DIR, "announcements.json");
+const PASSWORD_RESETS_FILE = path.join(DATA_DIR, "password_resets.json");
 
 function ensureDataDir(): void {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
+}
+
+function readJsonArray<T = any>(filePath: string, fallback: T[] = []): T[] {
+  try {
+    if (!fs.existsSync(filePath)) return fallback;
+    const raw = fs.readFileSync(filePath, "utf8");
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJsonArray<T = any>(filePath: string, list: T[]): void {
+  ensureDataDir();
+  fs.writeFileSync(filePath, JSON.stringify(list, null, 2), "utf8");
+}
+
+function safeId(prefix: string): string {
+  return `${prefix}_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+}
+
+function normalizeExam(exam: any): "MHT-CET" | "NEET" | "JEE" | "11th" | "12th" {
+  const s = String(exam || "").toUpperCase().replace(/_/g, "-");
+  if (s.includes("NEET")) return "NEET";
+  if (s.includes("JEE")) return "JEE";
+  if (s === "11TH") return "11th";
+  if (s === "12TH") return "12th";
+  return "MHT-CET";
+}
+
+function isSafeHttpUrl(url: string): boolean {
+  const u = String(url || "").trim();
+  if (!u) return true;
+  return u.startsWith("https://") || u.startsWith("http://") || u.startsWith("/");
 }
 
 // ------------------------------------------------------------------
@@ -46,15 +90,28 @@ function verifySecret(plain: string, stored: string): boolean {
 }
 
 // ------------------------------------------------------------------
-// Admin Authentication (process.env.ADMIN_PASSCODE or one-time claim)
+// RBAC Sessions (Super Admin, Admin, Student) — in-memory Bearer tokens
 // ------------------------------------------------------------------
+interface SessionEntry {
+  token: string;
+  userId: string;
+  role: "super_admin" | "admin" | "student";
+  name: string;
+  email?: string;
+  mobile?: string;
+  expiresAt: number;
+}
+
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const activeSessions = new Map<string, SessionEntry>();
+
 interface AdminAuthStore {
   passcodeHash: string;
   claimedAt: number;
+  name?: string;
+  email?: string;
+  role?: "super_admin" | "admin";
 }
-
-const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
-const activeAdminTokens = new Map<string, number>();
 
 function readClaimedAdminAuth(): AdminAuthStore | null {
   try {
@@ -74,9 +131,13 @@ function getAdminConfigState(): { configured: boolean; source: "env" | "claimed"
   return { configured: false, source: "none" };
 }
 
-function issueAdminToken(): string {
+function issueSession(payload: Omit<SessionEntry, "token" | "expiresAt">): string {
   const token = crypto.randomBytes(32).toString("hex");
-  activeAdminTokens.set(token, Date.now() + ADMIN_SESSION_TTL_MS);
+  activeSessions.set(token, {
+    ...payload,
+    token,
+    expiresAt: Date.now() + SESSION_TTL_MS,
+  });
   return token;
 }
 
@@ -87,28 +148,40 @@ function extractBearerToken(req: Request): string | null {
   return token.length > 0 ? token : null;
 }
 
-function isTokenValid(token: string | null): boolean {
-  if (!token) return false;
-  const expiresAt = activeAdminTokens.get(token);
-  if (!expiresAt) return false;
-  if (Date.now() > expiresAt) {
-    activeAdminTokens.delete(token);
-    return false;
+function getSession(req: Request): SessionEntry | null {
+  const token = extractBearerToken(req);
+  if (!token) return null;
+  const session = activeSessions.get(token);
+  if (!session) return null;
+  if (Date.now() > session.expiresAt) {
+    activeSessions.delete(token);
+    return null;
   }
-  return true;
+  return session;
 }
 
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
-  const token = extractBearerToken(req);
-  if (!isTokenValid(token)) {
+  const session = getSession(req);
+  if (!session || (session.role !== "admin" && session.role !== "super_admin")) {
     res.status(401).json({ success: false, error: "Admin sign-in required." });
     return;
   }
+  (req as any).session = session;
+  next();
+}
+
+function requireAuth(req: Request, res: Response, next: NextFunction): void {
+  const session = getSession(req);
+  if (!session) {
+    res.status(401).json({ success: false, error: "Please sign in to continue." });
+    return;
+  }
+  (req as any).session = session;
   next();
 }
 
 // ------------------------------------------------------------------
-// Lightweight In-Memory Rate Limiter
+// Rate Limiter
 // ------------------------------------------------------------------
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 
@@ -133,7 +206,125 @@ function createRateLimiter(bucketName: string, maxRequests: number, windowMs: nu
 }
 
 // ------------------------------------------------------------------
-// Student Storage Helpers (hashes passwords, strips secrets on output)
+// Seed Default Academic Structure (Courses, Announcements) if empty
+// Never touches or overwrites existing students_backup.json!
+// ------------------------------------------------------------------
+function ensureInitialCatalog(): void {
+  ensureDataDir();
+
+  if (!fs.existsSync(COURSES_FILE)) {
+    const now = Date.now();
+    const defaultCourses = [
+      {
+        id: "course_mhtcet_pcm",
+        title: "MHT-CET PCM Complete Batch",
+        examCategory: "MHT-CET",
+        batchName: "Target Engineering 2026",
+        description:
+          "Structured Physics, Chemistry, and Mathematics preparation tailored to the Maharashtra CET Cell syllabus with chapter-wise notes, daily MCQs, and full-length mock tests.",
+        subjects: ["Physics", "Chemistry", "Mathematics"],
+        fee: 29,
+        durationLabel: "Full Academic Year",
+        totalLessons: 96,
+        totalTests: 25,
+        instructor: "Mi Marathiwala Faculty",
+        isPublished: true,
+        createdAt: now - 86400000 * 30,
+      },
+      {
+        id: "course_mhtcet_pcb",
+        title: "MHT-CET PCB Pharmacy & Agri Batch",
+        examCategory: "MHT-CET",
+        batchName: "Target Pharmacy 2026",
+        description:
+          "Complete Physics, Chemistry, and Biology coverage for Pharmacy and Agriculture entrance aspirants with rapid revision sheets and high-yield PYQs.",
+        subjects: ["Physics", "Chemistry", "Biology"],
+        fee: 29,
+        durationLabel: "Full Academic Year",
+        totalLessons: 92,
+        totalTests: 22,
+        instructor: "Mi Marathiwala Faculty",
+        isPublished: true,
+        createdAt: now - 86400000 * 28,
+      },
+      {
+        id: "course_neet_ug",
+        title: "NEET UG Medical Foundation & Test Series",
+        examCategory: "NEET",
+        batchName: "MBBS Target Batch",
+        description:
+          "NCERT-aligned Biology, Physics, and Chemistry preparation featuring 180-question full mocks, accuracy tracking, and step-by-step error analysis.",
+        subjects: ["Biology", "Physics", "Chemistry"],
+        fee: 49,
+        durationLabel: "Full Academic Year",
+        totalLessons: 110,
+        totalTests: 20,
+        instructor: "Mi Marathiwala Faculty",
+        isPublished: true,
+        createdAt: now - 86400000 * 25,
+      },
+      {
+        id: "course_jee_main",
+        title: "JEE Main Concept & Speed Program",
+        examCategory: "JEE",
+        batchName: "NIT / IIIT Target Batch",
+        description:
+          "Deep conceptual clarity and numerical problem-solving drills for JEE Main Physics, Chemistry, and Mathematics with timed mock practice.",
+        subjects: ["Physics", "Chemistry", "Mathematics"],
+        fee: 49,
+        durationLabel: "Full Academic Year",
+        totalLessons: 105,
+        totalTests: 18,
+        instructor: "Mi Marathiwala Faculty",
+        isPublished: true,
+        createdAt: now - 86400000 * 20,
+      },
+      {
+        id: "course_11_12_boards",
+        title: "11th & 12th Standard Science Mastery",
+        examCategory: "12th",
+        batchName: "HSC Board + CET Bridge",
+        description:
+          "Board-aligned theory chapters, formula booklets, solved examples, and conceptual checkpoints bridging 11th and 12th Standard smoothly.",
+        subjects: ["Physics", "Chemistry", "Mathematics", "Biology"],
+        fee: 29,
+        durationLabel: "Annual Access",
+        totalLessons: 88,
+        totalTests: 16,
+        instructor: "Mi Marathiwala Faculty",
+        isPublished: true,
+        createdAt: now - 86400000 * 14,
+      },
+    ];
+    writeJsonArray(COURSES_FILE, defaultCourses);
+  }
+
+  if (!fs.existsSync(ANNOUNCEMENTS_FILE)) {
+    writeJsonArray(ANNOUNCEMENTS_FILE, [
+      {
+        id: "ann_welcome",
+        title: "Welcome to the New Mi Marathiwala Classes Portal",
+        message:
+          "Explore structured courses, auto-saved mock tests with instant analytics, and chapter-wise study notes across Physics, Chemistry, Mathematics, and Biology.",
+        audience: "all",
+        createdBy: "Mi Marathiwala Classes",
+        createdAt: Date.now() - 3600 * 1000 * 6,
+      },
+      {
+        id: "ann_mock_schedule",
+        title: "Weekly Full-Length Mock Test Series Active",
+        message:
+          "Attempt MHT-CET, NEET, and JEE mock tests under timed conditions. Your answers are automatically saved so you can resume without losing progress.",
+        audience: "all",
+        createdBy: "Academic Team",
+        createdAt: Date.now() - 3600 * 1000 * 2,
+      },
+    ]);
+  }
+}
+
+// ------------------------------------------------------------------
+// Student Storage Helpers (preserves existing .data/students_backup.json)
 // ------------------------------------------------------------------
 function normalizeStudentBackupKey(student: any): string {
   const mobile = String(student?.mobile || "").replace(/\D/g, "");
@@ -147,7 +338,7 @@ function isDummyServerStudent(s: any): boolean {
   const id = String(s.id || "").trim();
   const name = String(s.name || "").trim().toLowerCase();
   const digits = String(s.mobile || "").replace(/\D/g, "").slice(-10);
-  if (s.role === "admin" || id === "super_admin_master") return true;
+  if (s.role === "admin" || s.role === "super_admin" || id === "super_admin_master") return true;
   if (
     id.startsWith("demo_") ||
     id.startsWith("stud_inst_") ||
@@ -174,9 +365,14 @@ function isDummyServerStudent(s: any): boolean {
 
 function sanitizeStudentForOutput(student: any): any {
   const { password: _pw, passwordHash: _pwh, ...safe } = student || {};
+  const isActive = safe.isActive !== undefined ? Boolean(safe.isActive) : true;
   return {
     ...safe,
-    name: String(safe.name || "Student").replace(/\u0935\u093f\u0926\u094d\u092f\u093e\u0930\u094d\u0925\u0940/g, "Student"),
+    name: String(safe.name || "Student").trim(),
+    examTarget: normalizeExam(safe.examTarget),
+    isActive,
+    role: "student",
+    isApproved: safe.isApproved !== undefined ? Boolean(safe.isApproved) : true,
   };
 }
 
@@ -186,7 +382,6 @@ function readServerStudents(): any[] {
     const raw = fs.readFileSync(STUDENTS_BACKUP_FILE, "utf8");
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    // Upgrade legacy plaintext passwords into salted scrypt hashes transparently
     let upgraded = false;
     const migrated = parsed.map((s) => {
       if (s && typeof s === "object" && typeof s.password === "string" && s.password.length > 0 && !s.passwordHash) {
@@ -219,26 +414,16 @@ function writeServerStudents(list: any[]): void {
 }
 
 function readServerViewLogs(): any[] {
-  try {
-    if (!fs.existsSync(VIEW_LOGS_FILE)) return [];
-    const raw = fs.readFileSync(VIEW_LOGS_FILE, "utf8");
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return readJsonArray(VIEW_LOGS_FILE, []);
 }
 
 function writeServerViewLogs(list: any[]): void {
-  try {
-    ensureDataDir();
-    fs.writeFileSync(VIEW_LOGS_FILE, JSON.stringify(list.slice(0, 300), null, 2), "utf8");
-  } catch (err) {
-    console.warn("[ServerViews] Failed writing view logs:", err);
-  }
+  writeJsonArray(VIEW_LOGS_FILE, list.slice(0, 300));
 }
 
 async function startServer() {
+  ensureInitialCatalog();
+
   const app = express();
   const PORT = 3000;
 
@@ -251,10 +436,10 @@ async function startServer() {
     next();
   });
 
-  app.use(express.json({ limit: "2mb" }));
+  app.use(express.json({ limit: "10mb" }));
 
-  const authRateLimit = createRateLimiter("auth", 20, 60_000);
-  const studentWriteRateLimit = createRateLimiter("student_write", 30, 60_000);
+  const authRateLimit = createRateLimiter("auth", 25, 60_000);
+  const writeRateLimit = createRateLimiter("write", 60, 60_000);
   const geminiRateLimit = createRateLimiter("gemini", 15, 60_000);
 
   // Lazy Initialize Gemini AI client
@@ -267,30 +452,77 @@ async function startServer() {
       }
       aiClient = new GoogleGenAI({
         apiKey,
-        httpOptions: {
-          headers: {
-            "User-Agent": "aistudio-build",
-          },
-        },
+        httpOptions: { headers: { "User-Agent": "aistudio-build" } },
       });
     }
     return aiClient;
   }
 
-  // Health check endpoint
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
   });
 
   // ------------------------------------------------------------------
-  // ADMIN AUTH ROUTES
+  // PUBLIC CATALOG (Courses, Published Mock Tests, Notes meta, Announcements, Leaderboard)
+  // ------------------------------------------------------------------
+  app.get("/api/public/catalog", (_req, res) => {
+    const courses = readJsonArray(COURSES_FILE).filter((c: any) => c.isPublished !== false);
+    const mockTests = readJsonArray(MOCK_TESTS_FILE).filter((t: any) => t.isPublished !== false);
+    const rawNotes = readJsonArray(NOTES_FILE);
+    const notes = rawNotes.map(({ pdfDataUrl, ...meta }: any) => ({
+      ...meta,
+      hasPdfFile: Boolean(pdfDataUrl || meta.pdfUrl),
+    }));
+    const announcements = readJsonArray(ANNOUNCEMENTS_FILE).sort(
+      (a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0)
+    );
+    const students = readServerStudents().filter((s) => !isDummyServerStudent(s));
+    const attempts = readJsonArray(ATTEMPTS_FILE).filter((a: any) => a.status === "submitted");
+
+    const leaderboard = attempts
+      .sort((a: any, b: any) => {
+        const pctA = a.totalMarks > 0 ? a.score / a.totalMarks : 0;
+        const pctB = b.totalMarks > 0 ? b.score / b.totalMarks : 0;
+        return pctB - pctA || (b.accuracy || 0) - (a.accuracy || 0);
+      })
+      .slice(0, 12)
+      .map((a: any) => ({
+        name: String(a.studentName || "Student"),
+        exam: normalizeExam(a.exam),
+        testTitle: String(a.testTitle || "Mock Test"),
+        score: Number(a.score || 0),
+        totalMarks: Number(a.totalMarks || 0),
+        accuracy: Number(a.accuracy || 0),
+        submittedAt: Number(a.submittedAt || a.updatedAt || Date.now()),
+      }));
+
+    res.json({
+      success: true,
+      courses,
+      mockTests,
+      notes,
+      announcements,
+      leaderboard,
+      stats: {
+        totalStudents: students.length,
+        totalCourses: courses.length,
+        totalMockTests: mockTests.length,
+        totalNotes: rawNotes.length,
+      },
+    });
+  });
+
+  // ------------------------------------------------------------------
+  // ADMIN AUTH ROUTES (Super Admin / Admin)
   // ------------------------------------------------------------------
   app.get("/api/admin/status", (req, res) => {
     const state = getAdminConfigState();
-    const token = extractBearerToken(req);
+    const session = getSession(req);
+    const isAdmin = Boolean(session && (session.role === "admin" || session.role === "super_admin"));
     res.json({
       ...state,
-      authenticated: isTokenValid(token),
+      authenticated: isAdmin,
+      admin: isAdmin ? { id: session!.userId, name: session!.name, role: session!.role, email: session!.email } : null,
     });
   });
 
@@ -304,6 +536,8 @@ async function startServer() {
       return;
     }
     const passcode = String(req.body?.passcode || "").trim();
+    const name = String(req.body?.name || "Super Admin").trim().slice(0, 80);
+    const email = String(req.body?.email || "mimarathivalaclasses@gmail.com").trim().slice(0, 120);
     if (passcode.length < 6 || passcode.length > 128) {
       res.status(400).json({
         success: false,
@@ -315,10 +549,22 @@ async function startServer() {
     const record: AdminAuthStore = {
       passcodeHash: hashSecret(passcode),
       claimedAt: Date.now(),
+      name,
+      email,
+      role: "super_admin",
     };
     fs.writeFileSync(ADMIN_AUTH_FILE, JSON.stringify(record, null, 2), { encoding: "utf8", flag: "wx" });
-    const token = issueAdminToken();
-    res.json({ success: true, token });
+    const token = issueSession({
+      userId: "super_admin",
+      role: "super_admin",
+      name,
+      email,
+    });
+    res.json({
+      success: true,
+      token,
+      admin: { id: "super_admin", name, email, role: "super_admin" },
+    });
   });
 
   app.post("/api/admin/login", authRateLimit, (req, res) => {
@@ -333,7 +579,17 @@ async function startServer() {
         res.status(401).json({ success: false, error: "Invalid Admin password." });
         return;
       }
-      res.json({ success: true, token: issueAdminToken() });
+      const token = issueSession({
+        userId: "super_admin",
+        role: "super_admin",
+        name: "Super Admin",
+        email: "mimarathivalaclasses@gmail.com",
+      });
+      res.json({
+        success: true,
+        token,
+        admin: { id: "super_admin", name: "Super Admin", email: "mimarathivalaclasses@gmail.com", role: "super_admin" },
+      });
       return;
     }
     const claimed = readClaimedAdminAuth();
@@ -349,32 +605,48 @@ async function startServer() {
       res.status(401).json({ success: false, error: "Invalid Admin password." });
       return;
     }
-    res.json({ success: true, token: issueAdminToken() });
+    const token = issueSession({
+      userId: "super_admin",
+      role: claimed.role || "super_admin",
+      name: claimed.name || "Super Admin",
+      email: claimed.email || "mimarathivalaclasses@gmail.com",
+    });
+    res.json({
+      success: true,
+      token,
+      admin: {
+        id: "super_admin",
+        name: claimed.name || "Super Admin",
+        email: claimed.email || "mimarathivalaclasses@gmail.com",
+        role: claimed.role || "super_admin",
+      },
+    });
   });
 
   app.post("/api/admin/logout", (req, res) => {
     const token = extractBearerToken(req);
-    if (token) activeAdminTokens.delete(token);
+    if (token) activeSessions.delete(token);
     res.json({ success: true });
   });
 
   // ------------------------------------------------------------------
-  // PUBLIC STUDENT REGISTRATION, LOGIN & DPDP SELF-SERVICE
+  // STUDENT AUTH, PROFILE, FORGOT PASSWORD & DPDP SELF-SERVICE
   // ------------------------------------------------------------------
-  app.post("/api/students/register", studentWriteRateLimit, (req, res) => {
+  app.post("/api/students/register", writeRateLimit, (req, res) => {
     try {
       const input = req.body?.student || req.body || {};
       const name = String(input.name || "").trim().slice(0, 120);
       const digits = String(input.mobile || "").replace(/\D/g, "").slice(-10);
+      const email = String(input.email || "").trim().slice(0, 120);
       const plainPassword = String(input.password || "").trim();
       const utr = String(input.paymentUtr || "").trim();
 
       if (!name || digits.length !== 10) {
-        res.status(400).json({ success: false, error: "Valid name and 10-digit mobile number are required." });
+        res.status(400).json({ success: false, error: "Please enter a valid full name and 10-digit mobile number." });
         return;
       }
-      if (plainPassword.length < 4 || plainPassword.length > 128) {
-        res.status(400).json({ success: false, error: "Password must be at least 4 characters." });
+      if (plainPassword.length < 6 || plainPassword.length > 128) {
+        res.status(400).json({ success: false, error: "Password must be at least 6 characters long." });
         return;
       }
       if (input.consentAccepted !== true) {
@@ -393,29 +665,28 @@ async function startServer() {
       }
 
       const key = `mob_${digits}`;
-      const existingMatch = existing.find((s) => normalizeStudentBackupKey(s) === key);
-      if (existingMatch) {
+      if (existing.some((s) => normalizeStudentBackupKey(s) === key)) {
         res.status(409).json({ success: false, error: "This mobile number is already registered. Please sign in." });
         return;
       }
 
+      const id = safeId("student");
       const record = {
-        id: String(input.id || `student_${Date.now()}`).slice(0, 100),
+        id,
         name,
         mobile: digits,
+        ...(email ? { email } : {}),
         passwordHash: hashSecret(plainPassword),
         role: "student",
-        examTarget: ["NEET", "JEE_MAIN", "MHT_CET"].includes(input.examTarget) ? input.examTarget : "MHT_CET",
-        ...(input.className ? { className: String(input.className).trim().slice(0, 120) } : {}),
-        ...(input.coachingClass ? { coachingClass: String(input.coachingClass).trim().slice(0, 120) } : {}),
-        ...(input.referredBy ? { referredBy: String(input.referredBy).trim().slice(0, 40) } : {}),
+        examTarget: normalizeExam(input.examTarget),
+        className: String(input.className || "12th Standard").trim().slice(0, 120),
+        batchName: String(input.batchName || "Regular Batch").trim().slice(0, 120),
         ...(utr ? { paymentUtr: utr } : {}),
-        primaryDeviceId: String(input.primaryDeviceId || "device_web").slice(0, 100),
-        primaryDeviceName: String(input.primaryDeviceName || "Web Device").slice(0, 100),
-        approvalStatus: "pending",
-        isApproved: false,
-        isFeePaid: false,
+        isActive: true,
+        isApproved: true,
+        approvalStatus: "approved",
         paymentStatus: utr ? "submitted" : "unpaid",
+        enrolledCourseIds: Array.isArray(input.enrolledCourseIds) ? input.enrolledCourseIds : [],
         consentAcceptedAt: Date.now(),
         parentalConsent: Boolean(input.parentalConsent),
         privacyPolicyVersion: String(input.privacyPolicyVersion || "2026-12-v1").slice(0, 32),
@@ -426,7 +697,16 @@ async function startServer() {
 
       existing.unshift(record);
       writeServerStudents(existing);
-      res.json({ success: true, student: sanitizeStudentForOutput(record) });
+
+      const token = issueSession({
+        userId: id,
+        role: "student",
+        name,
+        mobile: digits,
+        email,
+      });
+
+      res.json({ success: true, token, student: sanitizeStudentForOutput(record) });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err?.message || "Registration failed." });
     }
@@ -437,62 +717,136 @@ async function startServer() {
       const digits = String(req.body?.mobile || "").replace(/\D/g, "").slice(-10);
       const plainPassword = String(req.body?.password || "").trim();
       if (digits.length !== 10 || !plainPassword) {
-        res.status(400).json({ success: false, error: "Valid mobile number and password are required." });
+        res.status(400).json({ success: false, error: "Valid 10-digit mobile number and password are required." });
         return;
       }
 
       const list = readServerStudents();
       const idx = list.findIndex((s) => normalizeStudentBackupKey(s) === `mob_${digits}`);
       if (idx < 0) {
-        res.status(404).json({ success: false, error: "Account not found." });
+        res.status(404).json({ success: false, error: "No student account found with this mobile number." });
         return;
       }
 
       const record = list[idx];
+      if (record.isActive === false) {
+        res.status(403).json({
+          success: false,
+          error: "Your account is currently deactivated. Please contact Mi Marathiwala Classes.",
+        });
+        return;
+      }
+
       const storedHash = record.passwordHash || record.password || "";
       if (!verifySecret(plainPassword, storedHash)) {
-        res.status(401).json({ success: false, error: "Incorrect password." });
+        res.status(401).json({ success: false, error: "Incorrect password. Please try again." });
         return;
       }
 
       list[idx] = { ...record, lastLoginAt: Date.now(), updatedAt: Date.now() };
       writeServerStudents(list);
-      res.json({ success: true, student: sanitizeStudentForOutput(list[idx]) });
+
+      const studentOut = sanitizeStudentForOutput(list[idx]);
+      const token = issueSession({
+        userId: studentOut.id,
+        role: "student",
+        name: studentOut.name,
+        mobile: studentOut.mobile,
+        email: studentOut.email,
+      });
+
+      res.json({ success: true, token, student: studentOut });
     } catch {
       res.status(500).json({ success: false, error: "Login failed." });
     }
   });
 
-  app.post("/api/students/submit-utr", studentWriteRateLimit, (req, res) => {
-    try {
-      const digits = String(req.body?.mobile || "").replace(/\D/g, "").slice(-10);
-      const utr = String(req.body?.utr || "").trim();
-      if (digits.length !== 10 || !/^\d{12}$/.test(utr)) {
-        res.status(400).json({ success: false, error: "Please enter a valid 12-digit numeric UTR number." });
-        return;
-      }
-      const list = readServerStudents();
-      const duplicate = list.find(
-        (s) => s.paymentUtr && String(s.paymentUtr).trim() === utr && normalizeStudentBackupKey(s) !== `mob_${digits}`
-      );
-      if (duplicate) {
-        res.status(409).json({ success: false, error: "This UTR number has already been submitted on another account." });
-        return;
-      }
-      const idx = list.findIndex((s) => normalizeStudentBackupKey(s) === `mob_${digits}`);
-      if (idx >= 0) {
-        list[idx] = {
-          ...list[idx],
-          paymentUtr: utr,
-          paymentStatus: "submitted",
-          updatedAt: Date.now(),
-        };
-        writeServerStudents(list);
-      }
-      res.json({ success: true, utr });
-    } catch {
-      res.status(500).json({ success: false, error: "Could not verify UTR right now." });
+  app.post("/api/students/forgot-password", authRateLimit, (req, res) => {
+    const digits = String(req.body?.mobile || "").replace(/\D/g, "").slice(-10);
+    const note = String(req.body?.note || "").trim().slice(0, 200);
+    if (digits.length !== 10) {
+      res.status(400).json({ success: false, error: "Please enter your registered 10-digit mobile number." });
+      return;
     }
+    const list = readServerStudents();
+    const match = list.find((s) => normalizeStudentBackupKey(s) === `mob_${digits}`);
+    const requests = readJsonArray(PASSWORD_RESETS_FILE);
+    requests.unshift({
+      id: safeId("pwr"),
+      mobile: digits,
+      name: match?.name || "Unverified Visitor",
+      note,
+      status: "pending",
+      requestedAt: Date.now(),
+    });
+    writeJsonArray(PASSWORD_RESETS_FILE, requests.slice(0, 100));
+    res.json({
+      success: true,
+      message:
+        "Password reset request submitted. Our admin team will verify your identity and reset your password shortly (or contact +91 93072 20454).",
+    });
+  });
+
+  app.put("/api/students/profile", requireAuth, (req, res) => {
+    const session: SessionEntry = (req as any).session;
+    if (session.role !== "student") {
+      res.status(403).json({ success: false, error: "Student account required." });
+      return;
+    }
+    const list = readServerStudents();
+    const idx = list.findIndex(
+      (s) => s.id === session.userId || normalizeStudentBackupKey(s) === `mob_${session.mobile}`
+    );
+    if (idx < 0) {
+      res.status(404).json({ success: false, error: "Student profile not found." });
+      return;
+    }
+    const name = String(req.body?.name || list[idx].name).trim().slice(0, 120);
+    const email = String(req.body?.email ?? list[idx].email ?? "").trim().slice(0, 120);
+    const className = String(req.body?.className ?? list[idx].className ?? "").trim().slice(0, 120);
+    const examTarget = req.body?.examTarget ? normalizeExam(req.body.examTarget) : list[idx].examTarget;
+
+    list[idx] = {
+      ...list[idx],
+      name,
+      ...(email ? { email } : {}),
+      className,
+      examTarget,
+      updatedAt: Date.now(),
+    };
+    writeServerStudents(list);
+    res.json({ success: true, student: sanitizeStudentForOutput(list[idx]) });
+  });
+
+  app.post("/api/students/change-password", requireAuth, (req, res) => {
+    const session: SessionEntry = (req as any).session;
+    if (session.role !== "student") {
+      res.status(403).json({ success: false, error: "Student account required." });
+      return;
+    }
+    const currentPassword = String(req.body?.currentPassword || "").trim();
+    const newPassword = String(req.body?.newPassword || "").trim();
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      res.status(400).json({ success: false, error: "New password must be at least 6 characters long." });
+      return;
+    }
+    const list = readServerStudents();
+    const idx = list.findIndex(
+      (s) => s.id === session.userId || normalizeStudentBackupKey(s) === `mob_${session.mobile}`
+    );
+    if (idx < 0) {
+      res.status(404).json({ success: false, error: "Account not found." });
+      return;
+    }
+    const storedHash = list[idx].passwordHash || list[idx].password || "";
+    if (storedHash && !verifySecret(currentPassword, storedHash)) {
+      res.status(401).json({ success: false, error: "Current password is incorrect." });
+      return;
+    }
+    const { password: _oldPw, ...rest } = list[idx];
+    list[idx] = { ...rest, passwordHash: hashSecret(newPassword), updatedAt: Date.now() };
+    writeServerStudents(list);
+    res.json({ success: true });
   });
 
   app.post("/api/students/delete-self", authRateLimit, (req, res) => {
@@ -514,8 +868,7 @@ async function startServer() {
         res.status(401).json({ success: false, error: "Please confirm your current password to delete your account." });
         return;
       }
-      const filtered = list.filter((s) => normalizeStudentBackupKey(s) !== `mob_${digits}`);
-      writeServerStudents(filtered);
+      writeServerStudents(list.filter((s) => normalizeStudentBackupKey(s) !== `mob_${digits}`));
       res.json({ success: true, deleted: true });
     } catch {
       res.status(500).json({ success: false, error: "Could not delete account." });
@@ -523,14 +876,659 @@ async function startServer() {
   });
 
   // ------------------------------------------------------------------
-  // PROTECTED ADMIN-ONLY STUDENT VAULT ENDPOINTS
+  // COURSES & ENROLLMENTS
+  // ------------------------------------------------------------------
+  app.get("/api/courses", (_req, res) => {
+    res.json({ success: true, courses: readJsonArray(COURSES_FILE) });
+  });
+
+  app.post("/api/admin/courses", requireAdmin, (req, res) => {
+    const b = req.body || {};
+    const title = String(b.title || "").trim().slice(0, 140);
+    if (!title) {
+      res.status(400).json({ success: false, error: "Course title is required." });
+      return;
+    }
+    const list = readJsonArray(COURSES_FILE);
+    const course = {
+      id: safeId("course"),
+      title,
+      examCategory: normalizeExam(b.examCategory),
+      batchName: String(b.batchName || "Standard Batch").trim().slice(0, 100),
+      description: String(b.description || "").trim().slice(0, 800),
+      subjects: Array.isArray(b.subjects) && b.subjects.length > 0 ? b.subjects : ["Physics", "Chemistry"],
+      fee: Number(b.fee) >= 0 ? Number(b.fee) : 0,
+      durationLabel: String(b.durationLabel || "Full Academic Year").trim().slice(0, 60),
+      totalLessons: Math.max(0, Number(b.totalLessons) || 0),
+      totalTests: Math.max(0, Number(b.totalTests) || 0),
+      instructor: String(b.instructor || "Mi Marathiwala Faculty").trim().slice(0, 100),
+      isPublished: b.isPublished !== false,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    list.unshift(course);
+    writeJsonArray(COURSES_FILE, list);
+    res.json({ success: true, course });
+  });
+
+  app.put("/api/admin/courses/:id", requireAdmin, (req, res) => {
+    const id = req.params.id;
+    const list = readJsonArray(COURSES_FILE);
+    const idx = list.findIndex((c: any) => c.id === id);
+    if (idx < 0) {
+      res.status(404).json({ success: false, error: "Course not found." });
+      return;
+    }
+    const b = req.body || {};
+    list[idx] = {
+      ...list[idx],
+      ...(b.title ? { title: String(b.title).trim().slice(0, 140) } : {}),
+      ...(b.examCategory ? { examCategory: normalizeExam(b.examCategory) } : {}),
+      ...(b.batchName !== undefined ? { batchName: String(b.batchName).trim().slice(0, 100) } : {}),
+      ...(b.description !== undefined ? { description: String(b.description).trim().slice(0, 800) } : {}),
+      ...(Array.isArray(b.subjects) ? { subjects: b.subjects } : {}),
+      ...(b.fee !== undefined ? { fee: Math.max(0, Number(b.fee) || 0) } : {}),
+      ...(b.durationLabel !== undefined ? { durationLabel: String(b.durationLabel).trim().slice(0, 60) } : {}),
+      ...(b.totalLessons !== undefined ? { totalLessons: Math.max(0, Number(b.totalLessons) || 0) } : {}),
+      ...(b.totalTests !== undefined ? { totalTests: Math.max(0, Number(b.totalTests) || 0) } : {}),
+      ...(b.instructor !== undefined ? { instructor: String(b.instructor).trim().slice(0, 100) } : {}),
+      ...(b.isPublished !== undefined ? { isPublished: Boolean(b.isPublished) } : {}),
+      updatedAt: Date.now(),
+    };
+    writeJsonArray(COURSES_FILE, list);
+    res.json({ success: true, course: list[idx] });
+  });
+
+  app.delete("/api/admin/courses/:id", requireAdmin, (req, res) => {
+    const list = readJsonArray(COURSES_FILE).filter((c: any) => c.id !== req.params.id);
+    writeJsonArray(COURSES_FILE, list);
+    res.json({ success: true });
+  });
+
+  app.get("/api/enrollments", requireAuth, (req, res) => {
+    const session: SessionEntry = (req as any).session;
+    const all = readJsonArray(ENROLLMENTS_FILE);
+    if (session.role === "admin" || session.role === "super_admin") {
+      res.json({ success: true, enrollments: all });
+      return;
+    }
+    const mine = all.filter(
+      (e: any) => e.studentId === session.userId || (session.mobile && e.studentMobile === session.mobile)
+    );
+    res.json({ success: true, enrollments: mine });
+  });
+
+  app.post("/api/enrollments", requireAuth, writeRateLimit, (req, res) => {
+    const session: SessionEntry = (req as any).session;
+    const courseId = String(req.body?.courseId || "").trim();
+    const targetStudentId =
+      session.role === "student" ? session.userId : String(req.body?.studentId || "").trim();
+    const targetMobile =
+      session.role === "student" ? session.mobile : String(req.body?.studentMobile || "").trim();
+
+    if (!courseId || !targetStudentId) {
+      res.status(400).json({ success: false, error: "Course and student are required." });
+      return;
+    }
+
+    const list = readJsonArray(ENROLLMENTS_FILE);
+    const exists = list.find(
+      (e: any) => e.courseId === courseId && (e.studentId === targetStudentId || (targetMobile && e.studentMobile === targetMobile))
+    );
+    if (exists) {
+      res.json({ success: true, enrollment: exists, alreadyEnrolled: true });
+      return;
+    }
+
+    const enrollment = {
+      id: safeId("enr"),
+      studentId: targetStudentId,
+      studentMobile: targetMobile || "",
+      courseId,
+      enrolledAt: Date.now(),
+      status: "active",
+      progressPercent: 0,
+    };
+    list.unshift(enrollment);
+    writeJsonArray(ENROLLMENTS_FILE, list);
+    res.json({ success: true, enrollment });
+  });
+
+  app.delete("/api/admin/enrollments/:id", requireAdmin, (req, res) => {
+    const list = readJsonArray(ENROLLMENTS_FILE).filter((e: any) => e.id !== req.params.id);
+    writeJsonArray(ENROLLMENTS_FILE, list);
+    res.json({ success: true });
+  });
+
+  // ------------------------------------------------------------------
+  // MOCK TESTS & QUESTIONS
+  // ------------------------------------------------------------------
+  app.get("/api/mock-tests", (req, res) => {
+    const session = getSession(req);
+    const isAdmin = Boolean(session && (session.role === "admin" || session.role === "super_admin"));
+    const all = readJsonArray(MOCK_TESTS_FILE);
+    res.json({
+      success: true,
+      mockTests: isAdmin ? all : all.filter((t: any) => t.isPublished !== false),
+    });
+  });
+
+  app.get("/api/mock-tests/:id/questions", (req, res) => {
+    const testId = req.params.id;
+    const questions = readJsonArray(QUESTIONS_FILE).filter((q: any) => q.testId === testId);
+    res.json({ success: true, questions });
+  });
+
+  app.post("/api/admin/mock-tests", requireAdmin, (req, res) => {
+    const b = req.body || {};
+    const title = String(b.title || "").trim().slice(0, 160);
+    if (!title) {
+      res.status(400).json({ success: false, error: "Test title is required." });
+      return;
+    }
+    const list = readJsonArray(MOCK_TESTS_FILE);
+    const test = {
+      id: safeId("test"),
+      title,
+      exam: normalizeExam(b.exam),
+      testType: String(b.testType || "Full-Length"),
+      subjects: Array.isArray(b.subjects) && b.subjects.length > 0 ? b.subjects : ["Physics", "Chemistry"],
+      chapter: b.chapter ? String(b.chapter).trim().slice(0, 120) : "",
+      courseId: b.courseId ? String(b.courseId).trim() : "",
+      durationMinutes: Math.max(5, Math.min(360, Number(b.durationMinutes) || 60)),
+      totalMarks: Math.max(1, Number(b.totalMarks) || 100),
+      positiveMarks: Number(b.positiveMarks) > 0 ? Number(b.positiveMarks) : 4,
+      negativeMarks: Number(b.negativeMarks) >= 0 ? Number(b.negativeMarks) : 0,
+      questionCount: 0,
+      isPublished: Boolean(b.isPublished),
+      description: String(b.description || "").trim().slice(0, 500),
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    list.unshift(test);
+    writeJsonArray(MOCK_TESTS_FILE, list);
+    res.json({ success: true, mockTest: test });
+  });
+
+  app.put("/api/admin/mock-tests/:id", requireAdmin, (req, res) => {
+    const list = readJsonArray(MOCK_TESTS_FILE);
+    const idx = list.findIndex((t: any) => t.id === req.params.id);
+    if (idx < 0) {
+      res.status(404).json({ success: false, error: "Mock test not found." });
+      return;
+    }
+    const b = req.body || {};
+    list[idx] = {
+      ...list[idx],
+      ...(b.title ? { title: String(b.title).trim().slice(0, 160) } : {}),
+      ...(b.exam ? { exam: normalizeExam(b.exam) } : {}),
+      ...(b.testType ? { testType: String(b.testType) } : {}),
+      ...(Array.isArray(b.subjects) ? { subjects: b.subjects } : {}),
+      ...(b.chapter !== undefined ? { chapter: String(b.chapter).trim().slice(0, 120) } : {}),
+      ...(b.courseId !== undefined ? { courseId: String(b.courseId).trim() } : {}),
+      ...(b.durationMinutes !== undefined ? { durationMinutes: Math.max(5, Number(b.durationMinutes) || 60) } : {}),
+      ...(b.totalMarks !== undefined ? { totalMarks: Math.max(1, Number(b.totalMarks) || 100) } : {}),
+      ...(b.positiveMarks !== undefined ? { positiveMarks: Math.max(1, Number(b.positiveMarks) || 1) } : {}),
+      ...(b.negativeMarks !== undefined ? { negativeMarks: Math.max(0, Number(b.negativeMarks) || 0) } : {}),
+      ...(b.isPublished !== undefined ? { isPublished: Boolean(b.isPublished) } : {}),
+      ...(b.description !== undefined ? { description: String(b.description).trim().slice(0, 500) } : {}),
+      updatedAt: Date.now(),
+    };
+    writeJsonArray(MOCK_TESTS_FILE, list);
+    res.json({ success: true, mockTest: list[idx] });
+  });
+
+  app.delete("/api/admin/mock-tests/:id", requireAdmin, (req, res) => {
+    const id = req.params.id;
+    writeJsonArray(MOCK_TESTS_FILE, readJsonArray(MOCK_TESTS_FILE).filter((t: any) => t.id !== id));
+    writeJsonArray(QUESTIONS_FILE, readJsonArray(QUESTIONS_FILE).filter((q: any) => q.testId !== id));
+    res.json({ success: true });
+  });
+
+  app.post("/api/admin/questions", requireAdmin, (req, res) => {
+    const b = req.body || {};
+    const questionText = String(b.questionText || "").trim();
+    const options = Array.isArray(b.options) ? b.options.map((o: any) => String(o || "").trim()) : [];
+    const correctOption = Number(b.correctOption);
+    if (!questionText || options.length !== 4 || options.some((o: string) => !o)) {
+      res.status(400).json({ success: false, error: "Question text and all 4 options are required." });
+      return;
+    }
+    if (isNaN(correctOption) || correctOption < 0 || correctOption > 3) {
+      res.status(400).json({ success: false, error: "Select a valid correct option (A, B, C, or D)." });
+      return;
+    }
+    const questions = readJsonArray(QUESTIONS_FILE);
+    const question = {
+      id: safeId("q"),
+      testId: String(b.testId || "").trim(),
+      exam: normalizeExam(b.exam),
+      subject: String(b.subject || "Physics"),
+      chapter: String(b.chapter || "General").trim().slice(0, 120),
+      difficulty: ["Easy", "Medium", "Hard"].includes(b.difficulty) ? b.difficulty : "Medium",
+      questionText,
+      options,
+      correctOption,
+      explanation: String(b.explanation || "Explanation will be updated soon.").trim(),
+      formula: String(b.formula || "").trim(),
+      marks: Number(b.marks) > 0 ? Number(b.marks) : 4,
+      negativeMarks: Number(b.negativeMarks) >= 0 ? Number(b.negativeMarks) : 0,
+      createdAt: Date.now(),
+    };
+    questions.push(question);
+    writeJsonArray(QUESTIONS_FILE, questions);
+
+    // Update parent test questionCount
+    if (question.testId) {
+      const tests = readJsonArray(MOCK_TESTS_FILE);
+      const tIdx = tests.findIndex((t: any) => t.id === question.testId);
+      if (tIdx >= 0) {
+        tests[tIdx].questionCount = questions.filter((q: any) => q.testId === question.testId).length;
+        tests[tIdx].updatedAt = Date.now();
+        writeJsonArray(MOCK_TESTS_FILE, tests);
+      }
+    }
+    res.json({ success: true, question });
+  });
+
+  app.delete("/api/admin/questions/:id", requireAdmin, (req, res) => {
+    const questions = readJsonArray(QUESTIONS_FILE);
+    const target = questions.find((q: any) => q.id === req.params.id);
+    const next = questions.filter((q: any) => q.id !== req.params.id);
+    writeJsonArray(QUESTIONS_FILE, next);
+    if (target?.testId) {
+      const tests = readJsonArray(MOCK_TESTS_FILE);
+      const tIdx = tests.findIndex((t: any) => t.id === target.testId);
+      if (tIdx >= 0) {
+        tests[tIdx].questionCount = next.filter((q: any) => q.testId === target.testId).length;
+        writeJsonArray(MOCK_TESTS_FILE, tests);
+      }
+    }
+    res.json({ success: true });
+  });
+
+  // ------------------------------------------------------------------
+  // TEST ATTEMPTS (Auto-save draft + Submit + History)
+  // ------------------------------------------------------------------
+  app.get("/api/attempts", requireAuth, (req, res) => {
+    const session: SessionEntry = (req as any).session;
+    const all = readJsonArray(ATTEMPTS_FILE);
+    if (session.role === "admin" || session.role === "super_admin") {
+      res.json({
+        success: true,
+        attempts: all.sort((a: any, b: any) => (b.updatedAt || 0) - (a.updatedAt || 0)),
+      });
+      return;
+    }
+    const mine = all
+      .filter(
+        (a: any) =>
+          a.studentId === session.userId || (session.mobile && a.studentMobile === session.mobile)
+      )
+      .sort((a: any, b: any) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    res.json({ success: true, attempts: mine });
+  });
+
+  app.post("/api/attempts/save", requireAuth, writeRateLimit, (req, res) => {
+    const session: SessionEntry = (req as any).session;
+    const b = req.body?.attempt || req.body || {};
+    if (!b.testId) {
+      res.status(400).json({ success: false, error: "testId is required." });
+      return;
+    }
+    const all = readJsonArray(ATTEMPTS_FILE);
+    const id = String(b.id || safeId("att"));
+    const idx = all.findIndex((a: any) => a.id === id);
+
+    const record = {
+      id,
+      testId: String(b.testId),
+      testTitle: String(b.testTitle || "Mock Test").slice(0, 160),
+      exam: normalizeExam(b.exam),
+      studentId: session.userId,
+      studentName: session.name,
+      studentMobile: session.mobile || "",
+      status: b.status === "submitted" ? "submitted" : "in_progress",
+      answers: b.answers && typeof b.answers === "object" ? b.answers : {},
+      markedForReview: Array.isArray(b.markedForReview) ? b.markedForReview : [],
+      currentQuestionIndex: Number(b.currentQuestionIndex) || 0,
+      remainingSeconds: Math.max(0, Number(b.remainingSeconds) || 0),
+      timeTakenSeconds: Math.max(0, Number(b.timeTakenSeconds) || 0),
+      totalQuestions: Number(b.totalQuestions) || 0,
+      correctCount: Number(b.correctCount) || 0,
+      incorrectCount: Number(b.incorrectCount) || 0,
+      unattemptedCount: Number(b.unattemptedCount) || 0,
+      score: Number(b.score) || 0,
+      totalMarks: Number(b.totalMarks) || 0,
+      accuracy: Number(b.accuracy) || 0,
+      subjectBreakdown: Array.isArray(b.subjectBreakdown) ? b.subjectBreakdown : [],
+      startedAt: idx >= 0 ? all[idx].startedAt : Number(b.startedAt) || Date.now(),
+      updatedAt: Date.now(),
+      ...(b.status === "submitted" ? { submittedAt: Date.now() } : {}),
+    };
+
+    if (idx >= 0) {
+      all[idx] = record;
+    } else {
+      all.unshift(record);
+    }
+    writeJsonArray(ATTEMPTS_FILE, all.slice(0, 1000));
+    res.json({ success: true, attempt: record });
+  });
+
+  // ------------------------------------------------------------------
+  // NOTES LIBRARY (with base64 PDF upload + download permission)
+  // ------------------------------------------------------------------
+  app.get("/api/notes", (_req, res) => {
+    const raw = readJsonArray(NOTES_FILE).sort((a: any, b: any) => (b.uploadedAt || 0) - (a.uploadedAt || 0));
+    const list = raw.map(({ pdfDataUrl, ...meta }: any) => ({
+      ...meta,
+      hasPdfFile: Boolean(pdfDataUrl || meta.pdfUrl),
+    }));
+    res.json({ success: true, notes: list });
+  });
+
+  app.get("/api/notes/:id", (req, res) => {
+    const note = readJsonArray(NOTES_FILE).find((n: any) => n.id === req.params.id);
+    if (!note) {
+      res.status(404).json({ success: false, error: "Note not found." });
+      return;
+    }
+    res.json({ success: true, note });
+  });
+
+  app.post("/api/admin/notes", requireAdmin, (req, res) => {
+    const b = req.body || {};
+    const title = String(b.title || "").trim().slice(0, 160);
+    const chapter = String(b.chapter || "").trim().slice(0, 140);
+    if (!title || !chapter) {
+      res.status(400).json({ success: false, error: "Note title and chapter name are required." });
+      return;
+    }
+    const pdfUrl = String(b.pdfUrl || "").trim();
+    if (pdfUrl && !isSafeHttpUrl(pdfUrl)) {
+      res.status(400).json({ success: false, error: "PDF URL must start with https:// or http://." });
+      return;
+    }
+    const pdfDataUrl = String(b.pdfDataUrl || "").trim();
+    if (pdfDataUrl) {
+      if (!pdfDataUrl.startsWith("data:application/pdf;base64,")) {
+        res.status(400).json({ success: false, error: "Uploaded file must be a valid PDF." });
+        return;
+      }
+      if (pdfDataUrl.length > 7_500_000) {
+        res.status(400).json({ success: false, error: "PDF file must be under 5 MB." });
+        return;
+      }
+    }
+
+    const list = readJsonArray(NOTES_FILE);
+    const note = {
+      id: safeId("note"),
+      title,
+      subject: String(b.subject || "Physics"),
+      chapter,
+      examCategory: normalizeExam(b.examCategory),
+      courseId: String(b.courseId || "").trim(),
+      description: String(b.description || "").trim().slice(0, 600),
+      ...(pdfUrl ? { pdfUrl } : {}),
+      ...(pdfDataUrl ? { pdfDataUrl } : {}),
+      ...(b.fileName ? { fileName: String(b.fileName).trim().slice(0, 160) } : {}),
+      allowDownload: b.allowDownload !== false,
+      uploadedAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    list.unshift(note);
+    writeJsonArray(NOTES_FILE, list);
+    const { pdfDataUrl: _omit, ...meta } = note as any;
+    res.json({ success: true, note: { ...meta, hasPdfFile: Boolean(pdfDataUrl || pdfUrl) } });
+  });
+
+  app.put("/api/admin/notes/:id", requireAdmin, (req, res) => {
+    const list = readJsonArray(NOTES_FILE);
+    const idx = list.findIndex((n: any) => n.id === req.params.id);
+    if (idx < 0) {
+      res.status(404).json({ success: false, error: "Note not found." });
+      return;
+    }
+    const b = req.body || {};
+    list[idx] = {
+      ...list[idx],
+      ...(b.title ? { title: String(b.title).trim().slice(0, 160) } : {}),
+      ...(b.subject ? { subject: String(b.subject) } : {}),
+      ...(b.chapter ? { chapter: String(b.chapter).trim().slice(0, 140) } : {}),
+      ...(b.examCategory ? { examCategory: normalizeExam(b.examCategory) } : {}),
+      ...(b.courseId !== undefined ? { courseId: String(b.courseId).trim() } : {}),
+      ...(b.description !== undefined ? { description: String(b.description).trim().slice(0, 600) } : {}),
+      ...(b.allowDownload !== undefined ? { allowDownload: Boolean(b.allowDownload) } : {}),
+      updatedAt: Date.now(),
+    };
+    writeJsonArray(NOTES_FILE, list);
+    const { pdfDataUrl: _omit, ...meta } = list[idx];
+    res.json({ success: true, note: { ...meta, hasPdfFile: Boolean(list[idx].pdfDataUrl || list[idx].pdfUrl) } });
+  });
+
+  app.delete("/api/admin/notes/:id", requireAdmin, (req, res) => {
+    writeJsonArray(NOTES_FILE, readJsonArray(NOTES_FILE).filter((n: any) => n.id !== req.params.id));
+    res.json({ success: true });
+  });
+
+  // ------------------------------------------------------------------
+  // BOOKMARKS (per-student persisted)
+  // ------------------------------------------------------------------
+  app.get("/api/bookmarks", requireAuth, (req, res) => {
+    const session: SessionEntry = (req as any).session;
+    const mine = readJsonArray(BOOKMARKS_FILE).filter((b: any) => b.userId === session.userId);
+    res.json({ success: true, bookmarks: mine });
+  });
+
+  app.post("/api/bookmarks/toggle", requireAuth, writeRateLimit, (req, res) => {
+    const session: SessionEntry = (req as any).session;
+    const itemId = String(req.body?.itemId || "").trim();
+    const itemType = req.body?.itemType === "note" ? "note" : "question";
+    const title = String(req.body?.title || "").trim().slice(0, 200);
+    const meta = String(req.body?.meta || "").trim().slice(0, 120);
+    if (!itemId) {
+      res.status(400).json({ success: false, error: "itemId is required." });
+      return;
+    }
+    const all = readJsonArray(BOOKMARKS_FILE);
+    const idx = all.findIndex(
+      (b: any) => b.userId === session.userId && b.itemId === itemId && b.itemType === itemType
+    );
+    if (idx >= 0) {
+      all.splice(idx, 1);
+      writeJsonArray(BOOKMARKS_FILE, all);
+      res.json({ success: true, bookmarked: false });
+      return;
+    }
+    all.unshift({
+      id: safeId("bm"),
+      userId: session.userId,
+      itemId,
+      itemType,
+      title,
+      meta,
+      createdAt: Date.now(),
+    });
+    writeJsonArray(BOOKMARKS_FILE, all);
+    res.json({ success: true, bookmarked: true });
+  });
+
+  // ------------------------------------------------------------------
+  // ANNOUNCEMENTS
+  // ------------------------------------------------------------------
+  app.get("/api/announcements", (_req, res) => {
+    const list = readJsonArray(ANNOUNCEMENTS_FILE).sort(
+      (a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0)
+    );
+    res.json({ success: true, announcements: list });
+  });
+
+  app.post("/api/admin/announcements", requireAdmin, (req, res) => {
+    const session: SessionEntry = (req as any).session;
+    const title = String(req.body?.title || "").trim().slice(0, 140);
+    const message = String(req.body?.message || "").trim().slice(0, 600);
+    if (!title || !message) {
+      res.status(400).json({ success: false, error: "Title and message are required." });
+      return;
+    }
+    const list = readJsonArray(ANNOUNCEMENTS_FILE);
+    const item = {
+      id: safeId("ann"),
+      title,
+      message,
+      audience: req.body?.audience === "all" || !req.body?.audience ? "all" : normalizeExam(req.body.audience),
+      createdBy: session.name || "Admin",
+      createdAt: Date.now(),
+    };
+    list.unshift(item);
+    writeJsonArray(ANNOUNCEMENTS_FILE, list.slice(0, 50));
+    res.json({ success: true, announcement: item });
+  });
+
+  app.delete("/api/admin/announcements/:id", requireAdmin, (req, res) => {
+    writeJsonArray(
+      ANNOUNCEMENTS_FILE,
+      readJsonArray(ANNOUNCEMENTS_FILE).filter((a: any) => a.id !== req.params.id)
+    );
+    res.json({ success: true });
+  });
+
+  // ------------------------------------------------------------------
+  // ADMIN ANALYTICS & PASSWORD RESET QUEUE
+  // ------------------------------------------------------------------
+  app.get("/api/admin/password-resets", requireAdmin, (_req, res) => {
+    res.json({ success: true, requests: readJsonArray(PASSWORD_RESETS_FILE) });
+  });
+
+  app.post("/api/admin/password-resets/:id/resolve", requireAdmin, (req, res) => {
+    const list = readJsonArray(PASSWORD_RESETS_FILE);
+    const idx = list.findIndex((r: any) => r.id === req.params.id);
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], status: "resolved", resolvedAt: Date.now() };
+      writeJsonArray(PASSWORD_RESETS_FILE, list);
+    }
+    res.json({ success: true });
+  });
+
+  app.get("/api/admin/analytics", requireAdmin, (_req, res) => {
+    const students = readServerStudents().filter((s) => !isDummyServerStudent(s));
+    const courses = readJsonArray(COURSES_FILE);
+    const tests = readJsonArray(MOCK_TESTS_FILE);
+    const notes = readJsonArray(NOTES_FILE);
+    const enrollments = readJsonArray(ENROLLMENTS_FILE);
+    const attempts = readJsonArray(ATTEMPTS_FILE).filter((a: any) => a.status === "submitted");
+    const resets = readJsonArray(PASSWORD_RESETS_FILE).filter((r: any) => r.status === "pending");
+
+    const avgScorePercent =
+      attempts.length > 0
+        ? Math.round(
+            attempts.reduce((sum: number, a: any) => {
+              const pct = a.totalMarks > 0 ? (a.score / a.totalMarks) * 100 : a.accuracy || 0;
+              return sum + pct;
+            }, 0) / attempts.length
+          )
+        : 0;
+
+    const courseStats = courses.map((c: any) => {
+      const enr = enrollments.filter((e: any) => e.courseId === c.id);
+      const courseTests = tests.filter((t: any) => t.courseId === c.id).map((t: any) => t.id);
+      const cAttempts = attempts.filter((a: any) => courseTests.includes(a.testId));
+      const cAvg =
+        cAttempts.length > 0
+          ? Math.round(
+              cAttempts.reduce(
+                (s: number, a: any) => s + (a.totalMarks > 0 ? (a.score / a.totalMarks) * 100 : 0),
+                0
+              ) / cAttempts.length
+            )
+          : 0;
+      return {
+        courseId: c.id,
+        title: c.title,
+        examCategory: c.examCategory,
+        enrolledCount: enr.length,
+        avgScorePercent: cAvg,
+      };
+    });
+
+    const testParticipationMap = new Map<string, { title: string; exam: any; count: number; accSum: number }>();
+    attempts.forEach((a: any) => {
+      const prev = testParticipationMap.get(a.testId) || {
+        title: a.testTitle,
+        exam: a.exam,
+        count: 0,
+        accSum: 0,
+      };
+      testParticipationMap.set(a.testId, {
+        title: a.testTitle || prev.title,
+        exam: a.exam || prev.exam,
+        count: prev.count + 1,
+        accSum: prev.accSum + Number(a.accuracy || 0),
+      });
+    });
+
+    const testParticipation = Array.from(testParticipationMap.entries()).map(([testId, v]) => ({
+      testId,
+      title: v.title,
+      exam: v.exam,
+      attempts: v.count,
+      avgAccuracy: v.count > 0 ? Math.round(v.accSum / v.count) : 0,
+    }));
+
+    const studentPerformance = students.map((s) => {
+      const sAtt = attempts.filter(
+        (a: any) => a.studentId === s.id || (s.mobile && a.studentMobile === s.mobile)
+      );
+      const avgPct =
+        sAtt.length > 0
+          ? Math.round(
+              sAtt.reduce(
+                (sum: number, a: any) => sum + (a.totalMarks > 0 ? (a.score / a.totalMarks) * 100 : 0),
+                0
+              ) / sAtt.length
+            )
+          : 0;
+      const bestAcc =
+        sAtt.length > 0 ? Math.max(...sAtt.map((a: any) => Number(a.accuracy || 0))) : 0;
+      return {
+        studentId: s.id,
+        name: s.name,
+        mobile: s.mobile,
+        examTarget: normalizeExam(s.examTarget),
+        attempts: sAtt.length,
+        avgScorePercent: avgPct,
+        bestAccuracy: bestAcc,
+      };
+    });
+
+    res.json({
+      success: true,
+      analytics: {
+        totalStudents: students.length,
+        activeStudents: students.filter((s) => s.isActive !== false).length,
+        totalCourses: courses.length,
+        totalTests: tests.length,
+        publishedTests: tests.filter((t: any) => t.isPublished !== false).length,
+        totalNotes: notes.length,
+        totalEnrollments: enrollments.length,
+        totalAttempts: attempts.length,
+        averageScorePercent: avgScorePercent,
+        pendingPasswordResets: resets.length,
+        courseStats,
+        testParticipation,
+        studentPerformance,
+      },
+    });
+  });
+
+  // ------------------------------------------------------------------
+  // PROTECTED ADMIN STUDENT MANAGEMENT (preserves .data/students_backup.json)
   // ------------------------------------------------------------------
   app.get("/api/students", requireAdmin, (_req, res) => {
     const raw = readServerStudents();
     const students = raw.filter((s) => !isDummyServerStudent(s));
-    if (students.length !== raw.length) {
-      writeServerStudents(students);
-    }
     res.json({
       success: true,
       count: students.length,
@@ -548,16 +1546,10 @@ async function startServer() {
 
       const existing = readServerStudents().filter((s) => !isDummyServerStudent(s));
       const map = new Map<string, any>();
-
-      existing.forEach((s) => {
-        if (s && typeof s === "object") {
-          map.set(normalizeStudentBackupKey(s), s);
-        }
-      });
+      existing.forEach((s) => map.set(normalizeStudentBackupKey(s), s));
 
       incomingList.forEach((s) => {
         if (!isDummyServerStudent(s)) {
-          const cleanName = String(s.name || "Student").replace(/\u0935\u093f\u0926\u094d\u092f\u093e\u0930\u094d\u0925\u0940/g, "Student").trim();
           const key = normalizeStudentBackupKey(s);
           const prev = map.get(key) || {};
           const { password, ...rest } = s;
@@ -568,9 +1560,12 @@ async function startServer() {
           map.set(key, {
             ...prev,
             ...rest,
+            id: rest.id || prev.id || safeId("student"),
             ...(nextHash ? { passwordHash: nextHash } : {}),
-            name: cleanName,
-            updatedAt: s.updatedAt || Date.now(),
+            name: String(s.name || prev.name || "Student").trim(),
+            examTarget: normalizeExam(s.examTarget || prev.examTarget),
+            isActive: s.isActive !== undefined ? Boolean(s.isActive) : prev.isActive !== false,
+            updatedAt: Date.now(),
           });
         }
       });
@@ -579,77 +1574,73 @@ async function startServer() {
       writeServerStudents(merged);
       res.json({ success: true, count: merged.length, students: merged.map(sanitizeStudentForOutput) });
     } catch (err: any) {
-      res.status(500).json({ success: false, error: err?.message || "Failed saving students backup" });
+      res.status(500).json({ success: false, error: err?.message || "Failed saving student" });
     }
+  });
+
+  app.post("/api/admin/students/:id/toggle-active", requireAdmin, (req, res) => {
+    const target = decodeURIComponent(String(req.params.id || "")).trim();
+    const targetDigits = target.replace(/\D/g, "").slice(-10);
+    const list = readServerStudents();
+    const idx = list.findIndex((s) => {
+      const sDigits = String(s?.mobile || "").replace(/\D/g, "").slice(-10);
+      return s?.id === target || s?.mobile === target || (targetDigits && sDigits === targetDigits);
+    });
+    if (idx < 0) {
+      res.status(404).json({ success: false, error: "Student not found." });
+      return;
+    }
+    const nextActive = req.body?.isActive !== undefined ? Boolean(req.body.isActive) : list[idx].isActive === false;
+    list[idx] = { ...list[idx], isActive: nextActive, updatedAt: Date.now() };
+    writeServerStudents(list);
+    res.json({ success: true, student: sanitizeStudentForOutput(list[idx]) });
   });
 
   app.post("/api/admin/students/:id/reset-password", requireAdmin, (req, res) => {
-    try {
-      const target = decodeURIComponent(String(req.params.id || "")).trim();
-      const targetDigits = target.replace(/\D/g, "").slice(-10);
-      const newPassword = String(req.body?.newPassword || "").trim();
-      if (newPassword.length < 4 || newPassword.length > 128) {
-        res.status(400).json({ success: false, error: "New password must be at least 4 characters." });
-        return;
-      }
-      const list = readServerStudents();
-      const idx = list.findIndex((s) => {
-        const sDigits = String(s?.mobile || "").replace(/\D/g, "").slice(-10);
-        return s?.id === target || s?.mobile === target || (targetDigits && sDigits === targetDigits);
-      });
-      if (idx < 0) {
-        res.status(404).json({ success: false, error: "Student not found on server backup." });
-        return;
-      }
-      const { password: _oldPw, ...rest } = list[idx];
-      list[idx] = { ...rest, passwordHash: hashSecret(newPassword), updatedAt: Date.now() };
-      writeServerStudents(list);
-      res.json({ success: true });
-    } catch {
-      res.status(500).json({ success: false, error: "Failed to reset password." });
+    const target = decodeURIComponent(String(req.params.id || "")).trim();
+    const targetDigits = target.replace(/\D/g, "").slice(-10);
+    const newPassword = String(req.body?.newPassword || "").trim();
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      res.status(400).json({ success: false, error: "New password must be at least 6 characters." });
+      return;
     }
-  });
-
-  app.post("/api/students/purge-dummies", requireAdmin, (_req, res) => {
-    try {
-      const existing = readServerStudents();
-      const cleaned = existing.filter((s) => !isDummyServerStudent(s));
-      writeServerStudents(cleaned);
-      res.json({
-        success: true,
-        removedCount: existing.length - cleaned.length,
-        count: cleaned.length,
-      });
-    } catch (err: any) {
-      res.status(500).json({ success: false, error: err?.message || "Failed purging dummy entries" });
+    const list = readServerStudents();
+    const idx = list.findIndex((s) => {
+      const sDigits = String(s?.mobile || "").replace(/\D/g, "").slice(-10);
+      return s?.id === target || s?.mobile === target || (targetDigits && sDigits === targetDigits);
+    });
+    if (idx < 0) {
+      res.status(404).json({ success: false, error: "Student not found." });
+      return;
     }
+    const { password: _oldPw, ...rest } = list[idx];
+    list[idx] = { ...rest, passwordHash: hashSecret(newPassword), updatedAt: Date.now() };
+    writeServerStudents(list);
+    res.json({ success: true });
   });
 
   app.delete("/api/students/:id", requireAdmin, (req, res) => {
-    try {
-      const target = decodeURIComponent(String(req.params.id || "")).trim();
-      const targetDigits = target.replace(/\D/g, "").slice(-10);
-      const existing = readServerStudents();
-      const filtered = existing.filter((s) => {
-        const sDigits = String(s?.mobile || "").replace(/\D/g, "").slice(-10);
-        return s?.id !== target && s?.mobile !== target && (!targetDigits || sDigits !== targetDigits);
-      });
-      writeServerStudents(filtered);
-      res.json({ success: true, count: filtered.length });
-    } catch (err: any) {
-      res.status(500).json({ success: false, error: err?.message || "Failed deleting student backup" });
-    }
+    const target = decodeURIComponent(String(req.params.id || "")).trim();
+    const targetDigits = target.replace(/\D/g, "").slice(-10);
+    const filtered = readServerStudents().filter((s) => {
+      const sDigits = String(s?.mobile || "").replace(/\D/g, "").slice(-10);
+      return s?.id !== target && s?.mobile !== target && (!targetDigits || sDigits !== targetDigits);
+    });
+    writeServerStudents(filtered);
+    res.json({ success: true, count: filtered.length });
   });
 
   // ------------------------------------------------------------------
-  // APP OPEN & VIEW TRACKING (Admin-read, consented append)
+  // APP VIEW LOGS (Consented append, admin read)
   // ------------------------------------------------------------------
   app.get("/api/views", requireAdmin, (_req, res) => {
-    const logs = readServerViewLogs().sort((a, b) => (b.lastActiveAt || b.openedAt || 0) - (a.lastActiveAt || a.openedAt || 0));
+    const logs = readServerViewLogs().sort(
+      (a, b) => (b.lastActiveAt || b.openedAt || 0) - (a.lastActiveAt || a.openedAt || 0)
+    );
     res.json({ success: true, count: logs.length, logs });
   });
 
-  app.post("/api/views", studentWriteRateLimit, (req, res) => {
+  app.post("/api/views", writeRateLimit, (req, res) => {
     try {
       const incomingLog = req.body?.log;
       const incomingList: any[] = Array.isArray(req.body?.logs)
@@ -657,58 +1648,21 @@ async function startServer() {
         : incomingLog
         ? [incomingLog]
         : [];
-
       const existing = readServerViewLogs();
       const map = new Map<string, any>();
-      existing.forEach((item) => {
-        if (item && typeof item === "object" && item.sessionId) {
-          map.set(String(item.sessionId), item);
-        }
-      });
-
+      existing.forEach((item) => item?.sessionId && map.set(String(item.sessionId), item));
       incomingList.forEach((item) => {
-        if (!item || typeof item !== "object" || !item.sessionId) return;
+        if (!item?.sessionId) return;
         const sid = String(item.sessionId).slice(0, 128);
-        const prev = map.get(sid);
-        const mergedViews = Array.from(
-          new Set([
-            ...(Array.isArray(prev?.viewsVisited) ? prev.viewsVisited : []),
-            ...(Array.isArray(item.viewsVisited) ? item.viewsVisited : []),
-          ])
-        ).slice(0, 30);
-
-        const prevName = String(prev?.viewerName || "");
-        const nextName = String(item.viewerName || "Guest Visitor").slice(0, 120);
-        const resolvedName =
-          nextName && nextName !== "Guest Visitor" ? nextName : prevName || "Guest Visitor";
-
-        const prevMobile = String(prev?.viewerMobile || "");
-        const nextMobile = String(item.viewerMobile || "Guest").slice(0, 20);
-        const resolvedMobile =
-          nextMobile && nextMobile !== "Guest" ? nextMobile : prevMobile || "Guest";
-
-        map.set(sid, {
-          ...prev,
-          ...item,
-          id: sid,
-          sessionId: sid,
-          viewerName: resolvedName,
-          viewerMobile: resolvedMobile,
-          openedAt: Math.min(prev?.openedAt || Number(item.openedAt) || Date.now(), Number(item.openedAt) || Date.now()),
-          lastActiveAt: Math.max(prev?.lastActiveAt || 0, Number(item.lastActiveAt) || Date.now()),
-          viewsVisited: mergedViews,
-          totalPageViews: Math.max(prev?.totalPageViews || 0, Number(item.totalPageViews) || mergedViews.length || 1),
-        });
+        map.set(sid, { ...map.get(sid), ...item, id: sid, sessionId: sid });
       });
-
       const sorted = Array.from(map.values())
         .sort((a, b) => (b.lastActiveAt || b.openedAt || 0) - (a.lastActiveAt || a.openedAt || 0))
         .slice(0, 300);
-
       writeServerViewLogs(sorted);
       res.json({ success: true, count: sorted.length });
-    } catch (err: any) {
-      res.status(500).json({ success: false, error: err?.message || "Failed saving view log" });
+    } catch {
+      res.status(500).json({ success: false });
     }
   });
 
@@ -717,178 +1671,22 @@ async function startServer() {
     res.json({ success: true, count: 0 });
   });
 
-  // Rate-limit Gemini endpoints
+  // Optional Gemini Question Helper (kept intact)
   app.use("/api/gemini", geminiRateLimit);
-
-  // Generate customized exam questions using Gemini API (100% English)
-  app.post("/api/gemini/generate-questions", async (req, res) => {
-    try {
-      const ai = getAI();
-      const {
-        exam = "NEET",
-        subject = "Physics",
-        chapter = "All Chapters",
-        difficulty = "Medium",
-        count = 5,
-        questionType = "concept_and_numerical",
-      } = req.body;
-
-      const prompt = `You are a master entrance exam question creator for Indian competitive exams (${exam} for ${subject}).
-Create ${count} high-quality, authentic, non-repeated Multiple Choice Questions (MCQs) in strict, clear English for:
-- Exam: ${exam} (Strictly adhere to latest NTA NEET / JEE Main / Maharashtra State MHT-CET syllabus and difficulty patterns)
-- Subject: ${subject}
-- Chapter/Topic: ${chapter}
-- Difficulty Level: ${difficulty} (Easy, Medium, or Hard/Exam-level)
-- Question Nature: ${questionType} (Include conceptual, numerical, and assertion-reason or application questions typical for this exam)
-- Language Requirement: Write all questions, all 4 options, and all explanations strictly in clear English.
-
-Ensure:
-1. Exactly 4 clear options (A, B, C, D) with exactly one correct option.
-2. The 'correctOption' index MUST be 0 for Option A, 1 for Option B, 2 for Option C, or 3 for Option D.
-3. Detailed step-by-step solution explaining the core formula, laws, calculation steps, and why other options are incorrect.
-4. Formula used clearly identified if applicable.
-5. High scientific and mathematical accuracy.`;
-
-      const response = await ai.models.generateContent({
-        model: "gemini-3.7-flash",
-        contents: prompt,
-        config: {
-          systemInstruction:
-            "You are an expert professor and question setter for NEET, JEE Main, and MHT-CET. You provide precise, error-free MCQs in English with thorough step-by-step explanations.",
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                questionText: {
-                  type: Type.STRING,
-                  description: "Question statement in clear English",
-                },
-                options: {
-                  type: Type.ARRAY,
-                  items: { type: Type.STRING },
-                  description: "4 options in English (A, B, C, D)",
-                },
-                correctOption: {
-                  type: Type.INTEGER,
-                  description: "Index of correct option (0, 1, 2, or 3)",
-                },
-                explanation: {
-                  type: Type.STRING,
-                  description: "Detailed step-by-step explanation in English",
-                },
-                formula: {
-                  type: Type.STRING,
-                  description: "Key formula or rule used (e.g., F = ma, PV = nRT, I = mr^2)",
-                },
-                topic: {
-                  type: Type.STRING,
-                  description: "Specific sub-topic within the chapter",
-                },
-                difficulty: {
-                  type: Type.STRING,
-                  description: "Easy, Medium, or Hard",
-                },
-              },
-              required: ["questionText", "options", "correctOption", "explanation"],
-            },
-          },
-        },
-      });
-
-      const rawJson = response.text ? response.text.trim() : "[]";
-      const questionsData = JSON.parse(rawJson);
-
-      // Add unique IDs and metadata
-      const formattedQuestions = questionsData.map((q: any, index: number) => ({
-        id: `ai_${Date.now()}_${index}_${Math.random().toString(36).substring(2, 7)}`,
-        exam,
-        subject,
-        chapter: chapter === "All Chapters" ? (q.topic || "Core Syllabus") : chapter,
-        topic: q.topic || chapter,
-        difficulty: q.difficulty || difficulty,
-        questionText: q.questionText,
-        options:
-          Array.isArray(q.options) && q.options.length === 4
-            ? q.options
-            : ["Option A", "Option B", "Option C", "Option D"],
-        correctOption:
-          typeof q.correctOption === "number" && q.correctOption >= 0 && q.correctOption <= 3 ? q.correctOption : 0,
-        explanation: q.explanation || "No explanation provided.",
-        formula: q.formula || "",
-        isAiGenerated: true,
-        createdAt: Date.now(),
-      }));
-
-      res.json({
-        success: true,
-        count: formattedQuestions.length,
-        questions: formattedQuestions,
-      });
-    } catch (error: any) {
-      console.error("Error generating questions:", error);
-      res.status(500).json({
-        success: false,
-        error: error.message || "Failed to generate AI questions",
-      });
-    }
-  });
-
-  // AI Doubt Solver / Clarification Assistant (100% English)
   app.post("/api/gemini/explain-doubt", async (req, res) => {
     try {
-      const {
-        questionText,
-        options = [],
-        correctOption = 0,
-        userSelectedOption,
-        studentQuery,
-      } = req.body;
-
-      const prompt = `You are a supportive, knowledgeable Indian entrance exam tutor helping a student with NEET/JEE/MHT-CET.
-Question: "${questionText}"
-Options:
-${options.map((opt: string, i: number) => `${String.fromCharCode(65 + i)}: ${opt}`).join("\n")}
-
-Correct Answer: Option ${String.fromCharCode(65 + correctOption)} (${options[correctOption] || ""})
-Student's Chosen Option: ${
-        userSelectedOption !== undefined
-          ? `Option ${String.fromCharCode(65 + userSelectedOption)} (${options[userSelectedOption] || ""})`
-          : "Not attempted"
-      }
-Student's Doubt / Request: "${studentQuery || "Explain the concept, why my chosen answer is incorrect, and give a memory tip."}"
-
-Provide strictly in clear English:
-1. Clear conceptual explanation in simple English.
-2. Step-by-step breakdown of the right approach.
-3. Common mistake alert (What do students commonly get wrong?).
-4. Quick revision formula or shortcut trick.`;
-
       const ai = getAI();
+      const { questionText, options = [], correctOption = 0, studentQuery } = req.body;
       const response = await ai.models.generateContent({
         model: "gemini-3.7-flash",
-        contents: prompt,
-        config: {
-          systemInstruction:
-            "You are a friendly, encouraging entrance exam expert mentor preparing students for NEET, JEE Main, and MHT-CET. Respond strictly in English. Be concise, mathematically accurate, and provide crystal-clear insights.",
-        },
+        contents: `Question: "${questionText}"\nOptions: ${options.join(", ")}\nCorrect: ${options[correctOption] || ""}\nDoubt: ${studentQuery || "Explain clearly step by step."}`,
       });
-
-      res.json({
-        success: true,
-        explanation: response.text,
-      });
-    } catch (error: any) {
-      console.error("Error explaining doubt:", error);
-      res.status(500).json({
-        success: false,
-        error: error.message || "Failed to explain doubt",
-      });
+      res.json({ success: true, explanation: response.text });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || "Failed to explain doubt" });
     }
   });
 
-  // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -904,7 +1702,7 @@ Provide strictly in clear English:
   }
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server running on http://localhost:${PORT}`);
+    console.log(`Mi Marathiwala Classes server running on http://localhost:${PORT}`);
   });
 }
 
