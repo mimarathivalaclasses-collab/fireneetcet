@@ -347,7 +347,8 @@ export const localFallback = {
       examTarget: normalizeExam(payload.examTarget),
       className: payload.className?.trim() || "12th Standard",
       isActive: true,
-      isApproved: true,
+      isApproved: false,
+      paymentStatus: "unpaid",
       passwordHash: await hashPassword(payload.password.trim()),
       registeredAt: Date.now(),
       lastLoginAt: Date.now(),
@@ -384,6 +385,13 @@ export const localFallback = {
       token: `local_student_${list[idx].id}`,
       student: sanitizeStudent(list[idx]),
     };
+  },
+
+  getStudentProfile(id: string) {
+    const list = readList<StoredStudent>(STORAGE_KEYS.students);
+    const found = list.find((s) => s.id === id);
+    if (!found) throw new Error("Student not found");
+    return sanitizeStudent(found);
   },
 
   requestPasswordReset(mobile: string, note?: string) {

@@ -7,6 +7,7 @@ import {
   GraduationCap,
   Loader2,
   Lock,
+  MessageCircle,
   Search,
   Trophy,
   X,
@@ -54,6 +55,7 @@ import { AuthPage } from "./platform/components/AuthPage";
 import { NotesLibrary } from "./platform/components/NotesLibrary";
 import { MockTestEngine } from "./platform/components/MockTestEngine";
 import { StudentDashboard } from "./platform/components/StudentDashboard";
+import { PendingApprovalPaywall } from "./platform/components/PendingApprovalPaywall";
 import { AdminDashboard } from "./platform/components/AdminDashboard";
 import { UpiPaymentModal } from "./platform/components/UpiPaymentModal";
 import { LegalPageKey, LegalPolicyPages } from "./components/LegalPolicyPages";
@@ -314,7 +316,11 @@ export function App() {
           return;
         }
         if (!isStudentPaid) {
-          setPaywallTest(test);
+          showToast(
+            "ok",
+            `"${test.title}" व इतर सर्व टेस्ट्स सुरू करण्यासाठी कृपया ₹29 फी भरून मंजुरी मिळवा.`
+          );
+          navigate("student_dashboard");
           return;
         }
       }
@@ -355,6 +361,11 @@ export function App() {
         downloadTestReportPdf(alreadyDone, questions);
         return;
       }
+      if (!admin && !isStudentPaid) {
+        showToast("ok", "हे टेस्ट सुरू करण्यासाठी कृपया ₹29 फी भरून मंजुरी मिळवा.");
+        navigate("student_dashboard");
+        return;
+      }
       if (!questions || questions.length === 0) {
         showToast("err", "No questions found for this exam setup.");
         return;
@@ -363,7 +374,7 @@ export function App() {
       setActiveQuestions(questions);
       navigate("take_test");
     },
-    [navigate, showToast, student?.id]
+    [admin, isStudentPaid, navigate, showToast, student?.id]
   );
 
   const handleOpenNote = useCallback(
@@ -514,7 +525,14 @@ export function App() {
           onNavigate={navigate}
           onStudentSuccess={(s) => {
             setStudent(s);
-            showToast("ok", `Welcome back, ${s.name}!`);
+            const isApproved =
+              s.isApproved === true || s.paymentStatus === "paid" || s.paymentStatus === "approved";
+            showToast(
+              "ok",
+              isApproved
+                ? `Welcome back, ${s.name}!`
+                : `नोंदणी यशस्वी! कृपया ₹29 स्कॅनर स्कॅन करून पेमेंट WhatsApp वर शेअर करा.`
+            );
             navigate("student_dashboard");
           }}
           onAdminSuccess={(a) => {
@@ -527,22 +545,35 @@ export function App() {
 
       {/* Route: Student Dashboard */}
       {effectiveView === "student_dashboard" && student && (
-        <StudentDashboard
-          student={student}
-          courses={effectiveCourses}
-          allTests={allTests}
-          allNotes={allNotes}
-          announcements={catalog.announcements}
-          onStudentUpdate={(updated) => {
-            setStudent(updated);
-            const tok = getStudentToken();
-            if (tok) setStudentSession(tok, updated);
-          }}
-          onStartTest={handleStartTest}
-          onStartCustomTest={handleStartCustomTest}
-          onLogout={handleStudentLogout}
-          onGoHome={() => navigate("home")}
-        />
+        !isStudentPaid ? (
+          <PendingApprovalPaywall
+            student={student}
+            onStudentUpdate={(updated) => {
+              setStudent(updated);
+              const tok = getStudentToken();
+              if (tok) setStudentSession(tok, updated);
+            }}
+            onLogout={handleStudentLogout}
+            onGoHome={() => navigate("home")}
+          />
+        ) : (
+          <StudentDashboard
+            student={student}
+            courses={effectiveCourses}
+            allTests={allTests}
+            allNotes={allNotes}
+            announcements={catalog.announcements}
+            onStudentUpdate={(updated) => {
+              setStudent(updated);
+              const tok = getStudentToken();
+              if (tok) setStudentSession(tok, updated);
+            }}
+            onStartTest={handleStartTest}
+            onStartCustomTest={handleStartCustomTest}
+            onLogout={handleStudentLogout}
+            onGoHome={() => navigate("home")}
+          />
+        )
       )}
 
       {/* Route: Admin Dashboard */}
@@ -580,6 +611,7 @@ export function App() {
             <PublicHeader
               activeView={effectiveView}
               student={student}
+              isStudentPaid={isStudentPaid}
               onNavigate={navigate}
             />
 
@@ -973,6 +1005,17 @@ export function App() {
           }}
         />
       )}
+
+      {/* Floating WhatsApp Helpline / Support Button */}
+      <a
+        href="https://wa.me/919307220454?text=Hello%20Sir,%20I%20need%20help%20with%20Mi%20Marathiwala%20Classes%20portal."
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Chat on WhatsApp with Mi Marathiwala Classes"
+        className="fixed bottom-5 right-5 z-50 bg-emerald-600 hover:bg-emerald-500 text-white p-3.5 rounded-full shadow-2xl flex items-center justify-center transition-transform hover:scale-105 cursor-pointer"
+      >
+        <MessageCircle className="w-6 h-6" />
+      </a>
     </div>
   );
 }

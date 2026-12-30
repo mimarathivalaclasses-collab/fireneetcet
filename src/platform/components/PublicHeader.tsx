@@ -1,11 +1,12 @@
 import React, { useState } from "react";
-import { Menu, X } from "lucide-react";
+import { Lock, Menu, X } from "lucide-react";
 import { BrandMark } from "./BrandMark";
 import { PlatformStudent, TopView } from "../types";
 
 interface PublicHeaderProps {
   activeView: TopView;
   student: PlatformStudent | null;
+  isStudentPaid?: boolean;
   onNavigate: (view: TopView) => void;
 }
 
@@ -21,6 +22,7 @@ const NAV_ITEMS: Array<{ label: string; view: TopView }> = [
 export const PublicHeader: React.FC<PublicHeaderProps> = ({
   activeView,
   student,
+  isStudentPaid = false,
   onNavigate,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -72,9 +74,15 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
             <button
               type="button"
               onClick={() => handleNav("student_dashboard")}
-              className="px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              className={`px-3.5 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-xs ${
+                isStudentPaid
+                  ? "bg-[#2563EB] hover:bg-[#1D4ED8] text-white"
+                  : "bg-amber-500 hover:bg-amber-600 text-white animate-pulse"
+              }`}
+              title={isStudentPaid ? "Go to Dashboard" : "पेमेंट व खाते मंजुरी (₹29)"}
             >
-              Dashboard
+              {!isStudentPaid && <Lock className="w-3.5 h-3.5" />}
+              <span>{isStudentPaid ? "Dashboard" : "पेमेंट व खाते मंजुरी (₹29)"}</span>
             </button>
           ) : (
             <>
@@ -137,9 +145,12 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
               <button
                 type="button"
                 onClick={() => handleNav("student_dashboard")}
-                className="w-full py-2.5 rounded-lg bg-[#2563EB] text-white text-sm font-medium cursor-pointer"
+                className={`w-full py-2.5 rounded-lg text-white text-sm font-semibold cursor-pointer inline-flex items-center justify-center gap-2 ${
+                  isStudentPaid ? "bg-[#2563EB]" : "bg-amber-500"
+                }`}
               >
-                Go to Dashboard
+                {!isStudentPaid && <Lock className="w-4 h-4" />}
+                <span>{isStudentPaid ? "Go to Dashboard" : "पेमेंट व खाते मंजुरी (₹29 Scanner)"}</span>
               </button>
             ) : (
               <>

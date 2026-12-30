@@ -161,6 +161,8 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
     [courses]
   );
   const practicePool = useMemo(() => getBuiltInQuestions(), []);
+  const qotdQuestion = useMemo(() => practicePool[0] || null, [practicePool]);
+  const [qotdOpt, setQotdOpt] = useState<number | null>(null);
   const pyqPapers = useMemo(() => getPreviousYearPapers(), []);
   const impQuestions = useMemo(() => getImp33Questions(impMode), [impMode]);
   const impUniquePoolCount = useMemo(() => getImpUniquePoolCount(), []);
@@ -609,6 +611,61 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 <span>Open IMP Series</span>
               </button>
             </div>
+
+            {/* Question of the Day (QOTD) Daily Practice Challenge */}
+            {qotdQuestion && (() => {
+              const isCorrect = qotdOpt === qotdQuestion.correctOption;
+              return (
+                <div className="soft-card rounded-2xl p-5 space-y-3.5 border border-emerald-200 bg-gradient-to-br from-white to-emerald-50/30">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 inline-flex items-center gap-1">
+                      <Sparkles className="w-3.5 h-3.5" /> Question of the Day (Daily Challenge)
+                    </span>
+                    <span className="text-xs font-semibold text-[#64748B]">
+                      {qotdQuestion.exam} · {qotdQuestion.subject}
+                    </span>
+                  </div>
+                  <p className="text-sm sm:text-base font-semibold text-[#172033]">
+                    {qotdQuestion.questionText}
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {qotdQuestion.options.map((opt, optIdx) => {
+                      const answered = qotdOpt !== null;
+                      const right = optIdx === qotdQuestion.correctOption;
+                      const chosen = optIdx === qotdOpt;
+                      let cls = "bg-white border-slate-200 hover:border-emerald-500 text-[#172033]";
+                      if (answered && right) {
+                        cls = "bg-emerald-50 border-emerald-400 text-emerald-900 font-medium";
+                      } else if (answered && chosen && !right) {
+                        cls = "bg-red-50 border-red-300 text-red-900";
+                      }
+                      return (
+                        <button
+                          key={optIdx}
+                          type="button"
+                          onClick={() => setQotdOpt(optIdx)}
+                          className={`p-3 rounded-xl border text-left text-xs sm:text-sm cursor-pointer transition-colors ${cls}`}
+                        >
+                          <strong className="mr-1.5">{String.fromCharCode(65 + optIdx)}.</strong>
+                          {opt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {qotdOpt !== null && (
+                    <div
+                      className={`p-3 rounded-xl text-xs sm:text-sm font-medium ${
+                        isCorrect
+                          ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                          : "bg-red-50 text-red-800 border border-red-200"
+                      }`}
+                    >
+                      {isCorrect ? "Correct! Great job." : "Incorrect."} {qotdQuestion.explanation}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Continue Learning banner if in-progress attempt exists */}
             {inProgressAttempt && (

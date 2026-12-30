@@ -532,6 +532,15 @@ export async function firebaseLoadStudentProfile(user: User): Promise<PlatformSt
   return await ensureStudentDocInFirestore(user);
 }
 
+export async function fbReloadCurrentStudent(): Promise<PlatformStudent | null> {
+  const user = auth.currentUser;
+  if (!user) return null;
+  const ref = doc(db, "students", user.uid);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return null;
+  return { ...(snap.data() as PlatformStudent), id: user.uid };
+}
+
 export async function firebaseRequestPasswordReset(identifier: string, note?: string): Promise<string> {
   const raw = identifier.trim();
   if (raw.includes("@")) {

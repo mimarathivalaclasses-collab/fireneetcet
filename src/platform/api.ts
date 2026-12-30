@@ -39,6 +39,7 @@ import {
   fbGetPasswordResets,
   fbGetPublicCatalog,
   fbGetQuestions,
+  fbReloadCurrentStudent,
   fbResolvePasswordReset,
   fbSaveAttempt,
   fbSaveCourse,
@@ -422,6 +423,28 @@ export const platformApi = {
           body: JSON.stringify({ mobile, password }),
         }),
       () => localFallback.deleteSelfAccount(mobile, password)
+    );
+  },
+
+  getStudentProfile: async (studentId?: string): Promise<{ success: boolean; student: PlatformStudent }> => {
+    if (fbAuth.currentUser) {
+      const student = await fbCall(() => fbReloadCurrentStudent());
+      if (student) {
+        studentCache = student;
+        return { success: true, student };
+      }
+    }
+    return withFallback(
+      () =>
+        requestJson<{ success: boolean; student: PlatformStudent }>(
+          "/api/students/profile",
+          { method: "GET" },
+          "student"
+        ),
+      () => ({
+        success: true,
+        student: localFallback.getStudentProfile(studentId || studentCache?.id || ""),
+      })
     );
   },
 
