@@ -1,6 +1,9 @@
 import {
   GoogleAuthProvider,
+  RecaptchaVerifier,
+  ConfirmationResult,
   signInWithPopup,
+  signInWithPhoneNumber,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
@@ -25,7 +28,12 @@ import {
   orderBy,
   limit,
 } from "firebase/firestore";
-import { db, auth } from "../services/firebase";
+import {
+  db,
+  auth,
+  handleFirestoreError,
+  OperationType,
+} from "../services/firebase";
 export { auth };
 import {
   AdminAnalyticsOverview,
@@ -42,7 +50,13 @@ import {
   StudyNote,
   TestAttempt,
 } from "./types";
-import { DEFAULT_COURSES } from "./data/catalogBridge";
+import {
+  DEFAULT_COURSES,
+  buildImp33ExamTest,
+  getBuiltInNotes,
+  getPreviousYearPapers,
+} from "./data/catalogBridge";
+import { LEGACY_BACKUP_STUDENTS } from "./data/legacyStudentsSeed";
 
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
@@ -54,16 +68,60 @@ export function isFirebaseAdminUser(user: User | null): boolean {
   return user.email.trim().toLowerCase() === ADMIN_EMAIL && user.emailVerified !== false;
 }
 
+export async function waitForAuthReady(): Promise<User | null> {
+  if (typeof (auth as any).authStateReady === "function") {
+    await (auth as any).authStateReady();
+    return auth.currentUser;
+  }
+  return await new Promise<User | null>((resolve) => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      unsub();
+      resolve(u);
+    });
+  });
+}
+
+export function sanitizeDocId(raw: string, fallback = "doc"): string {
+  const cleaned = String(raw || fallback)
+    .replace(/[^a-zA-Z0-9_-]/g, "_")
+    .slice(0, 120);
+  return cleaned.length > 0 ? cleaned : fallback;
+}
+
 export function mobileToAuthEmail(mobile: string): string {
   const digits = String(mobile || "").replace(/\D/g, "").slice(-10);
   return `student.${digits}@mimarathiwalas.app`;
+}
+
+function isPermissionError(err: any): boolean {
+  const code = String(err?.code || "").toLowerCase();
+  const msg = String(err?.message || "").toLowerCase();
+  return code.includes("permission-denied") || msg.includes("insufficient permissions");
 }
 
 export function cleanFirestoreError(err: any): string {
   const code = String(err?.code || "").toLowerCase();
   const msg = String(err?.message || "");
   if (code.includes("auth/operation-not-allowed")) {
-    return "Firebase Authentication sign-in method is not enabled yet. In Firebase Console -> Authentication -> Sign-in method, enable Email/Password and Google.";
+    return "Firebase sign-in method is not enabled yet. In Firebase Console -> Authentication -> Sign-in method, enable Phone (for Mobile OTP), Google, and Email/Password.";
+  }
+  if (code.includes("auth/billing-not-enabled") || code.includes("auth/quota-exceeded")) {
+    return "Firebase SMS OTP limit reached or billing not enabled for Phone Auth. Enable Phone sign-in / Blaze plan in Firebase Console (or configure Firebase Test Phone Numbers for free testing).";
+  }
+  if (code.includes("auth/invalid-phone-number") || code.includes("auth/missing-phone-number")) {
+    return "Please enter a valid 10-digit Indian mobile number.";
+  }
+  if (code.includes("auth/invalid-verification-code")) {
+    return "Incorrect 6-digit OTP code. Please check your SMS and try again.";
+  }
+  if (code.includes("auth/code-expired")) {
+    return "OTP has expired. Please tap Resend OTP to get a new code.";
+  }
+  if (code.includes("auth/too-many-requests")) {
+    return "Too many OTP attempts. Please wait a few minutes and try again.";
+  }
+  if (code.includes("auth/captcha-check-failed")) {
+    return `reCAPTCHA verification failed for ${window.location.hostname}. Ensure this domain is added in Firebase Console -> Authentication -> Settings -> Authorized domains.`;
   }
   if (code.includes("auth/unauthorized-domain")) {
     return `This domain (${window.location.hostname}) is not authorized in Firebase. Add it under Firebase Console -> Authentication -> Settings -> Authorized domains.`;
@@ -87,8 +145,8 @@ export function cleanFirestoreError(err: any): string {
   if (code.includes("auth/weak-password")) {
     return "Password must be at least 6 characters long.";
   }
-  if (code.includes("permission-denied") || msg.toLowerCase().includes("insufficient permissions")) {
-    return "Firestore Security Rules blocked access (permission-denied). Paste the updated firestore.rules in Firebase Console -> Firestore Database -> Rules and click Publish.";
+  if (isPermissionError(err)) {
+    return "Firestore Security Rules rejected this request (permission-denied). Please sign in again or check published rules.";
   }
   return msg || "Firebase request failed.";
 }
@@ -117,6 +175,107 @@ function makeId(prefix: string): string {
 // =====================================================================
 // AUTHENTICATION (Google 1-click + Mobile/Email Password)
 // =====================================================================
+
+const profileInitLocks = new Map<string, Promise<PlatformStudent>>();
+
+function buildNewStudentFromUser(
+  user: User,
+  overrides?: Partial<PlatformStudent>
+): PlatformStudent {
+  const emailStr = (user.email || "").trim();
+  const phoneDigits = (user.phoneNumber || "").replace(/\D/g, "").slice(-10);
+  const isSyntheticMobile = emailStr.startsWith("student.") && emailStr.endsWith("@mimarathiwalas.app");
+  const fallbackMobile =
+    phoneDigits.length === 10
+      ? phoneDigits
+      : isSyntheticMobile
+      ? emailStr.replace(/\D/g, "").slice(-10) || "0000000000"
+      : "0000000000";
+
+  const resolvedMobile = overrides?.mobile || fallbackMobile;
+  const fallbackName =
+    overrides?.name ||
+    user.displayName ||
+    (resolvedMobile !== "0000000000" ? `Student (${resolvedMobile.slice(-4)})` : "Student");
+
+  return {
+    id: user.uid,
+    name: fallbackName.trim().slice(0, 120),
+    mobile: resolvedMobile,
+    email: overrides?.email || (isSyntheticMobile ? undefined : emailStr || undefined),
+    role: "student",
+    examTarget: overrides?.examTarget ? normalizeExam(overrides.examTarget) : "MHT-CET",
+    className: (overrides?.className || "12th Standard").slice(0, 150),
+    isActive: true,
+    isApproved: false,
+    paymentStatus: "unpaid",
+    registeredAt: Date.now(),
+    lastLoginAt: Date.now(),
+    consentAcceptedAt: Date.now(),
+    privacyPolicyVersion: "2026-12-v1",
+    ...(overrides || {}),
+  };
+}
+
+async function ensureStudentDocInFirestore(
+  user: User,
+  overrides?: Partial<PlatformStudent>
+): Promise<PlatformStudent> {
+  const existingLock = profileInitLocks.get(user.uid);
+  if (existingLock) return existingLock;
+
+  const task = (async (): Promise<PlatformStudent> => {
+    const ref = doc(db, "students", user.uid);
+    let snap;
+    try {
+      snap = await getDoc(ref);
+    } catch (err: any) {
+      if (isPermissionError(err)) {
+        handleFirestoreError(err, OperationType.GET, `students/${user.uid}`);
+      }
+      throw err;
+    }
+
+    if (snap.exists()) {
+      const data = { ...(snap.data() as PlatformStudent), id: user.uid };
+      if (data.isActive === false) {
+        await fbSignOut(auth).catch(() => {});
+        throw new Error("Your account is deactivated. Please contact Mi Marathiwala Classes.");
+      }
+      const now = Date.now();
+      await updateDoc(ref, { lastLoginAt: now, updatedAt: now }).catch(() => {});
+      return { ...data, lastLoginAt: now };
+    }
+
+    const student = buildNewStudentFromUser(user, overrides);
+    const payload = stripUndefined({
+      ...student,
+      id: user.uid,
+      ownerUid: user.uid,
+      role: "student",
+      isApproved: false,
+      isActive: true,
+      paymentStatus: "unpaid",
+      updatedAt: Date.now(),
+    });
+    try {
+      await setDoc(ref, payload);
+    } catch (err: any) {
+      if (isPermissionError(err)) {
+        handleFirestoreError(err, OperationType.CREATE, `students/${user.uid}`);
+      }
+      throw err;
+    }
+    return student;
+  })();
+
+  profileInitLocks.set(user.uid, task);
+  try {
+    return await task;
+  } finally {
+    profileInitLocks.delete(user.uid);
+  }
+}
 
 export function subscribeFirebaseAuth(callback: (user: User | null) => void): () => void {
   return onAuthStateChanged(auth, callback);
@@ -173,37 +332,86 @@ export async function firebaseAdminEmailSignIn(
 export async function firebaseStudentGoogleSignIn(): Promise<PlatformStudent> {
   try {
     const cred = await signInWithPopup(auth, googleProvider);
-    const uid = cred.user.uid;
-    const ref = doc(db, "students", uid);
-    try {
-      const snap = await getDoc(ref);
-      if (snap.exists()) {
-        const data = snap.data() as PlatformStudent;
-        return { ...data, id: uid };
-      }
-    } catch {}
-    const student: PlatformStudent = {
-      id: uid,
-      name: cred.user.displayName || "Student",
-      mobile: "0000000000",
-      email: cred.user.email || undefined,
-      role: "student",
-      examTarget: "MHT-CET",
-      className: "12th Standard",
-      isActive: true,
-      isApproved: false,
-      paymentStatus: "unpaid",
-      registeredAt: Date.now(),
-      lastLoginAt: Date.now(),
-      consentAcceptedAt: Date.now(),
-      privacyPolicyVersion: "2026-12-v1",
-    };
-    try {
-      await setDoc(ref, stripUndefined({ ...student, ownerUid: uid, updatedAt: Date.now() }), {
-        merge: true,
-      });
-    } catch {}
-    return student;
+    return await ensureStudentDocInFirestore(cred.user);
+  } catch (err: any) {
+    throw new Error(cleanFirestoreError(err));
+  }
+}
+
+let activeRecaptchaVerifier: RecaptchaVerifier | null = null;
+
+export function clearPhoneRecaptcha(containerId = "mm-recaptcha-container"): void {
+  try {
+    activeRecaptchaVerifier?.clear();
+  } catch {}
+  activeRecaptchaVerifier = null;
+  if (typeof document !== "undefined") {
+    const el = document.getElementById(containerId);
+    if (el) el.innerHTML = "";
+  }
+}
+
+export async function firebaseSendMobileOtp(
+  mobile: string,
+  containerId = "mm-recaptcha-container"
+): Promise<ConfirmationResult> {
+  const digits = String(mobile || "").replace(/\D/g, "").slice(-10);
+  if (digits.length !== 10) {
+    throw new Error("Please enter a valid 10-digit Indian mobile number.");
+  }
+  const container = typeof document !== "undefined" ? document.getElementById(containerId) : null;
+  if (!container) {
+    throw new Error("Verification container could not initialize. Please refresh and try again.");
+  }
+
+  clearPhoneRecaptcha(containerId);
+  try {
+    auth.languageCode = "en";
+    const verifier = new RecaptchaVerifier(auth, container, {
+      size: "invisible",
+    });
+    activeRecaptchaVerifier = verifier;
+    await verifier.render();
+    const e164Phone = `+91${digits}`;
+    return await signInWithPhoneNumber(auth, e164Phone, verifier);
+  } catch (err: any) {
+    clearPhoneRecaptcha(containerId);
+    throw new Error(cleanFirestoreError(err));
+  }
+}
+
+export async function firebaseVerifyMobileOtp(
+  confirmation: ConfirmationResult,
+  otpCode: string,
+  overrides?: {
+    name?: string;
+    mobile?: string;
+    email?: string;
+    examTarget?: ExamCategory;
+    className?: string;
+    parentalConsent?: boolean;
+  }
+): Promise<PlatformStudent> {
+  const cleanCode = String(otpCode || "").replace(/\D/g, "");
+  if (cleanCode.length !== 6) {
+    throw new Error("Please enter the 6-digit OTP sent to your mobile number.");
+  }
+  try {
+    const cred = await confirmation.confirm(cleanCode);
+    clearPhoneRecaptcha();
+    const cleanDigits = (cred.user.phoneNumber || overrides?.mobile || "")
+      .replace(/\D/g, "")
+      .slice(-10);
+    return await ensureStudentDocInFirestore(cred.user, {
+      ...(overrides?.name?.trim() ? { name: overrides.name.trim() } : {}),
+      ...(cleanDigits.length === 10 ? { mobile: cleanDigits } : {}),
+      ...(overrides?.email?.trim() ? { email: overrides.email.trim() } : {}),
+      ...(overrides?.examTarget ? { examTarget: normalizeExam(overrides.examTarget) } : {}),
+      ...(overrides?.className?.trim() ? { className: overrides.className.trim() } : {}),
+      ...(overrides?.parentalConsent !== undefined
+        ? { parentalConsent: Boolean(overrides.parentalConsent) }
+        : {}),
+    });
   } catch (err: any) {
     throw new Error(cleanFirestoreError(err));
   }
@@ -232,26 +440,14 @@ export async function firebaseStudentRegister(payload: {
   const authEmail = mobileToAuthEmail(digits);
   try {
     const cred = await createUserWithEmailAndPassword(auth, authEmail, payload.password.trim());
-    const uid = cred.user.uid;
-    const student: PlatformStudent = {
-      id: uid,
+    return await ensureStudentDocInFirestore(cred.user, {
       name: payload.name.trim(),
       mobile: digits,
       email: payload.email?.trim() || undefined,
-      role: "student",
       examTarget: normalizeExam(payload.examTarget),
       className: payload.className?.trim() || "12th Standard",
-      isActive: true,
-      isApproved: false,
-      paymentStatus: "unpaid",
-      registeredAt: Date.now(),
-      lastLoginAt: Date.now(),
-      consentAcceptedAt: Date.now(),
       parentalConsent: Boolean(payload.parentalConsent),
-      privacyPolicyVersion: "2026-12-v1",
-    };
-    await setDoc(doc(db, "students", uid), stripUndefined({ ...student, ownerUid: uid, updatedAt: Date.now() }));
-    return student;
+    });
   } catch (err: any) {
     throw new Error(cleanFirestoreError(err));
   }
@@ -265,60 +461,17 @@ export async function firebaseStudentLogin(
   const authEmail = raw.includes("@") ? raw.toLowerCase() : mobileToAuthEmail(raw);
   try {
     const cred = await signInWithEmailAndPassword(auth, authEmail, password.trim());
-    const uid = cred.user.uid;
-    let student: PlatformStudent = {
-      id: uid,
-      name: cred.user.displayName || "Student",
-      mobile: raw.includes("@") ? "0000000000" : raw.replace(/\D/g, "").slice(-10),
-      email: raw.includes("@") ? raw.toLowerCase() : undefined,
-      role: "student",
-      examTarget: "MHT-CET",
-      className: "12th Standard",
-      isActive: true,
-      isApproved: true,
-      registeredAt: Date.now(),
-      lastLoginAt: Date.now(),
-    };
-    try {
-      const snap = await getDoc(doc(db, "students", uid));
-      if (snap.exists()) {
-        student = { ...(snap.data() as PlatformStudent), id: uid };
-      }
-      if (student.isActive === false) {
-        await fbSignOut(auth);
-        throw new Error("Your account is deactivated. Please contact Mi Marathiwala Classes.");
-      }
-      await updateDoc(doc(db, "students", uid), { lastLoginAt: Date.now(), updatedAt: Date.now() }).catch(() => {});
-    } catch (inner: any) {
-      if (inner?.message?.includes("deactivated")) throw inner;
-    }
-    return student;
+    const digits = raw.includes("@") ? undefined : raw.replace(/\D/g, "").slice(-10);
+    return await ensureStudentDocInFirestore(cred.user, {
+      ...(digits ? { mobile: digits } : {}),
+    });
   } catch (err: any) {
     throw new Error(cleanFirestoreError(err));
   }
 }
 
 export async function firebaseLoadStudentProfile(user: User): Promise<PlatformStudent> {
-  try {
-    const snap = await getDoc(doc(db, "students", user.uid));
-    if (snap.exists()) {
-      return { ...(snap.data() as PlatformStudent), id: user.uid };
-    }
-  } catch {}
-  return {
-    id: user.uid,
-    name: user.displayName || "Student",
-    mobile: (user.email || "").startsWith("student.")
-      ? (user.email || "").replace(/\D/g, "").slice(-10)
-      : "0000000000",
-    email: (user.email || "").includes("@mimarathiwalas.app") ? undefined : user.email || undefined,
-    role: "student",
-    examTarget: "MHT-CET",
-    className: "12th Standard",
-    isActive: true,
-    isApproved: true,
-    registeredAt: Date.now(),
-  };
+  return await ensureStudentDocInFirestore(user);
 }
 
 export async function firebaseRequestPasswordReset(identifier: string, note?: string): Promise<string> {
@@ -335,14 +488,12 @@ export async function firebaseRequestPasswordReset(identifier: string, note?: st
   if (digits.length !== 10) {
     throw new Error("Enter your registered 10-digit mobile number or email address.");
   }
-  try {
-    await setDoc(doc(db, "password_resets", makeId("pwr")), {
-      mobile: digits,
-      note: note || "",
-      status: "pending",
-      requestedAt: Date.now(),
-    });
-  } catch {}
+  await setDoc(doc(db, "password_resets", sanitizeDocId(makeId("pwr"))), {
+    mobile: digits,
+    note: String(note || "").slice(0, 300),
+    status: "pending",
+    requestedAt: Date.now(),
+  });
   return "Password reset request recorded. Contact +91 93072 20454 if you registered with a mobile number only.";
 }
 
@@ -352,47 +503,72 @@ export async function firebaseRequestPasswordReset(identifier: string, note?: st
 
 export async function fbGetPublicCatalog(): Promise<Partial<PublicCatalog> | null> {
   try {
-    const [coursesSnap, testsSnap, notesSnap, annSnap, attSnap] = await Promise.all([
+    const [coursesRes, testsRes, notesRes, annRes, lbRes, instRes] = await Promise.allSettled([
       getDocs(query(collection(db, "courses"), limit(100))),
       getDocs(query(collection(db, "mock_tests"), limit(100))),
       getDocs(query(collection(db, "notes"), limit(100))),
       getDocs(query(collection(db, "announcements"), orderBy("createdAt", "desc"), limit(15))).catch(
         () => getDocs(query(collection(db, "announcements"), limit(15)))
       ),
-      getDocs(query(collection(db, "test_attempts"), where("status", "==", "submitted"), limit(30))).catch(
-        () => null
+      getDocs(query(collection(db, "leaderboard"), orderBy("accuracy", "desc"), limit(20))).catch(
+        () => getDocs(query(collection(db, "leaderboard"), limit(20)))
       ),
+      getDoc(doc(db, "institutes", "mimarathiwala_main")),
     ]);
-    const fetchedCourses = coursesSnap.docs
-      .map((d) => ({ ...(d.data() as Course), id: d.id }))
-      .filter((c) => c.isPublished !== false);
+
+    const fetchedCourses =
+      coursesRes.status === "fulfilled"
+        ? coursesRes.value.docs
+            .map((d) => ({ ...(d.data() as Course), id: d.id }))
+            .filter((c) => c.isPublished !== false)
+        : [];
     const courses = fetchedCourses.length > 0 ? fetchedCourses : DEFAULT_COURSES;
-    const mockTests = testsSnap.docs
-      .map((d) => ({ ...(d.data() as PlatformMockTest), id: d.id }))
-      .filter((t) => t.isPublished !== false);
-    const notes = notesSnap.docs.map((d) => {
-      const data = d.data() as StudyNote;
-      const { pdfDataUrl: _omit, ...meta } = data;
-      return { ...meta, id: d.id };
-    });
-    const announcements = annSnap.docs
-      .map((d) => ({ ...(d.data() as Announcement), id: d.id }))
-      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-    const leaderboard = attSnap
-      ? attSnap.docs
-          .map((d) => d.data() as TestAttempt)
-          .sort((a, b) => (b.accuracy || 0) - (a.accuracy || 0))
-          .slice(0, 12)
-          .map((a) => ({
-            name: a.studentName || "Student",
-            exam: a.exam || "MHT-CET",
-            testTitle: a.testTitle || "Mock Test",
-            score: a.score || 0,
-            totalMarks: a.totalMarks || 0,
-            accuracy: a.accuracy || 0,
-            submittedAt: a.submittedAt || a.updatedAt || Date.now(),
-          }))
-      : [];
+
+    const mockTests =
+      testsRes.status === "fulfilled"
+        ? testsRes.value.docs
+            .map((d) => ({ ...(d.data() as PlatformMockTest), id: d.id }))
+            .filter((t) => t.isPublished !== false)
+        : [];
+
+    const notes =
+      notesRes.status === "fulfilled"
+        ? notesRes.value.docs.map((d) => {
+            const data = d.data() as StudyNote;
+            const { pdfDataUrl: _omit, ...meta } = data;
+            return { ...meta, id: d.id };
+          })
+        : [];
+
+    const announcements =
+      annRes.status === "fulfilled"
+        ? annRes.value.docs
+            .map((d) => ({ ...(d.data() as Announcement), id: d.id }))
+            .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+        : [];
+
+    const leaderboard =
+      lbRes.status === "fulfilled"
+        ? lbRes.value.docs
+            .map((d) => d.data() as any)
+            .sort((a, b) => (b.accuracy || 0) - (a.accuracy || 0) || (b.score || 0) - (a.score || 0))
+            .slice(0, 12)
+            .map((a) => ({
+              name: String(a.name || "Student"),
+              exam: normalizeExam(a.exam),
+              testTitle: String(a.testTitle || "Mock Test"),
+              score: Number(a.score || 0),
+              totalMarks: Number(a.totalMarks || 0),
+              accuracy: Number(a.accuracy || 0),
+              submittedAt: Number(a.submittedAt || Date.now()),
+            }))
+        : [];
+
+    const totalStudents =
+      instRes.status === "fulfilled" && instRes.value.exists()
+        ? Number((instRes.value.data() as any)?.totalStudents || 0)
+        : 0;
+
     return {
       courses,
       mockTests,
@@ -400,82 +576,131 @@ export async function fbGetPublicCatalog(): Promise<Partial<PublicCatalog> | nul
       announcements,
       leaderboard,
       stats: {
-        totalStudents: 0,
+        totalStudents,
         totalCourses: courses.length,
         totalMockTests: mockTests.length,
         totalNotes: notes.length,
       },
     };
-  } catch {
+  } catch (err) {
+    console.warn("fbGetPublicCatalog error:", err);
     return null;
   }
 }
 
 export async function fbSaveAttempt(attempt: TestAttempt): Promise<boolean> {
-  const user = auth.currentUser;
+  const user = await waitForAuthReady();
   if (!user) return false;
+
+  const safeId = sanitizeDocId(attempt.id || makeId("att"));
+  const safeTestId = String(attempt.testId || "mock_test").slice(0, 128);
+  const attemptPath = `test_attempts/${safeId}`;
+
   try {
     await setDoc(
-      doc(db, "test_attempts", attempt.id),
+      doc(db, "test_attempts", safeId),
       stripUndefined({
         ...attempt,
+        id: safeId,
+        testId: safeTestId,
         studentId: user.uid,
         ownerUid: user.uid,
         updatedAt: Date.now(),
       }),
       { merge: true }
     );
+
+    if (attempt.status === "submitted") {
+      const lbPayload = {
+        id: safeId,
+        ownerUid: user.uid,
+        name: String(attempt.studentName || user.displayName || "Student").trim().slice(0, 120) || "Student",
+        exam: String(attempt.exam || "MHT-CET").slice(0, 32),
+        testId: safeTestId,
+        testTitle: String(attempt.testTitle || "Mock Test").trim().slice(0, 200) || "Mock Test",
+        score: Math.max(0, Number(attempt.score) || 0),
+        totalMarks: Math.max(0, Number(attempt.totalMarks) || 0),
+        accuracy: Math.max(0, Math.min(100, Number(attempt.accuracy) || 0)),
+        submittedAt: Number(attempt.submittedAt || Date.now()),
+        updatedAt: Date.now(),
+      };
+      await setDoc(doc(db, "leaderboard", safeId), lbPayload, { merge: true }).catch((lbErr) => {
+        console.warn("Leaderboard sync warning:", lbErr);
+      });
+    }
+
     return true;
-  } catch {
-    return false;
+  } catch (err: any) {
+    if (isPermissionError(err)) {
+      handleFirestoreError(err, OperationType.WRITE, attemptPath);
+    }
+    throw err;
   }
 }
 
 export async function fbGetMyAttempts(): Promise<TestAttempt[] | null> {
-  const user = auth.currentUser;
+  const user = await waitForAuthReady();
   if (!user) return null;
   try {
     const q = isFirebaseAdminUser(user)
-      ? collection(db, "test_attempts")
-      : query(collection(db, "test_attempts"), where("ownerUid", "==", user.uid));
+      ? query(collection(db, "test_attempts"), limit(200))
+      : query(collection(db, "test_attempts"), where("ownerUid", "==", user.uid), limit(100));
     const snap = await getDocs(q);
     return snap.docs
       .map((d) => ({ ...(d.data() as TestAttempt), id: d.id }))
       .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  } catch {
+  } catch (err: any) {
+    if (isPermissionError(err)) {
+      handleFirestoreError(err, OperationType.LIST, "test_attempts");
+    }
+    console.warn("fbGetMyAttempts error:", err);
     return null;
   }
 }
 
 export async function fbEnrollCourse(courseId: string, studentMobile?: string): Promise<Enrollment | null> {
-  const user = auth.currentUser;
+  const user = await waitForAuthReady();
   if (!user) return null;
-  const id = `${user.uid}_${courseId}`;
+  const cleanCourseId = String(courseId || "").slice(0, 128);
+  const safeId = sanitizeDocId(`${user.uid}_${cleanCourseId}`);
   const enrollment: Enrollment = {
-    id,
+    id: safeId,
     studentId: user.uid,
     studentMobile,
-    courseId,
+    courseId: cleanCourseId,
     enrolledAt: Date.now(),
     status: "active",
     progressPercent: 0,
   };
-  await setDoc(doc(db, "enrollments", id), stripUndefined({ ...enrollment, ownerUid: user.uid }), {
-    merge: true,
-  });
-  return enrollment;
+  try {
+    await setDoc(
+      doc(db, "enrollments", safeId),
+      stripUndefined({ ...enrollment, ownerUid: user.uid, updatedAt: Date.now() }),
+      { merge: true }
+    );
+    return enrollment;
+  } catch (err: any) {
+    if (isPermissionError(err)) {
+      handleFirestoreError(err, OperationType.WRITE, `enrollments/${safeId}`);
+    }
+    throw err;
+  }
 }
 
 export async function fbGetEnrollments(): Promise<Enrollment[] | null> {
-  const user = auth.currentUser;
+  const user = await waitForAuthReady();
   if (!user) return null;
   try {
     const q = isFirebaseAdminUser(user)
-      ? collection(db, "enrollments")
-      : query(collection(db, "enrollments"), where("ownerUid", "==", user.uid));
+      ? query(collection(db, "enrollments"), limit(300))
+      : query(collection(db, "enrollments"), where("ownerUid", "==", user.uid), limit(100));
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ ...(d.data() as Enrollment), id: d.id }));
-  } catch {
+  } catch (err: any) {
+    if (isPermissionError(err)) {
+      handleFirestoreError(err, OperationType.LIST, "enrollments");
+    }
+    console.warn("fbGetEnrollments error:", err);
     return null;
   }
 }
@@ -486,30 +711,43 @@ export async function fbToggleBookmark(item: {
   title: string;
   meta: string;
 }): Promise<boolean> {
-  const user = auth.currentUser;
+  const user = await waitForAuthReady();
   if (!user) throw new Error("Please sign in first.");
-  const id = `${user.uid}_${item.itemType}_${item.itemId}`;
-  const ref = doc(db, "bookmarks", id);
-  const snap = await getDoc(ref);
-  if (snap.exists()) {
-    await deleteDoc(ref);
-    return false;
+  const cleanItemId = String(item.itemId || "").slice(0, 128);
+  const safeId = sanitizeDocId(`${user.uid}_${item.itemType}_${cleanItemId}`);
+  const ref = doc(db, "bookmarks", safeId);
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await deleteDoc(ref);
+      return false;
+    }
+    await setDoc(ref, {
+      id: safeId,
+      ownerUid: user.uid,
+      userId: user.uid,
+      itemId: cleanItemId,
+      itemType: item.itemType,
+      title: String(item.title || "").slice(0, 200),
+      meta: String(item.meta || "").slice(0, 200),
+      createdAt: Date.now(),
+    });
+    return true;
+  } catch (err: any) {
+    if (isPermissionError(err)) {
+      handleFirestoreError(err, OperationType.WRITE, `bookmarks/${safeId}`);
+    }
+    throw err;
   }
-  await setDoc(ref, {
-    id,
-    ownerUid: user.uid,
-    userId: user.uid,
-    ...item,
-    createdAt: Date.now(),
-  });
-  return true;
 }
 
 export async function fbGetBookmarks() {
-  const user = auth.currentUser;
+  const user = await waitForAuthReady();
   if (!user) return null;
   try {
-    const snap = await getDocs(query(collection(db, "bookmarks"), where("ownerUid", "==", user.uid)));
+    const snap = await getDocs(
+      query(collection(db, "bookmarks"), where("ownerUid", "==", user.uid), limit(150))
+    );
     return snap.docs.map((d) => {
       const data = d.data() as any;
       return {
@@ -521,13 +759,164 @@ export async function fbGetBookmarks() {
         createdAt: Number(data.createdAt || Date.now()),
       };
     });
-  } catch {
+  } catch (err: any) {
+    if (isPermissionError(err)) {
+      handleFirestoreError(err, OperationType.LIST, "bookmarks");
+    }
+    console.warn("fbGetBookmarks error:", err);
     return null;
   }
 }
 
-// Admin Firestore helpers
+// =====================================================================
+// ADMIN FIRESTORE HELPERS & IDEMPOTENT SYNC
+// =====================================================================
+
+async function syncPublicInstituteStats(studentCount: number, courseCount: number): Promise<void> {
+  try {
+    await setDoc(
+      doc(db, "institutes", "mimarathiwala_main"),
+      {
+        id: "mimarathiwala_main",
+        name: "Mi Marathiwala Classes",
+        totalStudents: studentCount,
+        totalCourses: courseCount,
+        updatedAt: Date.now(),
+      },
+      { merge: true }
+    );
+  } catch {}
+}
+
+let autoSeedCheckedThisSession = false;
+
+export async function fbSyncPlatformDataToFirebase(options?: {
+  forceFull?: boolean;
+}): Promise<{ syncedItems: number }> {
+  const user = await waitForAuthReady();
+  if (!isFirebaseAdminUser(user)) {
+    return { syncedItems: 0 };
+  }
+
+  let syncedItems = 0;
+  const seedRef = doc(db, "system_config", "catalog_seed_v1");
+  const seedSnap = await getDoc(seedRef).catch(() => null);
+  const needsInitialSeed = !seedSnap || !seedSnap.exists();
+
+  if (!needsInitialSeed && !options?.forceFull) {
+    return { syncedItems: 0 };
+  }
+
+  // 1. Seed missing DEFAULT_COURSES (5 docs, non-destructive)
+  const existingCoursesSnap = await getDocs(query(collection(db, "courses"), limit(100)));
+  const existingCourseIds = new Set(existingCoursesSnap.docs.map((d) => d.id));
+  const missingCourses = DEFAULT_COURSES.filter((c) => !existingCourseIds.has(c.id));
+  if (missingCourses.length > 0) {
+    await Promise.all(
+      missingCourses.map((c) => setDoc(doc(db, "courses", sanitizeDocId(c.id)), c, { merge: true }))
+    );
+    syncedItems += missingCourses.length;
+  }
+
+  // 2. Sync legacy preserved students without overwriting existing edits (4 docs max)
+  const existingStudentsSnap = await getDocs(query(collection(db, "students"), limit(500)));
+  const existingStudentIds = new Set(existingStudentsSnap.docs.map((d) => d.id));
+  const existingStudentMobiles = new Set(
+    existingStudentsSnap.docs.map((d) => String((d.data() as any)?.mobile || ""))
+  );
+  const missingLegacyStudents = LEGACY_BACKUP_STUDENTS.filter(
+    (s) => !existingStudentIds.has(s.id) && !existingStudentMobiles.has(s.mobile)
+  );
+  if (missingLegacyStudents.length > 0) {
+    await Promise.all(
+      missingLegacyStudents.map((s) =>
+        setDoc(doc(db, "students", sanitizeDocId(s.id)), stripUndefined({ ...s }))
+      )
+    );
+    syncedItems += missingLegacyStudents.length;
+  }
+
+  // 3. On explicit Admin Sync ("forceFull"), also push IMP 33, PYQ Paper metadata, sample notes, and announcements
+  if (options?.forceFull) {
+    const existingTestsSnap = await getDocs(query(collection(db, "mock_tests"), limit(100)));
+    const existingTestIds = new Set(existingTestsSnap.docs.map((d) => d.id));
+
+    const impAll = buildImp33ExamTest("ALL").test;
+    const pyqPapers = getPreviousYearPapers().map((p) => p.test);
+    const catalogTestsToSync = [impAll, ...pyqPapers].filter((t) => !existingTestIds.has(t.id));
+
+    for (const t of catalogTestsToSync.slice(0, 12)) {
+      const safeId = sanitizeDocId(t.id);
+      await setDoc(doc(db, "mock_tests", safeId), stripUndefined({ ...t, id: safeId }), { merge: true });
+      syncedItems += 1;
+    }
+
+    const existingNotesSnap = await getDocs(query(collection(db, "notes"), limit(100)));
+    const existingNoteIds = new Set(existingNotesSnap.docs.map((d) => d.id));
+    const builtInNotes = getBuiltInNotes()
+      .filter((n) => !existingNoteIds.has(sanitizeDocId(n.id)))
+      .slice(0, 12);
+    for (const n of builtInNotes) {
+      const safeId = sanitizeDocId(n.id);
+      const { pdfDataUrl: _omit, ...lightNote } = n as any;
+      await setDoc(doc(db, "notes", safeId), stripUndefined({ ...lightNote, id: safeId }), { merge: true });
+      syncedItems += 1;
+    }
+
+    const existingAnnSnap = await getDocs(query(collection(db, "announcements"), limit(20)));
+    if (existingAnnSnap.empty) {
+      const starterAnn: Announcement[] = [
+        {
+          id: "ann_imp_33_launch",
+          title: "IMP 33 Brand-New PYQ Exam Live",
+          message:
+            "Solve 33 completely new main-exam PYQs (11 MHT-CET + 11 NEET + 11 JEE) in the IMP (33 PYQs) tab inside your dashboard.",
+          audience: "all",
+          createdBy: "Mi Marathiwala Classes",
+          createdAt: Date.now(),
+        },
+        {
+          id: "ann_pyq_papers_ready",
+          title: "2019–2025 Previous Year Question Papers Added",
+          message:
+            "Subject-wise Chapter Notes and full solvable Previous Year Question Papers with answer keys are now available.",
+          audience: "all",
+          createdBy: "Mi Marathiwala Classes",
+          createdAt: Date.now() - 3600000,
+        },
+      ];
+      await Promise.all(starterAnn.map((a) => setDoc(doc(db, "announcements", a.id), a, { merge: true })));
+      syncedItems += starterAnn.length;
+    }
+  }
+
+  // Update stats & sentinel doc
+  const totalStudentsCount = existingStudentsSnap.size + missingLegacyStudents.length;
+  const totalCoursesCount = existingCoursesSnap.size + missingCourses.length;
+  await syncPublicInstituteStats(totalStudentsCount, totalCoursesCount);
+  await setDoc(
+    seedRef,
+    {
+      version: 1,
+      seededAt: Date.now(),
+      totalStudentsCount,
+      totalCoursesCount,
+    },
+    { merge: true }
+  );
+
+  return { syncedItems };
+}
+
 export async function fbGetAllStudents(): Promise<PlatformStudent[]> {
+  const user = await waitForAuthReady();
+  if (!isFirebaseAdminUser(user)) {
+    throw new Error("Admin authentication required.");
+  }
+  if (!autoSeedCheckedThisSession) {
+    autoSeedCheckedThisSession = true;
+    await fbSyncPlatformDataToFirebase().catch(() => {});
+  }
   const snap = await getDocs(query(collection(db, "students"), limit(500)));
   return snap.docs
     .map((d) => ({ ...(d.data() as PlatformStudent), id: d.id }))
@@ -535,6 +924,14 @@ export async function fbGetAllStudents(): Promise<PlatformStudent[]> {
 }
 
 export async function fbGetAdminAnalytics(): Promise<AdminAnalyticsOverview> {
+  const user = await waitForAuthReady();
+  if (!isFirebaseAdminUser(user)) {
+    throw new Error("Admin authentication required.");
+  }
+  if (!autoSeedCheckedThisSession) {
+    autoSeedCheckedThisSession = true;
+    await fbSyncPlatformDataToFirebase().catch(() => {});
+  }
   const [studentsSnap, coursesSnap, testsSnap, notesSnap, enrSnap, attSnap, resetSnap] =
     await Promise.all([
       getDocs(query(collection(db, "students"), limit(500))),
@@ -554,6 +951,8 @@ export async function fbGetAdminAnalytics(): Promise<AdminAnalyticsOverview> {
     .map((d) => d.data() as TestAttempt)
     .filter((a) => a.status === "submitted");
   const pendingResets = resetSnap.docs.filter((d: any) => d.data()?.status === "pending").length;
+
+  await syncPublicInstituteStats(students.length, courses.length);
 
   const avgScorePercent =
     attempts.length > 0
@@ -620,32 +1019,37 @@ export async function fbGetAdminAnalytics(): Promise<AdminAnalyticsOverview> {
 }
 
 export async function fbSaveCourse(course: Course): Promise<Course> {
-  const id = course.id || makeId("course");
+  await waitForAuthReady();
+  const id = sanitizeDocId(course.id || makeId("course"));
   const saved = stripUndefined({ ...course, id, updatedAt: Date.now() });
   await setDoc(doc(db, "courses", id), saved, { merge: true });
   return saved;
 }
 
 export async function fbDeleteCourse(id: string): Promise<void> {
-  await deleteDoc(doc(db, "courses", id));
+  await waitForAuthReady();
+  await deleteDoc(doc(db, "courses", sanitizeDocId(id)));
 }
 
 export async function fbSaveMockTest(test: PlatformMockTest): Promise<PlatformMockTest> {
-  const id = test.id || makeId("test");
+  await waitForAuthReady();
+  const id = sanitizeDocId(test.id || makeId("test"));
   const saved = stripUndefined({ ...test, id, updatedAt: Date.now() });
   await setDoc(doc(db, "mock_tests", id), saved, { merge: true });
   return saved;
 }
 
 export async function fbDeleteMockTest(id: string): Promise<void> {
-  await deleteDoc(doc(db, "mock_tests", id));
+  await waitForAuthReady();
+  await deleteDoc(doc(db, "mock_tests", sanitizeDocId(id)));
 }
 
 export async function fbAddQuestion(q: Partial<PlatformQuestion>): Promise<PlatformQuestion> {
-  const id = makeId("q");
+  await waitForAuthReady();
+  const id = sanitizeDocId(makeId("q"));
   const saved: PlatformQuestion = stripUndefined({
     id,
-    testId: q.testId,
+    testId: q.testId ? sanitizeDocId(q.testId) : undefined,
     exam: normalizeExam(q.exam),
     subject: q.subject || "Physics",
     chapter: q.chapter || "General",
@@ -664,16 +1068,18 @@ export async function fbAddQuestion(q: Partial<PlatformQuestion>): Promise<Platf
 }
 
 export async function fbGetQuestions(testId: string): Promise<PlatformQuestion[]> {
-  const snap = await getDocs(query(collection(db, "questions"), where("testId", "==", testId)));
+  const snap = await getDocs(query(collection(db, "questions"), where("testId", "==", testId), limit(200)));
   return snap.docs.map((d) => ({ ...(d.data() as PlatformQuestion), id: d.id }));
 }
 
 export async function fbDeleteQuestion(id: string): Promise<void> {
-  await deleteDoc(doc(db, "questions", id));
+  await waitForAuthReady();
+  await deleteDoc(doc(db, "questions", sanitizeDocId(id)));
 }
 
 export async function fbSaveNote(note: Partial<StudyNote>): Promise<StudyNote> {
-  const id = note.id || makeId("note");
+  await waitForAuthReady();
+  const id = sanitizeDocId(note.id || makeId("note"));
   const saved = stripUndefined({
     ...note,
     id,
@@ -685,7 +1091,8 @@ export async function fbSaveNote(note: Partial<StudyNote>): Promise<StudyNote> {
 }
 
 export async function fbDeleteNote(id: string): Promise<void> {
-  await deleteDoc(doc(db, "notes", id));
+  await waitForAuthReady();
+  await deleteDoc(doc(db, "notes", sanitizeDocId(id)));
 }
 
 export async function fbCreateAnnouncement(payload: {
@@ -693,7 +1100,8 @@ export async function fbCreateAnnouncement(payload: {
   message: string;
   audience: string;
 }): Promise<Announcement> {
-  const id = makeId("ann");
+  await waitForAuthReady();
+  const id = sanitizeDocId(makeId("ann"));
   const saved: Announcement = {
     id,
     title: payload.title,
@@ -707,12 +1115,14 @@ export async function fbCreateAnnouncement(payload: {
 }
 
 export async function fbDeleteAnnouncement(id: string): Promise<void> {
-  await deleteDoc(doc(db, "announcements", id));
+  await waitForAuthReady();
+  await deleteDoc(doc(db, "announcements", sanitizeDocId(id)));
 }
 
 export async function fbGetPasswordResets(): Promise<PasswordResetRequest[]> {
+  await waitForAuthReady();
   try {
-    const snap = await getDocs(collection(db, "password_resets"));
+    const snap = await getDocs(query(collection(db, "password_resets"), limit(100)));
     return snap.docs
       .map((d) => ({ ...(d.data() as PasswordResetRequest), id: d.id }))
       .sort((a, b) => (b.requestedAt || 0) - (a.requestedAt || 0));
@@ -722,12 +1132,16 @@ export async function fbGetPasswordResets(): Promise<PasswordResetRequest[]> {
 }
 
 export async function fbResolvePasswordReset(id: string): Promise<void> {
-  await updateDoc(doc(db, "password_resets", id), { status: "resolved", resolvedAt: Date.now() });
+  await waitForAuthReady();
+  await updateDoc(doc(db, "password_resets", sanitizeDocId(id)), {
+    status: "resolved",
+    resolvedAt: Date.now(),
+  });
 }
 
 export async function fbGetNoteById(noteId: string): Promise<StudyNote | null> {
   try {
-    const snap = await getDoc(doc(db, "notes", noteId));
+    const snap = await getDoc(doc(db, "notes", sanitizeDocId(noteId)));
     if (!snap.exists()) return null;
     return { ...(snap.data() as StudyNote), id: snap.id };
   } catch {
@@ -741,24 +1155,46 @@ export async function fbUpdateStudentProfile(payload: {
   className?: string;
   examTarget: string;
 }): Promise<PlatformStudent> {
-  const user = auth.currentUser;
+  const user = await waitForAuthReady();
   if (!user) throw new Error("Please sign in again to update your profile.");
   const ref = doc(db, "students", user.uid);
+  const existingSnap = await getDoc(ref).catch(() => null);
   const patch = stripUndefined({
-    name: payload.name.trim(),
-    email: payload.email?.trim() || undefined,
-    className: payload.className?.trim() || "12th Standard",
+    name: payload.name.trim().slice(0, 120),
+    email: payload.email?.trim() ? payload.email.trim().slice(0, 120) : undefined,
+    className: (payload.className?.trim() || "12th Standard").slice(0, 150),
     examTarget: normalizeExam(payload.examTarget),
     updatedAt: Date.now(),
   });
-  await setDoc(ref, stripUndefined({ ...patch, id: user.uid, ownerUid: user.uid }), { merge: true });
-  return firebaseLoadStudentProfile(user);
+  try {
+    if (existingSnap && existingSnap.exists()) {
+      await updateDoc(ref, patch);
+    } else {
+      const fresh = buildNewStudentFromUser(user, patch);
+      await setDoc(
+        ref,
+        stripUndefined({
+          ...fresh,
+          id: user.uid,
+          ownerUid: user.uid,
+          updatedAt: Date.now(),
+        })
+      );
+    }
+    return await ensureStudentDocInFirestore(user);
+  } catch (err: any) {
+    if (isPermissionError(err)) {
+      handleFirestoreError(err, OperationType.UPDATE, `students/${user.uid}`);
+    }
+    throw err;
+  }
 }
 
 export async function fbChangePassword(currentPassword: string, newPassword: string): Promise<void> {
-  const user = auth.currentUser;
+  const user = await waitForAuthReady();
   if (!user || !user.email) throw new Error("Please sign in again.");
-  const isGoogleOnly = user.providerData.some((p) => p.providerId === "google.com") &&
+  const isGoogleOnly =
+    user.providerData.some((p) => p.providerId === "google.com") &&
     !user.providerData.some((p) => p.providerId === "password");
   if (isGoogleOnly) {
     throw new Error("You signed in with Google. Change your password from your Google Account settings.");
@@ -776,7 +1212,7 @@ export async function fbChangePassword(currentPassword: string, newPassword: str
 }
 
 export async function fbDeleteSelfAccount(password: string): Promise<void> {
-  const user = auth.currentUser;
+  const user = await waitForAuthReady();
   if (!user) throw new Error("Please sign in first.");
   const hasPassword = user.providerData.some((p) => p.providerId === "password");
   try {
@@ -791,104 +1227,14 @@ export async function fbDeleteSelfAccount(password: string): Promise<void> {
   }
 }
 
-const DEFAULT_SEED_COURSES: Course[] = [
-  {
-    id: "course_mhtcet_pcm",
-    title: "MHT-CET PCM Complete Batch",
-    examCategory: "MHT-CET",
-    batchName: "Target Engineering 2026",
-    description:
-      "Structured Physics, Chemistry, and Mathematics preparation tailored to the Maharashtra CET Cell syllabus with chapter-wise notes, daily MCQs, and full-length mock tests.",
-    subjects: ["Physics", "Chemistry", "Mathematics"],
-    fee: 29,
-    durationLabel: "Full Academic Year",
-    totalLessons: 96,
-    totalTests: 25,
-    instructor: "Mi Marathiwala Faculty",
-    isPublished: true,
-    createdAt: 1796020991619,
-  },
-  {
-    id: "course_mhtcet_pcb",
-    title: "MHT-CET PCB Pharmacy & Agri Batch",
-    examCategory: "MHT-CET",
-    batchName: "Target Pharmacy 2026",
-    description:
-      "Complete Physics, Chemistry, and Biology coverage for Pharmacy and Agriculture entrance aspirants with rapid revision sheets and high-yield PYQs.",
-    subjects: ["Physics", "Chemistry", "Biology"],
-    fee: 29,
-    durationLabel: "Full Academic Year",
-    totalLessons: 92,
-    totalTests: 22,
-    instructor: "Mi Marathiwala Faculty",
-    isPublished: true,
-    createdAt: 1796193791619,
-  },
-  {
-    id: "course_neet_ug",
-    title: "NEET UG Medical Foundation & Test Series",
-    examCategory: "NEET",
-    batchName: "MBBS Target Batch",
-    description:
-      "NCERT-aligned Biology, Physics, and Chemistry preparation featuring 180-question full mocks, accuracy tracking, and step-by-step error analysis.",
-    subjects: ["Biology", "Physics", "Chemistry"],
-    fee: 49,
-    durationLabel: "Full Academic Year",
-    totalLessons: 110,
-    totalTests: 20,
-    instructor: "Mi Marathiwala Faculty",
-    isPublished: true,
-    createdAt: 1796452991619,
-  },
-  {
-    id: "course_jee_main",
-    title: "JEE Main Concept & Speed Program",
-    examCategory: "JEE",
-    batchName: "NIT / IIIT Target Batch",
-    description:
-      "Deep conceptual clarity and numerical problem-solving drills for JEE Main Physics, Chemistry, and Mathematics with timed mock practice.",
-    subjects: ["Physics", "Chemistry", "Mathematics"],
-    fee: 49,
-    durationLabel: "Full Academic Year",
-    totalLessons: 105,
-    totalTests: 18,
-    instructor: "Mi Marathiwala Faculty",
-    isPublished: true,
-    createdAt: 1796884991619,
-  },
-  {
-    id: "course_11_12_boards",
-    title: "11th & 12th Standard Science Mastery",
-    examCategory: "12th",
-    batchName: "HSC Board + CET Bridge",
-    description:
-      "Board-aligned theory chapters, formula booklets, solved examples, and conceptual checkpoints bridging 11th and 12th Standard smoothly.",
-    subjects: ["Physics", "Chemistry", "Mathematics", "Biology"],
-    fee: 29,
-    durationLabel: "Annual Access",
-    totalLessons: 88,
-    totalTests: 16,
-    instructor: "Mi Marathiwala Faculty",
-    isPublished: true,
-    createdAt: 1797403391619,
-  },
-];
-
-let courseSeedAttempted = false;
-
 export async function fbGetAdminCourses(): Promise<Course[]> {
+  await waitForAuthReady();
   const snap = await getDocs(query(collection(db, "courses"), limit(100)));
-  if (snap.empty && !courseSeedAttempted && isFirebaseAdminUser(auth.currentUser)) {
-    courseSeedAttempted = true;
-    try {
-      await Promise.all(DEFAULT_SEED_COURSES.map((c) => setDoc(doc(db, "courses", c.id), c, { merge: true })));
-      return DEFAULT_SEED_COURSES;
-    } catch {}
-  }
   return snap.docs.map((d) => ({ ...(d.data() as Course), id: d.id }));
 }
 
 export async function fbGetAdminMockTests(): Promise<PlatformMockTest[]> {
+  await waitForAuthReady();
   const snap = await getDocs(query(collection(db, "mock_tests"), limit(100)));
   return snap.docs.map((d) => ({ ...(d.data() as PlatformMockTest), id: d.id }));
 }
@@ -896,17 +1242,19 @@ export async function fbGetAdminMockTests(): Promise<PlatformMockTest[]> {
 export async function fbSaveStudentAdmin(
   student: Partial<PlatformStudent> & { password?: string }
 ): Promise<PlatformStudent[]> {
-  const id = student.id || makeId("student");
+  await waitForAuthReady();
+  const id = sanitizeDocId(student.id || makeId("student"));
   const { password: _omit, ...rest } = student;
   const saved = stripUndefined({
     ...rest,
     id,
-    name: String(rest.name || "Student").trim(),
+    name: String(rest.name || "Student").trim().slice(0, 120),
     mobile: String(rest.mobile || "").replace(/\D/g, "").slice(-10),
     role: "student" as const,
     examTarget: normalizeExam(rest.examTarget),
     isActive: rest.isActive !== false,
     isApproved: Boolean(rest.isApproved),
+    paymentStatus: rest.isApproved ? ("paid" as const) : rest.paymentStatus || ("unpaid" as const),
     registeredAt: rest.registeredAt || Date.now(),
     updatedAt: Date.now(),
   });
@@ -915,66 +1263,67 @@ export async function fbSaveStudentAdmin(
 }
 
 export async function fbToggleStudentActive(id: string, isActive: boolean): Promise<PlatformStudent> {
-  const ref = doc(db, "students", id);
+  await waitForAuthReady();
+  const ref = doc(db, "students", sanitizeDocId(id));
   await updateDoc(ref, { isActive, updatedAt: Date.now() });
   const snap = await getDoc(ref);
-  return { ...(snap.data() as PlatformStudent), id };
+  return { ...(snap.data() as PlatformStudent), id: snap.id };
 }
 
 export async function fbDeleteStudentAdmin(id: string): Promise<void> {
-  await deleteDoc(doc(db, "students", id));
+  await waitForAuthReady();
+  await deleteDoc(doc(db, "students", sanitizeDocId(id)));
 }
 
 export async function fbDeleteEnrollment(id: string): Promise<void> {
-  await deleteDoc(doc(db, "enrollments", id));
+  await waitForAuthReady();
+  await deleteDoc(doc(db, "enrollments", sanitizeDocId(id)));
 }
 
 export async function fbSubmitPaymentUtr(utr: string, amount: number): Promise<void> {
-  const user = auth.currentUser;
+  const user = await waitForAuthReady();
   if (!user) throw new Error("Please sign in first.");
   const ref = doc(db, "students", user.uid);
   const existingSnap = await getDoc(ref).catch(() => null);
-  if (existingSnap && existingSnap.exists()) {
-    await updateDoc(ref, {
-      paymentUtr: utr.trim(),
-      paymentStatus: "pending_verification",
-      paymentAmount: amount,
-      paymentSubmittedAt: Date.now(),
-      updatedAt: Date.now(),
-    });
-    return;
+  try {
+    if (existingSnap && existingSnap.exists()) {
+      await updateDoc(ref, {
+        paymentUtr: utr.trim().slice(0, 64),
+        paymentStatus: "pending_verification",
+        paymentAmount: Number(amount) || 0,
+        paymentSubmittedAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+      return;
+    }
+    const base = buildNewStudentFromUser(user);
+    await setDoc(
+      ref,
+      stripUndefined({
+        ...base,
+        id: user.uid,
+        ownerUid: user.uid,
+        paymentUtr: utr.trim().slice(0, 64),
+        paymentStatus: "pending_verification",
+        paymentAmount: Number(amount) || 0,
+        paymentSubmittedAt: Date.now(),
+        updatedAt: Date.now(),
+      })
+    );
+  } catch (err: any) {
+    if (isPermissionError(err)) {
+      handleFirestoreError(err, OperationType.WRITE, `students/${user.uid}`);
+    }
+    throw err;
   }
-  await setDoc(
-    ref,
-    stripUndefined({
-      id: user.uid,
-      ownerUid: user.uid,
-      name: user.displayName || "Student",
-      mobile: (user.email || "").startsWith("student.")
-        ? (user.email || "").replace(/\D/g, "").slice(-10)
-        : "0000000000",
-      email: (user.email || "").includes("@mimarathiwalas.app") ? undefined : user.email || undefined,
-      role: "student",
-      examTarget: "MHT-CET",
-      className: "12th Standard",
-      isActive: true,
-      isApproved: false,
-      paymentUtr: utr.trim(),
-      paymentStatus: "pending_verification",
-      paymentAmount: amount,
-      paymentSubmittedAt: Date.now(),
-      registeredAt: Date.now(),
-      updatedAt: Date.now(),
-    }),
-    { merge: true }
-  );
 }
 
 export async function fbToggleStudentApproved(
   id: string,
   isApproved: boolean
 ): Promise<PlatformStudent> {
-  const ref = doc(db, "students", id);
+  await waitForAuthReady();
+  const ref = doc(db, "students", sanitizeDocId(id));
   await updateDoc(ref, {
     isApproved,
     paymentStatus: isApproved ? "paid" : "unpaid",
@@ -982,6 +1331,5 @@ export async function fbToggleStudentApproved(
     updatedAt: Date.now(),
   });
   const snap = await getDoc(ref);
-  return { ...(snap.data() as PlatformStudent), id };
+  return { ...(snap.data() as PlatformStudent), id: snap.id };
 }
-

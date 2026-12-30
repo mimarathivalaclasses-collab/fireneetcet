@@ -144,6 +144,24 @@
         "status": { "type": "string", "enum": ["pending", "resolved"] }
       },
       "required": ["mobile", "status"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Anonymized public leaderboard entry created on submitted mock test attempts",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "exam": { "type": "string", "maxLength": 32 },
+        "testId": { "type": "string", "maxLength": 128 },
+        "testTitle": { "type": "string", "maxLength": 200 },
+        "score": { "type": "number" },
+        "totalMarks": { "type": "number" },
+        "accuracy": { "type": "number" },
+        "submittedAt": { "type": "number" }
+      },
+      "required": ["ownerUid", "name", "exam", "testId", "testTitle", "score", "totalMarks", "accuracy", "submittedAt"]
     }
   },
   "firestore": {
@@ -178,6 +196,10 @@
     "/test_attempts/{attemptId}": {
       "schema": { "$ref": "#/entities/TestAttempt" },
       "description": "Student mock test attempts and scores"
+    },
+    "/leaderboard/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public non-PII mock test leaderboard scores"
     },
     "/bookmarks/{bookmarkId}": {
       "schema": { "$ref": "#/entities/Bookmark" },

@@ -50,9 +50,11 @@ import {
   fbToggleStudentActive,
   fbToggleStudentApproved,
   fbUpdateStudentProfile,
+  fbSyncPlatformDataToFirebase,
   firebaseRequestPasswordReset,
   firebaseSignOut,
   isFirebaseAdminUser,
+  waitForAuthReady,
 } from "./firebaseBackend";
 
 const STUDENT_SESSION_KEY = "mm_student_session_v1";
@@ -442,7 +444,7 @@ export const platformApi = {
 
   saveAttempt: async (attempt: Partial<TestAttempt>) => {
     if (isFirebaseSessionActive("student")) {
-      const user = fbAuth.currentUser;
+      const user = await waitForAuthReady();
       const fullAttempt: TestAttempt = {
         id: attempt.id || makeAttemptId(),
         studentId: user?.uid || studentCache?.id || "guest",
@@ -468,7 +470,10 @@ export const platformApi = {
         updatedAt: Date.now(),
         submittedAt: attempt.submittedAt,
       };
-      await fbSaveAttempt(fullAttempt);
+      const savedOk = await fbCall(() => fbSaveAttempt(fullAttempt));
+      if (!savedOk) {
+        throw new Error("Please sign in again to save your test progress to Firebase.");
+      }
       return { success: true, attempt: fullAttempt };
     }
     return withFallback(
@@ -997,5 +1002,13 @@ export const platformApi = {
         ),
       () => localFallback.deleteAnnouncement(id)
     );
+  },
+
+  syncToFirebase: async (forceFull = true) => {
+    if (!isFirebaseSessionActive("admin")) {
+      return { success: false, syncedItems: 0 };
+    }
+    const res = await fbCall(() => fbSyncPlatformDataToFirebase({ forceFull }));
+    return { success: true, syncedItems: res.syncedItems };
   },
 };

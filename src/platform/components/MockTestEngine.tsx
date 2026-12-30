@@ -304,7 +304,9 @@ export const MockTestEngine: React.FC<MockTestEngineProps> = ({
     if (student) {
       try {
         await platformApi.saveAttempt(result);
-      } catch {}
+      } catch (err) {
+        console.warn("Could not save test attempt to Firebase:", err);
+      }
     }
     if (onCompleted) onCompleted(result);
   };

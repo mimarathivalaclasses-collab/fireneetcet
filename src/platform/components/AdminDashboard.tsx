@@ -16,6 +16,7 @@ import {
   LogOut,
   Menu,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
   Upload,
@@ -1204,6 +1205,44 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {/* ==================== OVERVIEW ==================== */}
               {tab === "overview" && analytics && (
                 <div className="space-y-6">
+                  {getAdminToken() === "firebase" && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl px-5 py-3.5">
+                      <div>
+                        <p className="text-sm font-semibold text-[#172033]">
+                          Cloud Catalog &amp; Student Sync
+                        </p>
+                        <p className="text-xs text-[#64748B]">
+                          Push default courses, IMP 33, PYQ papers, notes metadata, and legacy paid students to Firestore.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            const res = await platformApi.syncToFirebase(true);
+                            await loadAll();
+                            onCatalogChanged();
+                            notify(
+                              "ok",
+                              res.syncedItems > 0
+                                ? `Synced ${res.syncedItems} items to Firebase.`
+                                : "Firebase database is already up to date."
+                            );
+                          } catch (err: any) {
+                            notify("err", err?.message || "Could not sync to Firebase.");
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Sync to Firebase</span>
+                      </button>
+                    </div>
+                  )}
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                     <div className="soft-card rounded-2xl p-5">
                       <p className="text-xs font-medium text-[#64748B]">Total Students</p>

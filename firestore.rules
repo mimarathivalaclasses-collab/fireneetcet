@@ -40,7 +40,22 @@ service cloud.firestore {
         && (!('className' in data) || (data.className is string && data.className.size() <= 150))
         && (!('examTarget' in data) || (data.examTarget is string && data.examTarget.size() <= 32))
         && (!('paymentUtr' in data) || (data.paymentUtr is string && data.paymentUtr.size() <= 64))
-        && (!('password' in data));
+        && (!('password' in data))
+        && (!('passwordHash' in data));
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll(['ownerUid', 'name', 'exam', 'testId', 'testTitle', 'score', 'totalMarks', 'accuracy', 'submittedAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'name', 'exam', 'testId', 'testTitle', 'score', 'totalMarks', 'accuracy', 'submittedAt', 'updatedAt'])
+        && data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 120
+        && data.exam is string && data.exam.size() <= 32
+        && data.testId is string && data.testId.size() > 0 && data.testId.size() <= 128
+        && data.testTitle is string && data.testTitle.size() > 0 && data.testTitle.size() <= 200
+        && data.score is number && data.score >= 0
+        && data.totalMarks is number && data.totalMarks >= 0
+        && data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 100
+        && data.submittedAt is number;
     }
 
     // Connection check probe document
@@ -55,7 +70,8 @@ service cloud.firestore {
       allow list: if isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid);
       allow create: if isSignedIn() && isValidId(studentId) && isValidStudent(incoming()) && (
         isAdmin() || (
-          incoming().ownerUid == request.auth.uid
+          studentId == request.auth.uid
+          && incoming().ownerUid == request.auth.uid
           && incoming().role == 'student'
           && (!('isApproved' in incoming()) || incoming().isApproved == false)
           && (!('isActive' in incoming()) || incoming().isActive == true)
@@ -65,6 +81,7 @@ service cloud.firestore {
       allow update: if isSignedIn() && isValidId(studentId) && isValidStudent(incoming()) && (
         isAdmin() || (
           (studentId == request.auth.uid || existing().ownerUid == request.auth.uid)
+          && (!('ownerUid' in incoming().diff(existing()).affectedKeys()) || incoming().ownerUid == request.auth.uid)
           && (!('role' in incoming().diff(existing()).affectedKeys()))
           && (!('isActive' in incoming().diff(existing()).affectedKeys()))
           && (!('isApproved' in incoming().diff(existing()).affectedKeys()))
@@ -117,7 +134,15 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(enrollmentId) && (
         isAdmin() || (incoming().ownerUid == request.auth.uid && incoming().courseId is string && incoming().courseId.size() <= 128)
       );
-      allow update, delete: if isAdmin() && isValidId(enrollmentId);
+      allow update: if isSignedIn() && isValidId(enrollmentId) && (
+        isAdmin() || (
+          existing().ownerUid == request.auth.uid
+          && incoming().ownerUid == request.auth.uid
+          && incoming().courseId is string && incoming().courseId.size() <= 128
+          && incoming().courseId == existing().courseId
+        )
+      );
+      allow delete: if isAdmin() && isValidId(enrollmentId);
     }
 
     // TEST ATTEMPTS (owner can save/submit own; admin can read all)
@@ -130,6 +155,18 @@ service cloud.firestore {
         isAdmin() || (existing().ownerUid == request.auth.uid && incoming().ownerUid == request.auth.uid)
       );
       allow delete: if isAdmin() && isValidId(attemptId);
+    }
+
+    // PUBLIC LEADERBOARD (non-PII submitted scores)
+    match /leaderboard/{entryId} {
+      allow read: if true;
+      allow create: if isSignedIn() && isValidId(entryId) && isValidLeaderboardEntry(incoming()) && (
+        isAdmin() || incoming().ownerUid == request.auth.uid
+      );
+      allow update: if isSignedIn() && isValidId(entryId) && isValidLeaderboardEntry(incoming()) && (
+        isAdmin() || (existing().ownerUid == request.auth.uid && incoming().ownerUid == request.auth.uid)
+      );
+      allow delete: if isAdmin() && isValidId(entryId);
     }
 
     // BOOKMARKS (private to owner)
