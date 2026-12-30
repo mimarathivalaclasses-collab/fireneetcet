@@ -133,6 +133,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   // Students state
   const [studentSearch, setStudentSearch] = useState("");
+  const [studentFilter, setStudentFilter] = useState<"all" | "pending" | "approved" | "inactive">("all");
   const [showStudentForm, setShowStudentForm] = useState(false);
   const [editingStudent, setEditingStudent] = useState<PlatformStudent | null>(null);
   const [stForm, setStForm] = useState({
@@ -290,16 +291,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  const studentFilterCounts = useMemo(() => {
+    let pending = 0;
+    let approved = 0;
+    let inactive = 0;
+    for (const s of students) {
+      if (s.isActive === false) inactive += 1;
+      if (s.isApproved) approved += 1;
+      if (s.paymentStatus === "pending_verification" || (!s.isApproved && s.paymentUtr)) {
+        pending += 1;
+      }
+    }
+    return { all: students.length, pending, approved, inactive };
+  }, [students]);
+
   // Filtered students
   const filteredStudents = useMemo(() => {
     const q = studentSearch.trim().toLowerCase();
-    if (!q) return students;
-    return students.filter((s) =>
-      `${s.name} ${s.mobile} ${s.email || ""} ${s.examTarget} ${s.batchName || ""}`
+    return students.filter((s) => {
+      if (
+        studentFilter === "pending" &&
+        !(s.paymentStatus === "pending_verification" || (!s.isApproved && s.paymentUtr))
+      ) {
+        return false;
+      }
+      if (studentFilter === "approved" && !s.isApproved) return false;
+      if (studentFilter === "inactive" && s.isActive !== false) return false;
+      if (!q) return true;
+      return `${s.name} ${s.mobile} ${s.email || ""} ${s.examTarget} ${s.batchName || ""} ${s.paymentUtr || ""}`
         .toLowerCase()
-        .includes(q)
-    );
-  }, [students, studentSearch]);
+        .includes(q);
+    });
+  }, [students, studentSearch, studentFilter]);
 
   const pendingResets = useMemo(
     () => passwordResets.filter((r) => r.status === "pending"),
@@ -1392,7 +1415,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         type="text"
                         value={studentSearch}
                         onChange={(e) => setStudentSearch(e.target.value)}
-                        placeholder="Search by name, mobile, exam, or batch..."
+                        placeholder="Search by name, mobile, exam, UTR, or batch..."
                         className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-slate-200 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/30 focus:border-[#2563EB]"
                       />
                     </div>
@@ -1414,6 +1437,50 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <span>Add Student</span>
                       </button>
                     </div>
+                  </div>
+
+                  {/* Quick Student Approval Filter Tabs */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[
+                      { key: "all" as const, label: "All Students", count: studentFilterCounts.all },
+                      {
+                        key: "pending" as const,
+                        label: "Pending Approvals",
+                        count: studentFilterCounts.pending,
+                      },
+                      {
+                        key: "approved" as const,
+                        label: "Approved / Paid",
+                        count: studentFilterCounts.approved,
+                      },
+                      {
+                        key: "inactive" as const,
+                        label: "Inactive",
+                        count: studentFilterCounts.inactive,
+                      },
+                    ].map((f) => {
+                      const active = studentFilter === f.key;
+                      const isPending = f.key === "pending" && f.count > 0;
+                      return (
+                        <button
+                          key={f.key}
+                          type="button"
+                          onClick={() => setStudentFilter(f.key)}
+                          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                            active
+                              ? isPending
+                                ? "bg-amber-600 border-amber-600 text-white"
+                                : "bg-[#2563EB] border-[#2563EB] text-white"
+                              : isPending
+                              ? "bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100"
+                              : "bg-white border-slate-200 text-[#64748B] hover:text-[#172033]"
+                          }`}
+                        >
+                          <span>{f.label}</span>
+                          <span className="tabular-nums opacity-85">({f.count})</span>
+                        </button>
+                      );
+                    })}
                   </div>
 
                   {showStudentForm && (
@@ -1690,7 +1757,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                                   {resetTargetId === s.id && (
                                     <tr className="bg-slate-50/80">
-                                      <td colSpan={6} className="px-4 py-3">
+                                      <td colSpan={6} className="px-4 py-3 space-y-2">
                                         <div className="flex flex-wrap items-center gap-2">
                                           <span className="text-xs font-medium text-[#172033]">
                                             Set new password for {s.name}:
@@ -1717,6 +1784,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                             Cancel
                                           </button>
                                         </div>
+                                        <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                                          Note: Direct password override only updates legacy server records. For Firebase Auth mobile-only student accounts, the client SDK cannot reset another user&apos;s password without Firebase Console / Admin SDK.
+                                        </p>
                                       </td>
                                     </tr>
                                   )}

@@ -5,23 +5,30 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock,
+  Download,
   FileText,
   GraduationCap,
   LineChart,
+  Lock,
   ShieldCheck,
+  Sparkles,
   Target,
   Trophy,
 } from "lucide-react";
 import { Course, PlatformMockTest, PublicCatalog, StudyNote, TopView } from "../types";
 import { MEDIA_ASSETS, getCourseImage } from "../data/mediaAssets";
+import { MAIN_EXAM_BLUEPRINTS, getImpUniquePoolCount } from "../data/catalogBridge";
+import { getLocalSubmittedAttemptForTest } from "../api";
 import { openCookieSettingsBanner } from "../../utils/privacyConsent";
 
 interface HomePageProps {
   catalog: PublicCatalog;
   allTests: PlatformMockTest[];
   allNotes: StudyNote[];
+  studentId?: string;
   onNavigate: (view: TopView) => void;
   onStartTest: (test: PlatformMockTest) => void;
+  onDownloadCompletedPdf?: (test: PlatformMockTest) => void;
   onOpenNote: (note: StudyNote) => void;
   onEnrollCourse: (course: Course) => void;
 }
@@ -53,43 +60,22 @@ const EXAM_CATEGORIES = [
   },
 ];
 
-const TESTIMONIALS = [
-  {
-    name: "Pranav Deshmukh",
-    role: "MHT-CET 2025 · 99.42 Percentile",
-    quote:
-      "The chapter-wise mock tests and automatic error review helped me cut down silly mistakes in Mathematics and raise my score by 38 marks in two months.",
-  },
-  {
-    name: "Snehal Kulkarni",
-    role: "NEET UG · 638 / 720",
-    quote:
-      "Having all Biology, Physics, and Chemistry revision notes in one clean library saved hours every week during final board and entrance revision.",
-  },
-  {
-    name: "Aditya Jadhav",
-    role: "JEE Main · 98.7 Percentile",
-    quote:
-      "Timed full-length tests never lost my progress even on slow mobile internet, and the accuracy breakdown showed exactly which chapters needed work.",
-  },
-];
-
 const FAQS = [
   {
-    q: "How do I start a mock test on Mi Marathiwala Classes?",
-    a: "Click Start Mock Test from the homepage or open the Mock Tests section. You can attempt full-length, subject-wise, or chapter-wise exams with a live countdown timer and automatic answer saving.",
+    q: "What is actually included in the portal right now?",
+    a: "We offer structured courses, timed MHT-CET / NEET / JEE mock tests, chapter-wise study notes & PDFs across Physics, Chemistry, Mathematics & Biology, year-wise PYQ papers, an IMP 250+ practice bank, IMP 33 fresh PYQs, and 4 full main-exam patterns (NEET 720, MHT-CET PCM/PCB 200, JEE 300) with 11 rotated papers each.",
+  },
+  {
+    q: "Can I re-attempt a test after submitting it?",
+    a: "No. Each test allows one attempt to keep scoring fair. As soon as you submit, the test locks and you can download a complete PDF report containing the answer key and detailed solutions.",
   },
   {
     q: "Are my mock test answers saved if the page refreshes?",
-    a: "Yes. Every answer you select and every question marked for review is automatically saved in your browser and synced to your student account when signed in.",
+    a: "Yes. Selected answers and questions marked for review are auto-saved in your browser and synced to your account when signed in.",
   },
   {
-    q: "Are notes available for Physics, Chemistry, Mathematics, and Biology?",
-    a: "Yes. The Notes Library covers all four core science subjects across MHT-CET, NEET, JEE, and 11th–12th Standard with search, filtering, PDF viewing, and downloadable revision sheets.",
-  },
-  {
-    q: "How can students under 18 register safely?",
-    a: "Our registration form follows DPDP Act 2023 guidelines with clear privacy notice and parental or guardian consent confirmation. Students can export or delete their data anytime from Profile.",
+    q: "How do students sign in and register?",
+    a: "Students register and sign in directly using their 10-digit Mobile Number and Password. Registration follows DPDP Act 2023 guidelines with parental consent confirmation for learners under 18, and students can export or delete their data from Profile.",
   },
   {
     q: "Is Mi Marathiwala Classes affiliated with NTA or CET Cell?",
@@ -101,14 +87,17 @@ export const HomePage: React.FC<HomePageProps> = ({
   catalog,
   allTests,
   allNotes,
+  studentId,
   onNavigate,
   onStartTest,
+  onDownloadCompletedPdf,
   onOpenNote,
   onEnrollCourse,
 }) => {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const featuredTests = allTests.slice(0, 6);
   const latestNotes = allNotes.slice(0, 6);
+  const uniqueQuestionCount = getImpUniquePoolCount();
 
   return (
     <div className="bg-[#F8FAFC] text-[#172033]">
@@ -165,32 +154,32 @@ export const HomePage: React.FC<HomePageProps> = ({
             </div>
           </div>
 
-          {/* Live Metric Strip below hero split */}
+          {/* Live Exact Metric Strip (Only What Actually Exists in the Portal) */}
           <div className="mt-10 pt-8 border-t border-slate-200 grid grid-cols-2 lg:grid-cols-4 gap-6">
             <div>
               <div className="text-2xl sm:text-3xl font-bold text-[#172033] tabular-nums">
-                {catalog.courses.length}+
+                {allTests.length}
               </div>
-              <div className="text-xs sm:text-sm text-[#64748B] mt-0.5">Structured Courses</div>
+              <div className="text-xs sm:text-sm text-[#64748B] mt-0.5">Mock Tests Available</div>
             </div>
             <div>
               <div className="text-2xl sm:text-3xl font-bold text-[#2563EB] tabular-nums">
-                {allTests.length}+
+                {uniqueQuestionCount}
               </div>
-              <div className="text-xs sm:text-sm text-[#64748B] mt-0.5">Timed Mock Tests</div>
+              <div className="text-xs sm:text-sm text-[#64748B] mt-0.5">Unique Questions in Bank</div>
             </div>
             <div>
               <div className="text-2xl sm:text-3xl font-bold text-[#7C3AED] tabular-nums">
-                {allNotes.length}+
+                {allNotes.length}
               </div>
               <div className="text-xs sm:text-sm text-[#64748B] mt-0.5">Chapter Notes &amp; PDFs</div>
             </div>
             <div>
               <div className="text-2xl sm:text-3xl font-bold text-[#F59E0B] tabular-nums">
-                4 Subjects
+                {catalog.courses.length}
               </div>
               <div className="text-xs sm:text-sm text-[#64748B] mt-0.5">
-                Physics · Chem · Maths · Bio
+                Courses &amp; Batches
               </div>
             </div>
           </div>
@@ -232,6 +221,55 @@ export const HomePage: React.FC<HomePageProps> = ({
               </span>
             </button>
           ))}
+        </div>
+      </section>
+
+      {/* Real Main-Exam Pattern IMP Series & 250+ Bank Available Inside Portal */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-14">
+        <div className="soft-card rounded-2xl p-6 sm:p-8 border border-violet-200 bg-gradient-to-br from-white via-indigo-50/40 to-blue-50/40 space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="space-y-1.5 max-w-2xl">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#7C3AED]">
+                <Sparkles className="w-3.5 h-3.5" />
+                Available Inside Student Dashboard → IMP Series &amp; 250+ Qs
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#172033]">
+                Main-Exam Pattern Papers &amp; Solution PDFs
+              </h2>
+              <p className="text-sm text-[#64748B]">
+                4 official exam blueprints with 11 rotated papers each (built from our{" "}
+                <strong className="text-[#172033]">{uniqueQuestionCount} unique question bank</strong>),
+                plus 250+ practice questions and 33 fresh IMP PYQs. One attempt per test — PDF answer
+                key &amp; solutions unlock immediately after submit.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate(studentId ? "student_dashboard" : "login")}
+              className="px-5 py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>{studentId ? "Open IMP Series" : "Login to Access IMP Series"}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {MAIN_EXAM_BLUEPRINTS.map((bp) => (
+              <div
+                key={bp.id}
+                className="rounded-xl bg-white border border-slate-200 p-4 space-y-1.5"
+              >
+                <div className="text-xs font-bold text-[#2563EB] tabular-nums">
+                  {bp.totalQuestions} Qs · {bp.totalMarks} Marks · {bp.durationMinutes} min
+                </div>
+                <div className="text-base font-bold text-[#172033]">{bp.shortLabel}</div>
+                <div className="text-xs text-[#64748B]">{bp.markingLabel}</div>
+                <div className="text-[11px] font-semibold text-[#7C3AED] pt-1">
+                  11 Papers · Single Attempt + PDF
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -288,7 +326,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   </div>
                   <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
                     <div className="text-lg font-bold text-[#172033] tabular-nums">
-                      ₹{course.fee}
+                      {course.fee > 0 ? `₹${course.fee}` : "Free"}
                     </div>
                     <button
                       type="button"
@@ -327,37 +365,78 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {featuredTests.map((test) => (
-            <div
-              key={test.id}
-              className="soft-card soft-card-hover rounded-2xl p-5 flex flex-col justify-between gap-4"
-            >
-              <div className="space-y-2">
-                <div className="text-xs font-medium text-[#64748B]">
-                  {test.exam} · {test.testType}
-                </div>
-                <h3 className="text-base font-semibold text-[#172033] leading-snug">
-                  {test.title}
-                </h3>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#64748B] tabular-nums pt-1">
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5" /> {test.durationMinutes} min
-                  </span>
-                  <span>·</span>
-                  <span>{test.questionCount} Qs</span>
-                  <span>·</span>
-                  <span>{test.totalMarks} Marks</span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => onStartTest(test)}
-                className="w-full py-2.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition-colors cursor-pointer"
+          {featuredTests.map((test) => {
+            const completedAttempt = getLocalSubmittedAttemptForTest(test.id, studentId);
+            const isFree = test.isFree !== false;
+            return (
+              <div
+                key={test.id}
+                className="soft-card soft-card-hover rounded-2xl p-5 flex flex-col justify-between gap-4"
               >
-                Start Test
-              </button>
-            </div>
-          ))}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[#64748B]">
+                      {test.exam} · {test.testType}
+                    </span>
+                    <span
+                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-md tabular-nums ${
+                        completedAttempt
+                          ? "bg-emerald-50 text-emerald-700"
+                          : isFree
+                          ? "bg-emerald-50 text-emerald-700"
+                          : "bg-amber-50 text-amber-800"
+                      }`}
+                    >
+                      {completedAttempt
+                        ? `Done (${completedAttempt.score}/${completedAttempt.totalMarks})`
+                        : isFree
+                        ? "Free Demo"
+                        : `₹${test.price || 29} Paid`}
+                    </span>
+                  </div>
+                  <h3 className="text-base font-semibold text-[#172033] leading-snug">
+                    {test.title}
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#64748B] tabular-nums pt-1">
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5" /> {test.durationMinutes} min
+                    </span>
+                    <span>·</span>
+                    <span>{test.questionCount} Qs</span>
+                    <span>·</span>
+                    <span>{test.totalMarks} Marks</span>
+                  </div>
+                </div>
+                {completedAttempt ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onDownloadCompletedPdf
+                        ? onDownloadCompletedPdf(test)
+                        : onStartTest(test)
+                    }
+                    className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download PDF (Solutions)</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onStartTest(test)}
+                    className={`w-full py-2.5 rounded-lg text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                      isFree
+                        ? "bg-[#2563EB] hover:bg-[#1D4ED8]"
+                        : "bg-amber-500 hover:bg-amber-600"
+                    }`}
+                  >
+                    {!isFree && <Lock className="w-3.5 h-3.5" />}
+                    <span>{isFree ? "Start Free Test" : `Unlock (₹${test.price || 29})`}</span>
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -442,8 +521,8 @@ export const HomePage: React.FC<HomePageProps> = ({
             },
             {
               icon: ShieldCheck,
-              title: "Auto-Saved Progress",
-              text: "Reliable draft saving so refreshing or switching devices never interrupts an exam.",
+              title: "Single Attempt + PDF Solutions",
+              text: "Auto-saved exam drafts, one-time submission lock, and instant PDF answer keys with solutions.",
               color: "text-[#2563EB] bg-blue-50",
             },
           ].map((item) => {
@@ -461,16 +540,17 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* Student Success & Testimonials */}
+      {/* Live Leaderboard (Only Real Submitted Test Attempts — No Fake Testimonials) */}
       <section className="bg-white border-y border-slate-200 py-14">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="max-w-xl">
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#172033]">
-                Student Success &amp; Stories
+                Live Student Leaderboard
               </h2>
               <p className="text-sm sm:text-base text-[#64748B] mt-1.5">
-                Consistent mock practice and focused revision produce dependable exam results.
+                Real scores submitted on Mi Marathiwala Classes. Complete a test while signed in to
+                appear here.
               </p>
             </div>
             <button
@@ -482,64 +562,58 @@ export const HomePage: React.FC<HomePageProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {TESTIMONIALS.map((item) => (
-              <figure
-                key={item.name}
-                className="rounded-2xl bg-[#F8FAFC] border border-slate-200 p-6 flex flex-col justify-between gap-4"
-              >
-                <blockquote className="text-sm text-[#172033] leading-relaxed">
-                  &ldquo;{item.quote}&rdquo;
-                </blockquote>
-                <figcaption className="pt-3 border-t border-slate-200/80">
-                  <div className="text-sm font-semibold text-[#172033]">{item.name}</div>
-                  <div className="text-xs text-[#2563EB] font-medium tabular-nums mt-0.5">
-                    {item.role}
-                  </div>
-                </figcaption>
-              </figure>
-            ))}
-          </div>
-
-          {/* Live Recent Top Attempts if available */}
-          {catalog.leaderboard.length > 0 && (
-            <div className="pt-4">
-              <div className="flex items-center gap-2 mb-4">
-                <Trophy className="w-4 h-4 text-[#F59E0B]" />
-                <h3 className="text-base font-semibold text-[#172033]">
-                  Recent Top Mock Test Performers
-                </h3>
-              </div>
-              <div className="overflow-x-auto border border-slate-200 rounded-xl bg-white">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-[#64748B]">
-                    <tr>
-                      <th className="px-4 py-3">Student</th>
-                      <th className="px-4 py-3">Exam</th>
-                      <th className="px-4 py-3">Mock Test</th>
-                      <th className="px-4 py-3 text-right">Score</th>
-                      <th className="px-4 py-3 text-right">Accuracy</th>
+          {catalog.leaderboard.length > 0 ? (
+            <div className="overflow-x-auto border border-slate-200 rounded-xl bg-white">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-[#64748B]">
+                  <tr>
+                    <th className="px-4 py-3">Rank</th>
+                    <th className="px-4 py-3">Student</th>
+                    <th className="px-4 py-3">Exam</th>
+                    <th className="px-4 py-3">Mock Test</th>
+                    <th className="px-4 py-3 text-right">Score</th>
+                    <th className="px-4 py-3 text-right">Accuracy</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {catalog.leaderboard.slice(0, 8).map((row, idx) => (
+                    <tr key={`${row.name}_${idx}`} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-3 font-bold tabular-nums text-[#2563EB]">
+                        #{idx + 1}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-[#172033]">{row.name}</td>
+                      <td className="px-4 py-3 text-[#64748B]">{row.exam}</td>
+                      <td className="px-4 py-3 text-[#64748B] truncate max-w-[240px]">
+                        {row.testTitle}
+                      </td>
+                      <td className="px-4 py-3 text-right font-semibold tabular-nums text-[#172033]">
+                        {row.score} / {row.totalMarks}
+                      </td>
+                      <td className="px-4 py-3 text-right font-semibold tabular-nums text-[#2563EB]">
+                        {row.accuracy}%
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {catalog.leaderboard.slice(0, 5).map((row, idx) => (
-                      <tr key={`${row.name}_${idx}`} className="hover:bg-slate-50/70">
-                        <td className="px-4 py-3 font-medium text-[#172033]">{row.name}</td>
-                        <td className="px-4 py-3 text-[#64748B]">{row.exam}</td>
-                        <td className="px-4 py-3 text-[#64748B] truncate max-w-[220px]">
-                          {row.testTitle}
-                        </td>
-                        <td className="px-4 py-3 text-right font-semibold tabular-nums text-[#172033]">
-                          {row.score} / {row.totalMarks}
-                        </td>
-                        <td className="px-4 py-3 text-right font-semibold tabular-nums text-[#2563EB]">
-                          {row.accuracy}%
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-slate-200 bg-[#F8FAFC] p-8 text-center space-y-3">
+              <Trophy className="w-8 h-8 text-[#F59E0B] mx-auto" />
+              <div className="text-base font-semibold text-[#172033]">
+                No submitted leaderboard attempts yet
               </div>
+              <p className="text-xs sm:text-sm text-[#64748B] max-w-md mx-auto">
+                We only display real verified test scores here. Sign in and finish any mock test to
+                get your score and PDF solutions on the board.
+              </p>
+              <button
+                type="button"
+                onClick={() => onNavigate("mock_tests")}
+                className="px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer"
+              >
+                Start a Free Demo Test
+              </button>
             </div>
           )}
         </div>

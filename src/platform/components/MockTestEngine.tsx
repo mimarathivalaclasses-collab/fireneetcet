@@ -5,6 +5,7 @@ import {
   Bookmark,
   CheckCircle2,
   Clock,
+  Download,
   Flag,
   Printer,
   RotateCcw,
@@ -31,7 +32,9 @@ import {
   loadLocalDraftAttempt,
   platformApi,
   saveLocalDraftAttempt,
+  saveLocalSubmittedAttempt,
 } from "../api";
+import { downloadTestReportPdf } from "../utils/testReportPdf";
 import { escapeHtml } from "../../utils/htmlEscape";
 import {
   markQuestionsAsSeen,
@@ -93,19 +96,23 @@ export const MockTestEngine: React.FC<MockTestEngineProps> = ({
   const syncTimerRef = useRef<number | null>(null);
 
   const safeQuestions = useMemo(() => {
+    const isFullBlueprintSeries = test.id.startsWith("imp_series_");
     const seenSigs = new Set<string>();
     const seenIds = new Set<string>();
     const clean: PlatformQuestion[] = [];
     for (const q of questions) {
       if (!q?.questionText) continue;
-      const sig = normalizeQuestionSignature(q.questionText);
-      if ((q.id && seenIds.has(q.id)) || seenSigs.has(sig)) continue;
+      if (q.id && seenIds.has(q.id)) continue;
+      if (!isFullBlueprintSeries) {
+        const sig = normalizeQuestionSignature(q.questionText);
+        if (seenSigs.has(sig)) continue;
+        seenSigs.add(sig);
+      }
       if (q.id) seenIds.add(q.id);
-      seenSigs.add(sig);
       clean.push(q);
     }
     return clean;
-  }, [questions]);
+  }, [questions, test.id]);
 
   useEffect(() => {
     if (safeQuestions.length > 0 && !test.id.startsWith("imp_pyq_")) {
@@ -299,6 +306,7 @@ export const MockTestEngine: React.FC<MockTestEngineProps> = ({
   const finalizeSubmission = async () => {
     const result = computeResults(answers, remainingSeconds);
     clearLocalDraftAttempt(test.id);
+    saveLocalSubmittedAttempt(result);
     setShowSubmitModal(false);
     setSubmittedResult(result);
     if (student) {
@@ -404,14 +412,24 @@ export const MockTestEngine: React.FC<MockTestEngineProps> = ({
               <ArrowLeft className="w-4 h-4" />
               <span>Back to Platform</span>
             </button>
-            <button
-              type="button"
-              onClick={handlePrintResult}
-              className="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-[#172033] inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Printer className="w-4 h-4 text-[#2563EB]" />
-              <span>Print Report</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => downloadTestReportPdf(submittedResult, safeQuestions)}
+                className="px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download PDF (Answers &amp; Solutions)</span>
+              </button>
+              <button
+                type="button"
+                onClick={handlePrintResult}
+                className="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-[#172033] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-4 h-4 text-[#2563EB]" />
+                <span>Print Report</span>
+              </button>
+            </div>
           </div>
 
           <div className="soft-card rounded-2xl p-6 sm:p-8 space-y-6">

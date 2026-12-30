@@ -226,6 +226,45 @@ export function clearLocalDraftAttempt(testId: string): void {
   } catch {}
 }
 
+// Completed attempt cache so solved tests stay locked immediately (single-attempt policy)
+const SUBMITTED_ATTEMPTS_PREFIX = "mm_submitted_attempts_v1_";
+
+function submittedStorageKey(studentId?: string): string {
+  return `${SUBMITTED_ATTEMPTS_PREFIX}${studentId || "guest"}`;
+}
+
+export function loadLocalSubmittedAttempts(studentId?: string): TestAttempt[] {
+  try {
+    const raw = localStorage.getItem(submittedStorageKey(studentId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as TestAttempt[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalSubmittedAttempt(attempt: TestAttempt): void {
+  if (!attempt || attempt.status !== "submitted" || !attempt.testId) return;
+  try {
+    const key = submittedStorageKey(attempt.studentId);
+    const existing = loadLocalSubmittedAttempts(attempt.studentId).filter(
+      (a) => a.testId !== attempt.testId
+    );
+    const next = [attempt, ...existing].slice(0, 200);
+    localStorage.setItem(key, JSON.stringify(next));
+  } catch {}
+}
+
+export function getLocalSubmittedAttemptForTest(
+  testId: string,
+  studentId?: string
+): TestAttempt | null {
+  if (!testId) return null;
+  const list = loadLocalSubmittedAttempts(studentId);
+  return list.find((a) => a.testId === testId && a.status === "submitted") || null;
+}
+
 function mergeById<T extends { id: string }>(primary: T[], secondary: T[]): T[] {
   const seen = new Set<string>();
   const out: T[] = [];

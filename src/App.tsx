@@ -3,6 +3,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Download,
   GraduationCap,
   Loader2,
   Lock,
@@ -23,12 +24,14 @@ import {
   TopView,
 } from "./platform/types";
 import {
+  getLocalSubmittedAttemptForTest,
   getStudentToken,
   loadSavedStudentSession,
   platformApi,
   setAdminSessionToken,
   setStudentSession,
 } from "./platform/api";
+import { downloadTestReportPdf } from "./platform/utils/testReportPdf";
 import {
   ADMIN_EMAIL,
   firebaseLoadStudentProfile,
@@ -190,8 +193,46 @@ export function App() {
       .catch(() => {});
   }, [student]);
 
+  // Browser / Mobile Back button navigation:
+  // Pressing Back from any sub-page returns to Home first; pressing Back from Home exits normally.
+  useEffect(() => {
+    try {
+      const currentState = window.history.state;
+      if (!currentState || !currentState.mmView) {
+        window.history.replaceState({ mmView: "home" }, "", window.location.href);
+      }
+    } catch {}
+
+    const handlePopState = (event: PopStateEvent) => {
+      const stateView = event.state?.mmView as TopView | undefined;
+      if (stateView) {
+        setView(stateView);
+        window.scrollTo({ top: 0, behavior: "auto" });
+      } else {
+        setView("home");
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
   const navigate = useCallback((nextView: TopView) => {
-    setView(nextView);
+    setView((prev) => {
+      if (prev === nextView) return prev;
+      try {
+        if (nextView === "home") {
+          window.history.replaceState({ mmView: "home" }, "", window.location.href);
+        } else if (prev === "home") {
+          window.history.pushState({ mmView: nextView }, "", window.location.href);
+        } else {
+          // Keep "home" directly behind the current sub-page so one Back press goes Home
+          window.history.replaceState({ mmView: nextView }, "", window.location.href);
+        }
+      } catch {}
+      return nextView;
+    });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
@@ -205,8 +246,45 @@ export function App() {
     return [...(catalog.notes || []), ...builtIn];
   }, [catalog.notes]);
 
+  const [completedVersion, setCompletedVersion] = useState(0);
+
+  const handleDownloadCompletedPdf = useCallback(
+    async (test: PlatformMockTest) => {
+      const attempt = getLocalSubmittedAttemptForTest(test.id, student?.id);
+      if (!attempt) return;
+      try {
+        let qs: PlatformQuestion[] = [];
+        if (test.isBuiltIn) {
+          qs = getBuiltInTestQuestions(test.id);
+        } else {
+          const res = await platformApi.getMockTestQuestions(test.id);
+          qs = res.questions || [];
+        }
+        if (qs.length === 0) {
+          showToast("err", "Could not load questions to generate PDF.");
+          return;
+        }
+        downloadTestReportPdf(attempt, qs);
+        showToast("ok", `Downloaded solution PDF for ${test.title}.`);
+      } catch (err: any) {
+        showToast("err", err?.message || "Could not generate PDF.");
+      }
+    },
+    [student?.id, showToast]
+  );
+
   const handleStartTest = useCallback(
     async (test: PlatformMockTest) => {
+      const alreadyDone = getLocalSubmittedAttemptForTest(test.id, student?.id);
+      if (alreadyDone) {
+        showToast(
+          "ok",
+          `Already completed (${alreadyDone.score}/${alreadyDone.totalMarks}). Download the PDF with answers & solutions.`
+        );
+        await handleDownloadCompletedPdf(test);
+        return;
+      }
+
       const isPaidTest = test.isFree === false;
       const isStudentPaid =
         student?.isApproved === true ||
@@ -247,11 +325,20 @@ export function App() {
         setLoadingTest(false);
       }
     },
-    [admin, student, navigate, showToast]
+    [admin, student, navigate, showToast, handleDownloadCompletedPdf]
   );
 
   const handleStartCustomTest = useCallback(
     (test: PlatformMockTest, questions: PlatformQuestion[]) => {
+      const alreadyDone = getLocalSubmittedAttemptForTest(test.id, student?.id);
+      if (alreadyDone) {
+        showToast(
+          "ok",
+          `Already completed (${alreadyDone.score}/${alreadyDone.totalMarks}). Downloading solution PDF...`
+        );
+        downloadTestReportPdf(alreadyDone, questions);
+        return;
+      }
       if (!questions || questions.length === 0) {
         showToast("err", "No questions found for this exam setup.");
         return;
@@ -260,7 +347,7 @@ export function App() {
       setActiveQuestions(questions);
       navigate("take_test");
     },
-    [navigate, showToast]
+    [navigate, showToast, student?.id]
   );
 
   const handleOpenNote = useCallback(
@@ -459,7 +546,10 @@ export function App() {
           questions={activeQuestions}
           student={student}
           onExit={() => navigate(student ? "student_dashboard" : "mock_tests")}
-          onCompleted={() => refreshCatalog()}
+          onCompleted={() => {
+            setCompletedVersion((v) => v + 1);
+            refreshCatalog();
+          }}
         />
       )}
 
@@ -482,8 +572,10 @@ export function App() {
                 catalog={{ ...catalog, courses: effectiveCourses }}
                 allTests={allTests}
                 allNotes={allNotes}
+                studentId={student?.id}
                 onNavigate={navigate}
                 onStartTest={handleStartTest}
+                onDownloadCompletedPdf={handleDownloadCompletedPdf}
                 onOpenNote={handleOpenNote}
                 onEnrollCourse={handleEnrollCourse}
               />
@@ -634,6 +726,10 @@ export function App() {
                       student?.isApproved === true ||
                       student?.paymentStatus === "paid" ||
                       student?.paymentStatus === "approved";
+                    const completedAttempt =
+                      completedVersion >= 0
+                        ? getLocalSubmittedAttemptForTest(t.id, student?.id)
+                        : null;
                     return (
                       <article
                         key={t.id}
@@ -646,14 +742,18 @@ export function App() {
                             </p>
                             <span
                               className={`text-[11px] font-semibold px-2 py-0.5 rounded-md tabular-nums ${
-                                t.isFree !== false
+                                completedAttempt
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : t.isFree !== false
                                   ? "bg-emerald-50 text-emerald-700"
                                   : isUnlocked
                                   ? "bg-blue-50 text-[#2563EB]"
                                   : "bg-amber-50 text-amber-800"
                               }`}
                             >
-                              {t.isFree !== false
+                              {completedAttempt
+                                ? `Done (${completedAttempt.score}/${completedAttempt.totalMarks})`
+                                : t.isFree !== false
                                 ? "Free Demo"
                                 : isUnlocked
                                 ? "Unlocked"
@@ -671,22 +771,33 @@ export function App() {
                             <span>{t.totalMarks} marks</span>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleStartTest(t)}
-                          className={`w-full py-2.5 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer ${
-                            isUnlocked
-                              ? "bg-[#2563EB] hover:bg-[#1D4ED8] text-white"
-                              : "bg-amber-500 hover:bg-amber-600 text-white"
-                          }`}
-                        >
-                          {!isUnlocked && <Lock className="w-3.5 h-3.5" />}
-                          <span>
-                            {isUnlocked
-                              ? "Start Mock Test"
-                              : `Unlock Test Series (₹${t.price || 29})`}
-                          </span>
-                        </button>
+                        {completedAttempt ? (
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadCompletedPdf(t)}
+                            className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
+                          >
+                            <Download className="w-4 h-4" />
+                            <span>Download PDF (Solutions)</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleStartTest(t)}
+                            className={`w-full py-2.5 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer ${
+                              isUnlocked
+                                ? "bg-[#2563EB] hover:bg-[#1D4ED8] text-white"
+                                : "bg-amber-500 hover:bg-amber-600 text-white"
+                            }`}
+                          >
+                            {!isUnlocked && <Lock className="w-3.5 h-3.5" />}
+                            <span>
+                              {isUnlocked
+                                ? "Start Mock Test"
+                                : `Unlock Test Series (₹${t.price || 29})`}
+                            </span>
+                          </button>
+                        )}
                       </article>
                     );
                   })}
