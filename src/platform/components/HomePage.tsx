@@ -26,6 +26,8 @@ interface HomePageProps {
   allTests: PlatformMockTest[];
   allNotes: StudyNote[];
   studentId?: string;
+  isStudentPaid?: boolean;
+  freeDemoTestIds?: Set<string>;
   onNavigate: (view: TopView) => void;
   onStartTest: (test: PlatformMockTest) => void;
   onDownloadCompletedPdf?: (test: PlatformMockTest) => void;
@@ -88,6 +90,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   allTests,
   allNotes,
   studentId,
+  isStudentPaid = false,
+  freeDemoTestIds,
   onNavigate,
   onStartTest,
   onDownloadCompletedPdf,
@@ -95,7 +99,17 @@ export const HomePage: React.FC<HomePageProps> = ({
   onEnrollCourse,
 }) => {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-  const featuredTests = allTests.slice(0, 6);
+  const resolvedFreeIds =
+    freeDemoTestIds ??
+    new Set(
+      allTests
+        .filter((t) => t.isFree !== false)
+        .slice(0, 2)
+        .map((t) => t.id)
+    );
+  const freeDemoTests = allTests.filter((t) => resolvedFreeIds.has(t.id)).slice(0, 2);
+  const lockedDemoTests = allTests.filter((t) => !resolvedFreeIds.has(t.id)).slice(0, 4);
+  const featuredTests = [...freeDemoTests, ...lockedDemoTests].slice(0, 6);
   const latestNotes = allNotes.slice(0, 6);
   const uniqueQuestionCount = getImpUniquePoolCount();
 
@@ -118,26 +132,62 @@ export const HomePage: React.FC<HomePageProps> = ({
               </h1>
 
               <p className="text-base sm:text-lg text-[#64748B] leading-relaxed max-w-xl">
-                Your complete preparation platform for MHT-CET, NEET and JEE — combining structured
-                courses, timed mock tests with auto-save, chapter-wise PDF notes, and clear
-                performance analytics.
+                Prepare for MHT-CET, NEET and JEE with timed mock tests, auto-save, chapter-wise
+                notes, and instant PDF solution reports after every test.
               </p>
+
+              {/* Big Prominent ₹29 Offer Highlight */}
+              <div className="rounded-2xl bg-gradient-to-r from-[#2563EB] to-[#7C3AED] p-5 text-white shadow-lg flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <div className="bg-white/15 backdrop-blur-xs rounded-xl px-4 py-2.5 text-center border border-white/25 shrink-0">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-blue-100">
+                      Only
+                    </div>
+                    <div className="text-3xl sm:text-4xl font-extrabold leading-none tabular-nums">
+                      ₹29
+                    </div>
+                  </div>
+                  <div className="space-y-0.5">
+                    <div className="text-base sm:text-lg font-extrabold leading-tight">
+                      फक्त ₹29 मध्ये {allTests.length} Mock Tests!
+                    </div>
+                    <div className="text-xs sm:text-sm text-blue-100">
+                      {allTests.length} Mock Tests · {allNotes.length} Notes · {uniqueQuestionCount} Unique Questions
+                    </div>
+                    <div className="text-[11px] font-medium text-amber-200">
+                      2 Free Demo Tests · बाकी सर्व Tests Login + ₹29 ने अनलॉक
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate(studentId ? "mock_tests" : "register")}
+                  className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#172033] text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 cursor-pointer shrink-0 shadow-xs"
+                >
+                  <span>{isStudentPaid ? "Open All Tests" : studentId ? "Unlock for ₹29" : "Register & Unlock ₹29"}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button
                   type="button"
-                  onClick={() => onNavigate("courses")}
-                  className="px-6 py-3 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer"
+                  onClick={() => {
+                    const el = document.getElementById("featured-mock-tests");
+                    if (el) el.scrollIntoView({ behavior: "smooth" });
+                    else onNavigate("mock_tests");
+                  }}
+                  className="px-6 py-3 rounded-xl bg-[#172033] hover:bg-slate-800 text-white text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer"
                 >
-                  <span>Explore Courses</span>
+                  <span>Try 2 Free Demo Tests</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => onNavigate("mock_tests")}
+                  onClick={() => onNavigate("courses")}
                   className="px-6 py-3 rounded-xl bg-white hover:bg-slate-50 text-[#172033] border border-slate-300 text-sm font-semibold transition-colors cursor-pointer"
                 >
-                  Start Mock Test
+                  Explore Courses
                 </button>
               </div>
             </div>
@@ -343,16 +393,16 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* Featured Mock Tests */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+      {/* Featured Mock Tests (Strictly 2 Free Demos, Rest Locked Behind Login + ₹29) */}
+      <section id="featured-mock-tests" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
         <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
-          <div className="max-w-xl">
+          <div className="max-w-2xl">
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#172033]">
-              Featured Mock Tests
+              Featured Mock Tests (2 Free Demo · Rest Locked ₹29)
             </h2>
             <p className="text-sm sm:text-base text-[#64748B] mt-1.5">
-              Real exam timers, mark-for-review navigation, automatic progress saving, and instant
-              solutions.
+              फक्त 2 डेमो टेस्ट मोफत आहेत. बाकी सर्व <strong className="text-[#172033]">{allTests.length} Mock Tests</strong>{" "}
+              लॉक आहेत — Login करून फक्त <strong className="text-[#2563EB]">₹29</strong> मध्ये अनलॉक करा.
             </p>
           </div>
           <button
@@ -360,18 +410,21 @@ export const HomePage: React.FC<HomePageProps> = ({
             onClick={() => onNavigate("mock_tests")}
             className="text-sm font-semibold text-[#2563EB] hover:underline inline-flex items-center gap-1 cursor-pointer"
           >
-            All Mock Tests <ArrowRight className="w-4 h-4" />
+            All {allTests.length} Mock Tests <ArrowRight className="w-4 h-4" />
           </button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {featuredTests.map((test) => {
             const completedAttempt = getLocalSubmittedAttemptForTest(test.id, studentId);
-            const isFree = test.isFree !== false;
+            const isFreeDemo = resolvedFreeIds.has(test.id);
+            const isUnlocked = isFreeDemo || isStudentPaid;
             return (
               <div
                 key={test.id}
-                className="soft-card soft-card-hover rounded-2xl p-5 flex flex-col justify-between gap-4"
+                className={`soft-card soft-card-hover rounded-2xl p-5 flex flex-col justify-between gap-4 ${
+                  !isUnlocked && !completedAttempt ? "border-amber-200/80 bg-white" : ""
+                }`}
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
@@ -379,19 +432,24 @@ export const HomePage: React.FC<HomePageProps> = ({
                       {test.exam} · {test.testType}
                     </span>
                     <span
-                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-md tabular-nums ${
+                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-md tabular-nums inline-flex items-center gap-1 ${
                         completedAttempt
                           ? "bg-emerald-50 text-emerald-700"
-                          : isFree
+                          : isFreeDemo
                           ? "bg-emerald-50 text-emerald-700"
+                          : isUnlocked
+                          ? "bg-blue-50 text-[#2563EB]"
                           : "bg-amber-50 text-amber-800"
                       }`}
                     >
+                      {!isUnlocked && !completedAttempt && <Lock className="w-3 h-3" />}
                       {completedAttempt
                         ? `Done (${completedAttempt.score}/${completedAttempt.totalMarks})`
-                        : isFree
+                        : isFreeDemo
                         ? "Free Demo"
-                        : `₹${test.price || 29} Paid`}
+                        : isUnlocked
+                        ? "Unlocked"
+                        : "Locked · ₹29"}
                     </span>
                   </div>
                   <h3 className="text-base font-semibold text-[#172033] leading-snug">
@@ -425,13 +483,21 @@ export const HomePage: React.FC<HomePageProps> = ({
                     type="button"
                     onClick={() => onStartTest(test)}
                     className={`w-full py-2.5 rounded-lg text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                      isFree
+                      isUnlocked
                         ? "bg-[#2563EB] hover:bg-[#1D4ED8]"
                         : "bg-amber-500 hover:bg-amber-600"
                     }`}
                   >
-                    {!isFree && <Lock className="w-3.5 h-3.5" />}
-                    <span>{isFree ? "Start Free Test" : `Unlock (₹${test.price || 29})`}</span>
+                    {!isUnlocked && <Lock className="w-3.5 h-3.5" />}
+                    <span>
+                      {isFreeDemo
+                        ? "Start Free Demo Test"
+                        : isUnlocked
+                        ? "Start Mock Test"
+                        : studentId
+                        ? "Unlock All Tests (₹29)"
+                        : "Login to Unlock (₹29)"}
+                    </span>
                   </button>
                 )}
               </div>

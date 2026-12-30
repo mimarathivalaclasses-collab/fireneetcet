@@ -755,7 +755,7 @@ export function getBuiltInMockTests(): PlatformMockTest[] {
     const exam = mapExam(t.exam);
     // Keep only the very first 2 tests as Free Demo; all remaining full mocks require paid access
     const isFree = idx < 2;
-    const price = isFree ? 0 : exam === "MHT-CET" ? 29 : 49;
+    const price = isFree ? 0 : 29;
     return {
       id: t.id,
       title: t.title,
@@ -808,7 +808,7 @@ export function getBuiltInMockTests(): PlatformMockTest[] {
         isPublished: true,
         isBuiltIn: true,
         isFree: false,
-        price: exam === "MHT-CET" ? 29 : 49,
+        price: 29,
         description: pack.subtitle,
         createdAt: baseTime - 500000000 - pIdx * 60000,
       });

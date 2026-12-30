@@ -241,6 +241,24 @@ export function App() {
     return [...(catalog.mockTests || []), ...builtIn];
   }, [catalog.mockTests]);
 
+  // Strictly only 2 mock tests are free demo tests without login; every other test is locked
+  const freeDemoTestIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const t of allTests) {
+      if (t.isFree !== false) {
+        ids.add(t.id);
+        if (ids.size >= 2) break;
+      }
+    }
+    return ids;
+  }, [allTests]);
+
+  const isStudentPaid =
+    Boolean(admin) ||
+    student?.isApproved === true ||
+    student?.paymentStatus === "paid" ||
+    student?.paymentStatus === "approved";
+
   const allNotes = useMemo<StudyNote[]>(() => {
     const builtIn = getBuiltInNotes();
     return [...(catalog.notes || []), ...builtIn];
@@ -285,15 +303,13 @@ export function App() {
         return;
       }
 
-      const isPaidTest = test.isFree === false;
-      const isStudentPaid =
-        student?.isApproved === true ||
-        student?.paymentStatus === "paid" ||
-        student?.paymentStatus === "approved";
-
-      if (isPaidTest && !admin) {
+      const isFreeDemo = freeDemoTestIds.has(test.id);
+      if (!isFreeDemo && !admin) {
         if (!student) {
-          showToast("ok", `Please sign in to unlock ${test.title} (₹${test.price || 29}).`);
+          showToast(
+            "ok",
+            `Please login to unlock "${test.title}" (Only ₹29 for all ${allTests.length} mock tests).`
+          );
           navigate("login");
           return;
         }
@@ -325,7 +341,7 @@ export function App() {
         setLoadingTest(false);
       }
     },
-    [admin, student, navigate, showToast, handleDownloadCompletedPdf]
+    [admin, student, isStudentPaid, freeDemoTestIds, allTests.length, navigate, showToast, handleDownloadCompletedPdf]
   );
 
   const handleStartCustomTest = useCallback(
@@ -573,6 +589,8 @@ export function App() {
                 allTests={allTests}
                 allNotes={allNotes}
                 studentId={student?.id}
+                isStudentPaid={isStudentPaid}
+                freeDemoTestIds={freeDemoTestIds}
                 onNavigate={navigate}
                 onStartTest={handleStartTest}
                 onDownloadCompletedPdf={handleDownloadCompletedPdf}
@@ -720,12 +738,8 @@ export function App() {
 
                 <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
                   {filteredTests.slice(0, 120).map((t) => {
-                    const isUnlocked =
-                      t.isFree !== false ||
-                      Boolean(admin) ||
-                      student?.isApproved === true ||
-                      student?.paymentStatus === "paid" ||
-                      student?.paymentStatus === "approved";
+                    const isFreeDemo = freeDemoTestIds.has(t.id);
+                    const isUnlocked = isFreeDemo || isStudentPaid;
                     const completedAttempt =
                       completedVersion >= 0
                         ? getLocalSubmittedAttemptForTest(t.id, student?.id)
@@ -744,7 +758,7 @@ export function App() {
                               className={`text-[11px] font-semibold px-2 py-0.5 rounded-md tabular-nums ${
                                 completedAttempt
                                   ? "bg-emerald-50 text-emerald-700"
-                                  : t.isFree !== false
+                                  : isFreeDemo
                                   ? "bg-emerald-50 text-emerald-700"
                                   : isUnlocked
                                   ? "bg-blue-50 text-[#2563EB]"
@@ -753,11 +767,11 @@ export function App() {
                             >
                               {completedAttempt
                                 ? `Done (${completedAttempt.score}/${completedAttempt.totalMarks})`
-                                : t.isFree !== false
+                                : isFreeDemo
                                 ? "Free Demo"
                                 : isUnlocked
                                 ? "Unlocked"
-                                : `₹${t.price || 29} Paid`}
+                                : "Locked · ₹29"}
                             </span>
                           </div>
                           <h2 className="text-base font-semibold text-[#172033]">{t.title}</h2>
@@ -792,9 +806,13 @@ export function App() {
                           >
                             {!isUnlocked && <Lock className="w-3.5 h-3.5" />}
                             <span>
-                              {isUnlocked
+                              {isFreeDemo
+                                ? "Start Free Demo Test"
+                                : isUnlocked
                                 ? "Start Mock Test"
-                                : `Unlock Test Series (₹${t.price || 29})`}
+                                : student
+                                ? "Unlock All Tests (₹29)"
+                                : "Login to Unlock (₹29)"}
                             </span>
                           </button>
                         )}
@@ -945,7 +963,7 @@ export function App() {
           isOpen={Boolean(paywallTest)}
           onClose={() => setPaywallTest(null)}
           title={paywallTest.title}
-          amount={paywallTest.price || (paywallTest.exam === "MHT-CET" ? 29 : 49)}
+          amount={29}
           student={student}
           onSubmitted={(updated) => {
             setStudent(updated);

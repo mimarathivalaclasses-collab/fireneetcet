@@ -112,7 +112,7 @@ export const UpiPaymentModal: React.FC<UpiPaymentModalProps> = ({
                 <h3 className="text-lg font-bold text-[#172033]">UTR Submitted for Verification</h3>
                 <p className="text-xs text-[#64748B] leading-relaxed">
                   UTR <span className="font-mono-num font-semibold text-[#172033]">{utr.trim()}</span>{" "}
-                  for ₹{activeAmount} has been saved. Once Admin verifies your payment, all 110+ mock
+                  for ₹{activeAmount} has been saved. Once Admin verifies your payment, all mock
                   tests and practice sets unlock automatically.
                 </p>
               </div>

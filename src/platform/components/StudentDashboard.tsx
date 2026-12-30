@@ -918,7 +918,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                               ? "Free Demo"
                               : isUnlocked
                               ? "Unlocked"
-                              : `₹${t.price || (t.exam === "MHT-CET" ? 29 : 49)} Paid`}
+                                : `₹${t.price || 29} Paid`}
                           </span>
                         </div>
                         <h3 className="text-base font-semibold text-[#172033]">{t.title}</h3>
@@ -956,7 +956,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                           <span>
                             {isUnlocked
                               ? "Start Mock Test"
-                              : `Unlock Test Series (₹${t.price || (t.exam === "MHT-CET" ? 29 : 49)})`}
+                              : `Unlock All Mock Tests (₹${t.price || 29})`}
                           </span>
                         </button>
                       )}
