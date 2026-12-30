@@ -17,48 +17,95 @@ service cloud.firestore {
       return id is string && id.size() > 0 && id.size() <= 128;
     }
 
-    function isOwnerByDocOrField(docId) {
-      return isSignedIn() && (
-        request.auth.uid == docId ||
-        resource.data.ownerUid == request.auth.uid ||
-        request.resource.data.ownerUid == request.auth.uid
-      );
+    function isOwner(ownerUid) {
+      return isSignedIn() && ownerUid == request.auth.uid;
     }
 
-    // 1. STUDENTS COLLECTION — Protected under DPDP Act 2023 (no public listing or unauthenticated deletes)
+    // STUDENTS (protected: only owner or admin can read/update)
     match /students/{studentId} {
-      allow read: if isAdmin() || (isSignedIn() && (resource.data.ownerUid == request.auth.uid || request.auth.uid == studentId));
-      allow create: if isSignedIn()
+      allow read: if isAdmin() || isOwner(studentId) || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isAdmin() || (
+        isSignedIn()
         && isValidId(studentId)
-        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
-        && request.resource.data.mobile is string && request.resource.data.mobile.matches('^[0-9]{10}$')
-        && (!('password' in request.resource.data));
-      allow update: if isAdmin() || (
-        isOwnerByDocOrField(studentId)
-        && !('isApproved' in request.resource.data.diff(resource.data).affectedKeys())
-        && !('approvalStatus' in request.resource.data.diff(resource.data).affectedKeys())
-        && !('role' in request.resource.data.diff(resource.data).affectedKeys())
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.name is string && request.resource.data.name.size() > 0
+        && (!('password' in request.resource.data))
       );
-      allow delete: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && (studentId == request.auth.uid || resource.data.ownerUid == request.auth.uid)
+        && !('role' in request.resource.data.diff(resource.data).affectedKeys())
+        && !('isActive' in request.resource.data.diff(resource.data).affectedKeys())
+        && !('isApproved' in request.resource.data.diff(resource.data).affectedKeys())
+      );
+      allow delete: if isAdmin() || isOwner(studentId);
     }
 
-    // 2. AGENTS COLLECTION
-    match /agents/{agentId} {
+    // PUBLIC CATALOG (anyone can read; only Admin can write)
+    match /courses/{courseId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /mock_tests/{testId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /questions/{questionId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /notes/{noteId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /announcements/{annId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ENROLLMENTS (owner or admin)
+    match /enrollments/{enrollmentId} {
       allow read: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
-      allow create: if isSignedIn() && isValidId(agentId)
-        && request.resource.data.agentCode is string
-        && request.resource.data.name is string;
+      allow create: if isAdmin() || (isSignedIn() && request.resource.data.ownerUid == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
+    // TEST ATTEMPTS (owner can save/submit own; admin can read all)
+    match /test_attempts/{attemptId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isSignedIn() && request.resource.data.ownerUid == request.auth.uid;
       allow update: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
       allow delete: if isAdmin();
     }
 
-    // 3. STUDENT TEST SUBMISSIONS & RESULTS
+    // BOOKMARKS (private to owner)
+    match /bookmarks/{bookmarkId} {
+      allow read: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow delete: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow update: if false;
+    }
+
+    // PASSWORD RESET REQUESTS
+    match /password_resets/{resetId} {
+      allow create: if isValidId(resetId) && request.resource.data.mobile is string;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // LEGACY COLLECTIONS
+    match /agents/{agentId} {
+      allow read, create, update: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+
     match /student_test_submissions/{submissionId} {
       allow read: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
-      allow create: if isSignedIn() && isValidId(submissionId)
-        && request.resource.data.score is number;
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow create: if isSignedIn() && isValidId(submissionId) && request.resource.data.score is number;
+      allow update, delete: if isAdmin();
     }
 
     match /test_results/{resultId} {
@@ -67,26 +114,19 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    // 4. FEEDBACK & GRIEVANCE REPORTS
     match /feedback_reports/{reportId} {
       allow read: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
-      allow create: if isSignedIn() && isValidId(reportId)
-        && request.resource.data.description is string
-        && request.resource.data.description.size() > 0
-        && request.resource.data.description.size() <= 2000;
+      allow create: if isSignedIn() && isValidId(reportId) && request.resource.data.description is string;
       allow update, delete: if isAdmin();
     }
 
-    // 5. COACHING INSTITUTES
     match /institutes/{instituteId} {
       allow read: if true;
       allow create, update, delete: if isAdmin();
     }
 
-    // 6. SYSTEM CONFIG & VIEW LOGS
     match /system_config/{configId} {
-      allow read: if isAdmin();
-      allow write: if isAdmin();
+      allow read, write: if isAdmin();
     }
 
     match /{document=**} {

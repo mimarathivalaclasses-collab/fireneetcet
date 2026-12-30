@@ -1,7 +1,16 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, Loader2, Lock, ShieldCheck } from "lucide-react";
 import { ExamCategory, PlatformAdmin, PlatformStudent, TopView } from "../types";
-import { ApiError, platformApi, setAdminSessionToken, setStudentSession } from "../api";
+import { setAdminSessionToken, setStudentSession } from "../api";
+import {
+  ADMIN_EMAIL,
+  firebaseAdminEmailSignIn,
+  firebaseAdminGoogleSignIn,
+  firebaseRequestPasswordReset,
+  firebaseStudentGoogleSignIn,
+  firebaseStudentLogin,
+  firebaseStudentRegister,
+} from "../firebaseBackend";
 import { BrandMark } from "./BrandMark";
 
 interface AuthPageProps {
@@ -11,6 +20,27 @@ interface AuthPageProps {
   onAdminSuccess: (admin: PlatformAdmin) => void;
 }
 
+const GoogleIcon: React.FC = () => (
+  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      fill="#4285F4"
+      d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+    />
+  </svg>
+);
+
 export const AuthPage: React.FC<AuthPageProps> = ({
   mode,
   onNavigate,
@@ -19,11 +49,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 }) => {
   const [subMode, setSubMode] = useState<"main" | "forgot">("main");
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
   // Student form fields
   const [name, setName] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [mobile, setMobile] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -34,52 +66,41 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [forgotNote, setForgotNote] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
-  // Admin state
-  const [adminConfigured, setAdminConfigured] = useState<boolean | null>(null);
-  const [setupAllowed, setSetupAllowed] = useState(false);
-  const [staticMode, setStaticMode] = useState(false);
-  const [adminName, setAdminName] = useState("Super Admin");
-  const [adminEmail, setAdminEmail] = useState("mimarathivalaclasses@gmail.com");
-  const [adminPasscode, setAdminPasscode] = useState("");
-  const [adminConfirmPasscode, setAdminConfirmPasscode] = useState("");
-  const [setupToken, setSetupToken] = useState("");
+  // Admin form fields
+  const [showAdminEmailForm, setShowAdminEmailForm] = useState(false);
+  const [adminEmail, setAdminEmail] = useState(ADMIN_EMAIL);
+  const [adminPassword, setAdminPassword] = useState("");
 
-  useEffect(() => {
+  const handleStudentGoogle = async () => {
     setError(null);
     setSuccess(null);
-    setSubMode("main");
-    if (mode === "admin_login") {
-      setAdminConfigured(null);
-      platformApi
-        .getAdminStatus()
-        .then((status) => {
-          setAdminConfigured(status.configured);
-          setSetupAllowed(Boolean(status.setupAllowed));
-          setStaticMode(Boolean(status.staticMode));
-          if (status.authenticated && status.admin) {
-            onAdminSuccess(status.admin);
-          }
-        })
-        .catch(() => {
-          setAdminConfigured(false);
-          setSetupAllowed(false);
-        });
+    setGoogleLoading(true);
+    try {
+      const student = await firebaseStudentGoogleSignIn();
+      setStudentSession("firebase", student);
+      onStudentSuccess(student);
+    } catch (err: any) {
+      setError(err?.message || "Google sign-in failed. Please try again.");
+    } finally {
+      setGoogleLoading(false);
     }
-  }, [mode]);
+  };
 
   const handleStudentLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const digits = mobile.replace(/\D/g, "").slice(-10);
-    if (digits.length !== 10 || !password.trim()) {
-      setError("Please enter your 10-digit mobile number and password.");
+    const raw = identifier.trim();
+    const isEmail = raw.includes("@");
+    const digits = raw.replace(/\D/g, "").slice(-10);
+    if ((!isEmail && digits.length !== 10) || !password.trim()) {
+      setError("Please enter your 10-digit mobile number (or email) and password.");
       return;
     }
     setLoading(true);
     try {
-      const res = await platformApi.loginStudent(digits, password);
-      setStudentSession(res.token, res.student);
-      onStudentSuccess(res.student);
+      const student = await firebaseStudentLogin(isEmail ? raw : digits, password.trim());
+      setStudentSession("firebase", student);
+      onStudentSuccess(student);
     } catch (err: any) {
       setError(err?.message || "Unable to sign in. Check your credentials.");
     } finally {
@@ -109,7 +130,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
     setLoading(true);
     try {
-      const res = await platformApi.registerStudent({
+      const student = await firebaseStudentRegister({
         name: name.trim(),
         mobile: digits,
         email: email.trim() || undefined,
@@ -119,8 +140,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         consentAccepted,
         parentalConsent,
       });
-      setStudentSession(res.token, res.student);
-      onStudentSuccess(res.student);
+      setStudentSession("firebase", student);
+      onStudentSuccess(student);
     } catch (err: any) {
       setError(err?.message || "Registration failed. Please try again.");
     } finally {
@@ -132,15 +153,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     e.preventDefault();
     setError(null);
     setSuccess(null);
-    const digits = mobile.replace(/\D/g, "").slice(-10);
-    if (digits.length !== 10) {
-      setError("Please enter your registered 10-digit mobile number.");
+    if (!identifier.trim()) {
+      setError("Please enter your registered 10-digit mobile number or email.");
       return;
     }
     setLoading(true);
     try {
-      const res = await platformApi.requestPasswordReset(digits, forgotNote.trim());
-      setSuccess(res.message);
+      const msg = await firebaseRequestPasswordReset(identifier.trim(), forgotNote.trim());
+      setSuccess(msg);
       setForgotNote("");
     } catch (err: any) {
       setError(err?.message || "Could not submit reset request.");
@@ -149,59 +169,41 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
   };
 
-  const handleAdminSetup = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleAdminGoogle = async () => {
     setError(null);
-    if (!setupToken.trim()) {
-      setError("Please enter the one-time server ADMIN_SETUP_TOKEN.");
-      return;
-    }
-    if (adminPasscode.trim().length < 8) {
-      setError("Admin password must be at least 8 characters long.");
-      return;
-    }
-    if (adminPasscode !== adminConfirmPasscode) {
-      setError("Passwords do not match.");
-      return;
-    }
-    setLoading(true);
+    setSuccess(null);
+    setGoogleLoading(true);
     try {
-      const res = await platformApi.setupAdmin(
-        adminName.trim() || "Super Admin",
-        adminEmail.trim(),
-        adminPasscode.trim(),
-        setupToken.trim()
-      );
-      setAdminSessionToken(res.token);
-      onAdminSuccess(res.admin);
+      const admin = await firebaseAdminGoogleSignIn();
+      setAdminSessionToken("firebase");
+      onAdminSuccess(admin);
     } catch (err: any) {
-      setError(err?.message || "Admin setup failed.");
+      setError(err?.message || "Admin Google sign-in failed.");
     } finally {
-      setLoading(false);
+      setGoogleLoading(false);
     }
   };
 
-  const handleAdminLogin = async (e: React.FormEvent) => {
+  const handleAdminEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!adminEmail.trim() || !adminPasscode.trim()) {
-      setError("Please enter both Admin Email and Admin Password.");
+    if (!adminEmail.trim() || !adminPassword.trim()) {
+      setError("Please enter both Admin Email and Password.");
       return;
     }
     setLoading(true);
     try {
-      const res = await platformApi.loginAdmin(adminEmail.trim(), adminPasscode.trim());
-      setAdminSessionToken(res.token);
-      onAdminSuccess(res.admin);
+      const admin = await firebaseAdminEmailSignIn(adminEmail.trim(), adminPassword.trim());
+      setAdminSessionToken("firebase");
+      onAdminSuccess(admin);
     } catch (err: any) {
-      if (err instanceof ApiError && err.needsSetup) {
-        setAdminConfigured(false);
-      }
       setError(err?.message || "Invalid Admin email or password.");
     } finally {
       setLoading(false);
     }
   };
+
+  const isBusy = loading || googleLoading;
 
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-[#F8FAFC] flex items-center justify-center px-4 py-12">
@@ -221,11 +223,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             <div>
               <h1 className="text-xl font-bold text-[#172033]">
                 {mode === "admin_login"
-                  ? adminConfigured === false
-                    ? setupAllowed
-                      ? "Owner Admin Setup"
-                      : "Admin Access Locked"
-                    : "Admin Sign In"
+                  ? "Admin Sign In"
                   : subMode === "forgot"
                   ? "Forgot Password"
                   : mode === "register"
@@ -236,21 +234,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             </div>
           </div>
 
-          {staticMode && (
-            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-              No backend server detected on this host URL (API 404). Accounts and setup will be
-              stored locally in this browser only.
-            </div>
-          )}
-
           {error && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700">
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700 leading-relaxed">
               {error}
             </div>
           )}
 
           {success && (
-            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800 flex items-start gap-2">
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800 flex items-start gap-2 leading-relaxed">
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{success}</span>
             </div>
@@ -258,96 +249,116 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
           {/* STUDENT LOGIN */}
           {mode === "login" && subMode === "main" && (
-            <form onSubmit={handleStudentLogin} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#172033]">
-                  Mobile Number
-                </label>
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  required
-                  value={mobile}
-                  onChange={(e) => setMobile(e.target.value)}
-                  placeholder="10-digit mobile number"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-semibold text-[#172033]">Password</label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setError(null);
-                      setSubMode("forgot");
-                    }}
-                    className="text-xs font-medium text-[#2563EB] hover:underline cursor-pointer"
-                  >
-                    Forgot password?
-                  </button>
-                </div>
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter your password"
-                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#172033] cursor-pointer"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
+            <div className="space-y-5">
               <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                type="button"
+                disabled={isBusy}
+                onClick={handleStudentGoogle}
+                className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-[#172033] text-sm font-semibold flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60"
               >
-                {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>Sign In</span>
+                {googleLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <GoogleIcon />}
+                <span>Continue with Google</span>
               </button>
+
+              <div className="flex items-center gap-3 text-[11px] uppercase tracking-wider text-[#64748B]">
+                <span className="h-px flex-1 bg-slate-200" />
+                <span>or mobile / email</span>
+                <span className="h-px flex-1 bg-slate-200" />
+              </div>
+
+              <form onSubmit={handleStudentLogin} className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-[#172033]">
+                    Mobile Number or Email
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    placeholder="10-digit mobile or email"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-semibold text-[#172033]">Password</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setSubMode("forgot");
+                      }}
+                      className="text-xs font-medium text-[#2563EB] hover:underline cursor-pointer"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter your password"
+                      className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#172033] cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isBusy}
+                  className="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Sign In</span>
+                </button>
+              </form>
 
               <p className="text-xs text-center text-[#64748B]">
                 New student?{" "}
                 <button
                   type="button"
-                  onClick={() => onNavigate("register")}
+                  onClick={() => {
+                    setError(null);
+                    setSuccess(null);
+                    onNavigate("register");
+                  }}
                   className="text-[#2563EB] font-semibold hover:underline cursor-pointer"
                 >
                   Register Now
                 </button>
               </p>
-            </form>
+            </div>
           )}
 
           {/* FORGOT PASSWORD */}
           {mode === "login" && subMode === "forgot" && (
             <form onSubmit={handleForgotSubmit} className="space-y-4">
               <p className="text-xs text-[#64748B] leading-relaxed">
-                Enter your registered mobile number to send a verified password reset request to the
-                Mi Marathiwala Classes administrator.
+                Enter your registered email to receive a reset link, or your 10-digit mobile number
+                to send a request to Mi Marathiwala Classes.
               </p>
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-[#172033]">
-                  Registered Mobile Number
+                  Mobile Number or Email
                 </label>
                 <input
-                  type="tel"
-                  inputMode="numeric"
+                  type="text"
                   required
-                  value={mobile}
-                  onChange={(e) => setMobile(e.target.value)}
-                  placeholder="10-digit mobile number"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder="10-digit mobile or email"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                 />
               </div>
@@ -365,15 +376,19 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               </div>
               <button
                 type="submit"
-                disabled={loading}
+                disabled={isBusy}
                 className="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>Request Password Reset</span>
+                <span>Send Reset Request</span>
               </button>
               <button
                 type="button"
-                onClick={() => setSubMode("main")}
+                onClick={() => {
+                  setError(null);
+                  setSuccess(null);
+                  setSubMode("main");
+                }}
                 className="w-full text-xs font-medium text-[#64748B] hover:text-[#172033] cursor-pointer"
               >
                 Back to Login
@@ -383,322 +398,275 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
           {/* STUDENT REGISTER */}
           {mode === "register" && (
-            <form onSubmit={handleStudentRegister} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#172033]">Full Name</label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Enter your full name"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                />
+            <div className="space-y-5">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={handleStudentGoogle}
+                className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-[#172033] text-sm font-semibold flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {googleLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <GoogleIcon />}
+                <span>Register with Google</span>
+              </button>
+
+              <div className="flex items-center gap-3 text-[11px] uppercase tracking-wider text-[#64748B]">
+                <span className="h-px flex-1 bg-slate-200" />
+                <span>or register with mobile</span>
+                <span className="h-px flex-1 bg-slate-200" />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <form onSubmit={handleStudentRegister} className="space-y-4">
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-[#172033]">Mobile</label>
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    required
-                    value={mobile}
-                    onChange={(e) => setMobile(e.target.value)}
-                    placeholder="10-digit number"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-[#172033]">
-                    Target Exam
-                  </label>
-                  <select
-                    value={examTarget}
-                    onChange={(e) => setExamTarget(e.target.value as ExamCategory)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                  >
-                    <option value="MHT-CET">MHT-CET</option>
-                    <option value="NEET">NEET</option>
-                    <option value="JEE">JEE</option>
-                    <option value="11th">11th Standard</option>
-                    <option value="12th">12th Standard</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-[#172033]">
-                    Email (optional)
-                  </label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-[#172033]">Standard</label>
+                  <label className="block text-xs font-semibold text-[#172033]">Full Name</label>
                   <input
                     type="text"
-                    value={className}
-                    onChange={(e) => setClassName(e.target.value)}
-                    placeholder="11th / 12th"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Enter your full name"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                   />
                 </div>
-              </div>
 
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#172033]">
-                  Create Password
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimum 6 characters"
-                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#172033] cursor-pointer"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-[#172033]">Mobile</label>
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      required
+                      value={mobile}
+                      onChange={(e) => setMobile(e.target.value)}
+                      placeholder="10-digit number"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-[#172033]">
+                      Target Exam
+                    </label>
+                    <select
+                      value={examTarget}
+                      onChange={(e) => setExamTarget(e.target.value as ExamCategory)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                    >
+                      <option value="MHT-CET">MHT-CET</option>
+                      <option value="NEET">NEET</option>
+                      <option value="JEE">JEE</option>
+                      <option value="11th">11th Standard</option>
+                      <option value="12th">12th Standard</option>
+                    </select>
+                  </div>
                 </div>
-              </div>
 
-              <div className="space-y-2.5 pt-1 text-xs text-[#64748B]">
-                <label className="flex items-start gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={consentAccepted}
-                    onChange={(e) => setConsentAccepted(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 text-[#2563EB]"
-                  />
-                  <span>
-                    I agree to the{" "}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-[#172033]">
+                      Email (optional)
+                    </label>
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-[#172033]">Standard</label>
+                    <input
+                      type="text"
+                      value={className}
+                      onChange={(e) => setClassName(e.target.value)}
+                      placeholder="11th / 12th"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-[#172033]">
+                    Create Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Minimum 6 characters"
+                      className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                    />
                     <button
                       type="button"
-                      onClick={() => onNavigate("privacy_policy")}
-                      className="text-[#2563EB] underline cursor-pointer"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#172033] cursor-pointer"
                     >
-                      Privacy Policy
-                    </button>{" "}
-                    and{" "}
-                    <button
-                      type="button"
-                      onClick={() => onNavigate("terms_conditions")}
-                      className="text-[#2563EB] underline cursor-pointer"
-                    >
-                      Terms &amp; Conditions
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
-                    .
-                  </span>
-                </label>
-                <label className="flex items-start gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={parentalConsent}
-                    onChange={(e) => setParentalConsent(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 text-[#2563EB]"
-                  />
-                  <span>
-                    If I am under 18 years old, I have obtained parent or guardian consent.
-                  </span>
-                </label>
-              </div>
+                  </div>
+                </div>
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
-              >
-                {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>Create Account</span>
-              </button>
+                <div className="space-y-2.5 pt-1 text-xs text-[#64748B]">
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={consentAccepted}
+                      onChange={(e) => setConsentAccepted(e.target.checked)}
+                      className="mt-0.5 rounded border-slate-300 text-[#2563EB]"
+                    />
+                    <span>
+                      I agree to the{" "}
+                      <button
+                        type="button"
+                        onClick={() => onNavigate("privacy_policy")}
+                        className="text-[#2563EB] underline cursor-pointer"
+                      >
+                        Privacy Policy
+                      </button>{" "}
+                      and{" "}
+                      <button
+                        type="button"
+                        onClick={() => onNavigate("terms_conditions")}
+                        className="text-[#2563EB] underline cursor-pointer"
+                      >
+                        Terms &amp; Conditions
+                      </button>
+                      .
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={parentalConsent}
+                      onChange={(e) => setParentalConsent(e.target.checked)}
+                      className="mt-0.5 rounded border-slate-300 text-[#2563EB]"
+                    />
+                    <span>
+                      If I am under 18 years old, I have obtained parent or guardian consent.
+                    </span>
+                  </label>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isBusy}
+                  className="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Create Account</span>
+                </button>
+              </form>
 
               <p className="text-xs text-center text-[#64748B]">
                 Already registered?{" "}
                 <button
                   type="button"
-                  onClick={() => onNavigate("login")}
+                  onClick={() => {
+                    setError(null);
+                    setSuccess(null);
+                    onNavigate("login");
+                  }}
                   className="text-[#2563EB] font-semibold hover:underline cursor-pointer"
                 >
                   Student Login
                 </button>
               </p>
-            </form>
-          )}
-
-          {/* ADMIN SETUP / LOGIN */}
-          {mode === "admin_login" && adminConfigured === null && (
-            <div className="py-6 flex items-center justify-center gap-2 text-sm text-[#64748B]">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Checking admin security status...</span>
             </div>
           )}
 
-          {mode === "admin_login" && adminConfigured === false && !setupAllowed && (
-            <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2 leading-relaxed">
-                <div className="flex items-center gap-2 font-semibold">
-                  <Lock className="w-4 h-4 text-amber-700 shrink-0" />
-                  <span>Protected: Public Admin Setup Disabled</span>
-                </div>
-                <p>
-                  For your security, random visitors cannot create a Super Admin account from the
-                  browser.
-                </p>
-                <p>
-                  As the owner, add <code className="font-mono-num font-semibold">ADMIN_EMAIL</code>{" "}
-                  and <code className="font-mono-num font-semibold">ADMIN_PASSCODE</code> in your
-                  server <strong>Secrets / Environment Variables</strong> panel, then restart the
-                  server to unlock Admin Sign In.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate("home")}
-                className="w-full py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-[#172033] hover:bg-slate-50 cursor-pointer"
-              >
-                Return to Home
-              </button>
-            </div>
-          )}
-
-          {mode === "admin_login" && adminConfigured === false && setupAllowed && (
-            <form onSubmit={handleAdminSetup} className="space-y-4">
-              <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900 flex items-start gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
+          {/* ADMIN LOGIN (Firebase Google 1-click + Optional Email/Password) */}
+          {mode === "admin_login" && (
+            <div className="space-y-5">
+              <div className="p-3.5 rounded-xl bg-violet-50 border border-violet-200 text-xs text-violet-950 flex items-start gap-2.5 leading-relaxed">
+                <ShieldCheck className="w-4 h-4 text-[#7C3AED] shrink-0 mt-0.5" />
                 <span>
-                  Owner-only setup: enter your server <code className="font-mono-num">ADMIN_SETUP_TOKEN</code>{" "}
-                  to initialize Super Admin once.
+                  Owner-only access. Sign in with{" "}
+                  <span className="font-semibold break-all">{ADMIN_EMAIL}</span> using Google.
                 </span>
               </div>
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#172033]">
-                  Server Setup Token
-                </label>
-                <input
-                  type="password"
-                  required
-                  value={setupToken}
-                  onChange={(e) => setSetupToken(e.target.value)}
-                  placeholder="Enter ADMIN_SETUP_TOKEN"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033]"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#172033]">Admin Name</label>
-                <input
-                  type="text"
-                  required
-                  value={adminName}
-                  onChange={(e) => setAdminName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033]"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#172033]">Admin Email</label>
-                <input
-                  type="email"
-                  required
-                  value={adminEmail}
-                  onChange={(e) => setAdminEmail(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033]"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#172033]">New Password</label>
-                <input
-                  type="password"
-                  required
-                  value={adminPasscode}
-                  onChange={(e) => setAdminPasscode(e.target.value)}
-                  placeholder="Minimum 8 characters"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033]"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#172033]">
-                  Confirm Password
-                </label>
-                <input
-                  type="password"
-                  required
-                  value={adminConfirmPasscode}
-                  onChange={(e) => setAdminConfirmPasscode(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033]"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-              >
-                {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>Initialize Super Admin</span>
-              </button>
-            </form>
-          )}
 
-          {mode === "admin_login" && adminConfigured === true && (
-            <form onSubmit={handleAdminLogin} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#172033]">Admin Email</label>
-                <input
-                  type="email"
-                  required
-                  value={adminEmail}
-                  onChange={(e) => setAdminEmail(e.target.value)}
-                  placeholder="mimarathivalaclasses@gmail.com"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#172033]">
-                  Admin Password
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    required
-                    value={adminPasscode}
-                    onChange={(e) => setAdminPasscode(e.target.value)}
-                    placeholder="Enter Admin / Super Admin password"
-                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#172033] cursor-pointer"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
               <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                type="button"
+                disabled={isBusy}
+                onClick={handleAdminGoogle}
+                className="w-full py-3 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-[#172033] text-sm font-semibold flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60 shadow-xs"
               >
-                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
-                <span>Sign In to Admin Panel</span>
+                {googleLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <GoogleIcon />}
+                <span>Sign in with Google</span>
               </button>
+
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setShowAdminEmailForm((prev) => !prev);
+                  }}
+                  className="text-xs font-medium text-[#64748B] hover:text-[#172033] underline cursor-pointer"
+                >
+                  {showAdminEmailForm ? "Hide email & password form" : "Use email & password instead"}
+                </button>
+              </div>
+
+              {showAdminEmailForm && (
+                <form onSubmit={handleAdminEmailLogin} className="space-y-4 pt-1">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-[#172033]">
+                      Admin Email
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={adminEmail}
+                      onChange={(e) => setAdminEmail(e.target.value)}
+                      placeholder={ADMIN_EMAIL}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-[#172033]">
+                      Admin Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        required
+                        value={adminPassword}
+                        onChange={(e) => setAdminPassword(e.target.value)}
+                        placeholder="Enter Firebase password"
+                        className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#172033] cursor-pointer"
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={isBusy}
+                    className="w-full py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                  >
+                    {loading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Lock className="w-4 h-4" />
+                    )}
+                    <span>Sign In to Admin Panel</span>
+                  </button>
+                </form>
+              )}
+
               <p className="text-xs text-center text-[#64748B]">
-                Protected role-based session · email &amp; password verified server-side.
+                Protected by Firebase Auth &amp; Firestore security rules.
               </p>
-            </form>
+            </div>
           )}
         </div>
       </div>

@@ -5,6 +5,7 @@ import {
   Clock,
   GraduationCap,
   Loader2,
+  Lock,
   Search,
   Trophy,
   X,
@@ -29,6 +30,12 @@ import {
   setStudentSession,
 } from "./platform/api";
 import {
+  firebaseLoadStudentProfile,
+  firebaseSignOut,
+  isFirebaseAdminUser,
+  subscribeFirebaseAuth,
+} from "./platform/firebaseBackend";
+import {
   EXAM_LIST,
   getBuiltInMockTests,
   getBuiltInNotes,
@@ -42,6 +49,7 @@ import { NotesLibrary } from "./platform/components/NotesLibrary";
 import { MockTestEngine } from "./platform/components/MockTestEngine";
 import { StudentDashboard } from "./platform/components/StudentDashboard";
 import { AdminDashboard } from "./platform/components/AdminDashboard";
+import { UpiPaymentModal } from "./platform/components/UpiPaymentModal";
 import { LegalPageKey, LegalPolicyPages } from "./components/LegalPolicyPages";
 import { CookieConsentBanner } from "./components/CookieConsentBanner";
 
@@ -86,6 +94,7 @@ export function App() {
   const [activeTest, setActiveTest] = useState<PlatformMockTest | null>(null);
   const [activeQuestions, setActiveQuestions] = useState<PlatformQuestion[]>([]);
   const [loadingTest, setLoadingTest] = useState(false);
+  const [paywallTest, setPaywallTest] = useState<PlatformMockTest | null>(null);
 
   // Filter states for public catalog pages
   const [courseExamFilter, setCourseExamFilter] = useState<ExamCategory | "All">("All");
@@ -126,6 +135,33 @@ export function App() {
   }, [refreshCatalog]);
 
   useEffect(() => {
+    const unsubscribe = subscribeFirebaseAuth(async (user) => {
+      if (!user) {
+        if (getStudentToken() === "firebase") {
+          setStudentSession(null, null);
+          setStudent(null);
+        }
+        return;
+      }
+      if (isFirebaseAdminUser(user)) {
+        setAdminSessionToken("firebase");
+        setAdmin({
+          id: user.uid,
+          name: user.displayName || "Super Admin",
+          email: (user.email || "").toLowerCase(),
+          role: "super_admin",
+          createdAt: Date.now(),
+        });
+      } else {
+        const profile = await firebaseLoadStudentProfile(user);
+        setStudentSession("firebase", profile);
+        setStudent(profile);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
     if (!student) {
       setBookmarkedNoteIds(new Set());
       return;
@@ -158,6 +194,24 @@ export function App() {
 
   const handleStartTest = useCallback(
     async (test: PlatformMockTest) => {
+      const isPaidTest = test.isFree === false;
+      const isStudentPaid =
+        student?.isApproved === true ||
+        student?.paymentStatus === "paid" ||
+        student?.paymentStatus === "approved";
+
+      if (isPaidTest && !admin) {
+        if (!student) {
+          showToast("ok", `Please sign in to unlock ${test.title} (₹${test.price || 29}).`);
+          navigate("login");
+          return;
+        }
+        if (!isStudentPaid) {
+          setPaywallTest(test);
+          return;
+        }
+      }
+
       setLoadingTest(true);
       try {
         let qs: PlatformQuestion[] = [];
@@ -180,7 +234,7 @@ export function App() {
         setLoadingTest(false);
       }
     },
-    [navigate, showToast]
+    [admin, student, navigate, showToast]
   );
 
   const handleOpenNote = useCallback(
@@ -237,7 +291,10 @@ export function App() {
     [student, navigate, showToast]
   );
 
-  const handleStudentLogout = () => {
+  const handleStudentLogout = async () => {
+    try {
+      await firebaseSignOut();
+    } catch {}
     setStudentSession(null, null);
     setStudent(null);
     showToast("ok", "You have been signed out.");
@@ -245,6 +302,9 @@ export function App() {
   };
 
   const handleAdminLogout = async () => {
+    try {
+      await firebaseSignOut();
+    } catch {}
     try {
       await platformApi.logoutAdmin();
     } catch {}
@@ -536,35 +596,69 @@ export function App() {
                 </div>
 
                 <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {filteredTests.map((t) => (
-                    <article
-                      key={t.id}
-                      className="soft-card soft-card-hover rounded-2xl p-5 flex flex-col justify-between gap-4"
-                    >
-                      <div className="space-y-2">
-                        <p className="text-xs font-semibold text-[#7C3AED]">
-                          {t.exam} · {t.testType}
-                        </p>
-                        <h2 className="text-base font-semibold text-[#172033]">{t.title}</h2>
-                        <p className="text-sm text-[#64748B] line-clamp-2">{t.description}</p>
-                        <div className="flex items-center gap-4 text-xs text-[#64748B] pt-1 tabular-nums">
-                          <span className="inline-flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5" />
-                            {t.durationMinutes} min
-                          </span>
-                          <span>{t.questionCount} Qs</span>
-                          <span>{t.totalMarks} marks</span>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleStartTest(t)}
-                        className="w-full py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-medium cursor-pointer"
+                  {filteredTests.slice(0, 120).map((t) => {
+                    const isUnlocked =
+                      t.isFree !== false ||
+                      Boolean(admin) ||
+                      student?.isApproved === true ||
+                      student?.paymentStatus === "paid" ||
+                      student?.paymentStatus === "approved";
+                    return (
+                      <article
+                        key={t.id}
+                        className="soft-card soft-card-hover rounded-2xl p-5 flex flex-col justify-between gap-4"
                       >
-                        Start Mock Test
-                      </button>
-                    </article>
-                  ))}
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-semibold text-[#7C3AED]">
+                              {t.exam} · {t.testType}
+                            </p>
+                            <span
+                              className={`text-[11px] font-semibold px-2 py-0.5 rounded-md tabular-nums ${
+                                t.isFree !== false
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : isUnlocked
+                                  ? "bg-blue-50 text-[#2563EB]"
+                                  : "bg-amber-50 text-amber-800"
+                              }`}
+                            >
+                              {t.isFree !== false
+                                ? "Free Demo"
+                                : isUnlocked
+                                ? "Unlocked"
+                                : `₹${t.price || 29} Paid`}
+                            </span>
+                          </div>
+                          <h2 className="text-base font-semibold text-[#172033]">{t.title}</h2>
+                          <p className="text-sm text-[#64748B] line-clamp-2">{t.description}</p>
+                          <div className="flex items-center gap-4 text-xs text-[#64748B] pt-1 tabular-nums">
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="w-3.5 h-3.5" />
+                              {t.durationMinutes} min
+                            </span>
+                            <span>{t.questionCount} Qs</span>
+                            <span>{t.totalMarks} marks</span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleStartTest(t)}
+                          className={`w-full py-2.5 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer ${
+                            isUnlocked
+                              ? "bg-[#2563EB] hover:bg-[#1D4ED8] text-white"
+                              : "bg-amber-500 hover:bg-amber-600 text-white"
+                          }`}
+                        >
+                          {!isUnlocked && <Lock className="w-3.5 h-3.5" />}
+                          <span>
+                            {isUnlocked
+                              ? "Start Mock Test"
+                              : `Unlock Test Series (₹${t.price || 29})`}
+                          </span>
+                        </button>
+                      </article>
+                    );
+                  })}
                 </div>
               </main>
             )}
@@ -703,6 +797,22 @@ export function App() {
         onOpenCookiePolicy={() => navigate("cookie_policy")}
         onOpenPrivacyPolicy={() => navigate("privacy_policy")}
       />
+
+      {paywallTest && student && (
+        <UpiPaymentModal
+          isOpen={Boolean(paywallTest)}
+          onClose={() => setPaywallTest(null)}
+          title={paywallTest.title}
+          amount={paywallTest.price || (paywallTest.exam === "MHT-CET" ? 29 : 49)}
+          student={student}
+          onSubmitted={(updated) => {
+            setStudent(updated);
+            const tok = getStudentToken();
+            if (tok) setStudentSession(tok, updated);
+            showToast("ok", "UTR submitted! Admin will approve your account shortly.");
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1701,6 +1701,63 @@ async function startServer() {
     res.json({ success: true, student: sanitizeStudentForOutput(list[idx]) });
   });
 
+  app.post("/api/students/payment-utr", requireAuth, (req, res) => {
+    const session: SessionEntry = (req as any).session;
+    if (session.role !== "student") {
+      res.status(403).json({ success: false, error: "Student account required." });
+      return;
+    }
+    const utr = String(req.body?.utr || "").trim();
+    const amount = Number(req.body?.amount) || 29;
+    if (utr.length < 6 || utr.length > 64) {
+      res.status(400).json({ success: false, error: "Please enter a valid UTR number." });
+      return;
+    }
+    const list = readServerStudents();
+    const idx = list.findIndex(
+      (s) => s?.id === session.userId || normalizeStudentBackupKey(s) === `mob_${session.mobile}`
+    );
+    if (idx < 0) {
+      res.status(404).json({ success: false, error: "Student not found." });
+      return;
+    }
+    list[idx] = {
+      ...list[idx],
+      paymentUtr: utr,
+      paymentStatus: "pending_verification",
+      paymentAmount: amount,
+      paymentSubmittedAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    writeServerStudents(list);
+    res.json({ success: true, student: sanitizeStudentForOutput(list[idx]) });
+  });
+
+  app.post("/api/admin/students/:id/toggle-approved", requireAdmin, (req, res) => {
+    const target = decodeURIComponent(String(req.params.id || "")).trim();
+    const targetDigits = target.replace(/\D/g, "").slice(-10);
+    const list = readServerStudents();
+    const idx = list.findIndex((s) => {
+      const sDigits = String(s?.mobile || "").replace(/\D/g, "").slice(-10);
+      return s?.id === target || s?.mobile === target || (targetDigits && sDigits === targetDigits);
+    });
+    if (idx < 0) {
+      res.status(404).json({ success: false, error: "Student not found." });
+      return;
+    }
+    const nextApproved =
+      req.body?.isApproved !== undefined ? Boolean(req.body.isApproved) : list[idx].isApproved !== true;
+    list[idx] = {
+      ...list[idx],
+      isApproved: nextApproved,
+      paymentStatus: nextApproved ? "paid" : "unpaid",
+      approvedAt: nextApproved ? Date.now() : null,
+      updatedAt: Date.now(),
+    };
+    writeServerStudents(list);
+    res.json({ success: true, student: sanitizeStudentForOutput(list[idx]) });
+  });
+
   app.post("/api/admin/students/:id/reset-password", requireAdmin, (req, res) => {
     const target = decodeURIComponent(String(req.params.id || "")).trim();
     const targetDigits = target.replace(/\D/g, "").slice(-10);

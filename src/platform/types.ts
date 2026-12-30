@@ -138,6 +138,8 @@ export interface PlatformMockTest {
   questionCount: number;
   isPublished: boolean;
   isBuiltIn?: boolean;
+  isFree?: boolean;
+  price?: number;
   description: string;
   createdAt: number;
   updatedAt?: number;

@@ -49,7 +49,7 @@ import {
   SubjectName,
   TestCategory,
 } from "../types";
-import { platformApi } from "../api";
+import { getAdminToken, platformApi } from "../api";
 import { EXAM_LIST, SUBJECT_LIST } from "../data/catalogBridge";
 import { BrandMark } from "./BrandMark";
 
@@ -401,6 +401,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       await loadAll();
     } catch (err: any) {
       notify("err", err?.message || "Could not update status.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleStudentApproved = async (s: PlatformStudent) => {
+    setBusy(true);
+    try {
+      const next = s.isApproved !== true;
+      await platformApi.toggleStudentApproved(s.id, next);
+      notify("ok", `${s.name} marked ${next ? "Paid / Approved" : "Unpaid / Locked"}.`);
+      await loadAll();
+    } catch (err: any) {
+      notify("err", err?.message || "Could not update approval status.");
     } finally {
       setBusy(false);
     }
@@ -961,14 +975,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </nav>
 
         <div className="p-3 border-t border-slate-200 space-y-1">
-          <button
-            type="button"
-            onClick={() => setShowChangeAdminPw((v) => !v)}
-            className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-sm font-medium text-[#64748B] hover:bg-slate-100 hover:text-[#172033] cursor-pointer transition-colors"
-          >
-            <KeyRound className="w-4 h-4" />
-            <span>Change Password</span>
-          </button>
+          {getAdminToken() !== "firebase" && (
+            <button
+              type="button"
+              onClick={() => setShowChangeAdminPw((v) => !v)}
+              className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-sm font-medium text-[#64748B] hover:bg-slate-100 hover:text-[#172033] cursor-pointer transition-colors"
+            >
+              <KeyRound className="w-4 h-4" />
+              <span>Change Password</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onGoHome}
@@ -1510,17 +1526,52 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     <td className="px-4 py-3 tabular-nums text-[#64748B]">
                                       {enrCount}
                                     </td>
-                                    <td className="px-4 py-3">
-                                      <span
-                                        className={`text-xs font-medium ${
-                                          isActive ? "text-emerald-700" : "text-rose-600"
-                                        }`}
-                                      >
-                                        {isActive ? "Active" : "Inactive"}
-                                      </span>
+                                    <td className="px-4 py-3 space-y-1">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span
+                                          className={`text-xs font-medium ${
+                                            isActive ? "text-emerald-700" : "text-rose-600"
+                                          }`}
+                                        >
+                                          {isActive ? "Active" : "Inactive"}
+                                        </span>
+                                        <span className="text-slate-300">·</span>
+                                        <span
+                                          className={`text-xs font-semibold ${
+                                            s.isApproved
+                                              ? "text-[#2563EB]"
+                                              : s.paymentStatus === "pending_verification"
+                                              ? "text-amber-700"
+                                              : "text-[#64748B]"
+                                          }`}
+                                        >
+                                          {s.isApproved
+                                            ? "Paid"
+                                            : s.paymentStatus === "pending_verification"
+                                            ? "Pending UTR"
+                                            : "Unpaid"}
+                                        </span>
+                                      </div>
+                                      {s.paymentUtr && (
+                                        <p className="text-[11px] font-mono-num text-[#64748B]">
+                                          UTR: {s.paymentUtr}
+                                        </p>
+                                      )}
                                     </td>
                                     <td className="px-4 py-3">
                                       <div className="flex items-center justify-end gap-1.5">
+                                        <button
+                                          type="button"
+                                          title={s.isApproved ? "Lock Paid Access" : "Approve Paid Access"}
+                                          onClick={() => handleToggleStudentApproved(s)}
+                                          className={`px-2 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                                            s.isApproved
+                                              ? "bg-slate-100 text-[#64748B] hover:bg-slate-200"
+                                              : "bg-emerald-600 text-white hover:bg-emerald-700"
+                                          }`}
+                                        >
+                                          {s.isApproved ? "Paid ✓" : "Approve"}
+                                        </button>
                                         <button
                                           type="button"
                                           title="Assign Course"

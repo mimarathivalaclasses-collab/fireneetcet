@@ -13,6 +13,47 @@ import {
   TestAttempt,
 } from "./types";
 import { localFallback } from "./localFallbackStore";
+import {
+  auth as fbAuth,
+  cleanFirestoreError,
+  fbAddQuestion,
+  fbChangePassword,
+  fbCreateAnnouncement,
+  fbDeleteAnnouncement,
+  fbDeleteCourse,
+  fbDeleteEnrollment,
+  fbDeleteMockTest,
+  fbDeleteNote,
+  fbDeleteQuestion,
+  fbDeleteSelfAccount,
+  fbDeleteStudentAdmin,
+  fbEnrollCourse,
+  fbGetAdminAnalytics,
+  fbGetAdminCourses,
+  fbGetAdminMockTests,
+  fbGetAllStudents,
+  fbGetBookmarks,
+  fbGetEnrollments,
+  fbGetMyAttempts,
+  fbGetNoteById,
+  fbGetPasswordResets,
+  fbGetPublicCatalog,
+  fbGetQuestions,
+  fbResolvePasswordReset,
+  fbSaveAttempt,
+  fbSaveCourse,
+  fbSaveMockTest,
+  fbSaveNote,
+  fbSaveStudentAdmin,
+  fbSubmitPaymentUtr,
+  fbToggleBookmark,
+  fbToggleStudentActive,
+  fbToggleStudentApproved,
+  fbUpdateStudentProfile,
+  firebaseRequestPasswordReset,
+  firebaseSignOut,
+  isFirebaseAdminUser,
+} from "./firebaseBackend";
 
 const STUDENT_SESSION_KEY = "mm_student_session_v1";
 const DRAFT_ATTEMPT_PREFIX = "mm_draft_attempt_";
@@ -35,6 +76,13 @@ export class ApiError extends Error {
 
 export function isStaticFallbackActive(): boolean {
   return staticBackendDetected;
+}
+
+export function isFirebaseSessionActive(role: "student" | "admin" | "any" = "any"): boolean {
+  const user = fbAuth.currentUser;
+  if (role === "admin") return adminToken === "firebase" || isFirebaseAdminUser(user);
+  if (role === "student") return studentToken === "firebase" || Boolean(user && !isFirebaseAdminUser(user));
+  return adminToken === "firebase" || studentToken === "firebase" || Boolean(user);
 }
 
 export function getStudentToken(): string | null {
@@ -78,7 +126,7 @@ export function setAdminSessionToken(token: string | null): void {
 function authHeaders(role: "student" | "admin" | "any" = "any"): Record<string, string> {
   const token =
     role === "admin" ? adminToken : role === "student" ? studentToken : adminToken || studentToken;
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  return token && token !== "firebase" ? { Authorization: `Bearer ${token}` } : {};
 }
 
 class BackendUnavailableError extends Error {
@@ -96,6 +144,7 @@ async function requestJson<T>(
   try {
     res = await fetch(url, {
       ...options,
+      credentials: "same-origin",
       headers: {
         "Content-Type": "application/json",
         ...authHeaders(role),
@@ -108,7 +157,6 @@ async function requestJson<T>(
   }
 
   const contentType = String(res.headers.get("content-type") || "").toLowerCase();
-  // Detect static SPA deployments (e.g. Vercel static build) where /api/* returns 404 or index.html
   if (
     res.status === 404 ||
     res.status === 405 ||
@@ -141,6 +189,18 @@ async function withFallback<T>(apiCall: () => Promise<T>, fallbackCall: () => T 
   }
 }
 
+async function fbCall<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err: any) {
+    throw new Error(cleanFirestoreError(err));
+  }
+}
+
+function makeAttemptId(): string {
+  return `att_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
 // Draft auto-save helpers (prevents accidental loss of mock test progress)
 export function saveLocalDraftAttempt(attempt: TestAttempt): void {
   try {
@@ -164,31 +224,80 @@ export function clearLocalDraftAttempt(testId: string): void {
   } catch {}
 }
 
+function mergeById<T extends { id: string }>(primary: T[], secondary: T[]): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const item of [...primary, ...secondary]) {
+    if (!item?.id || seen.has(item.id)) continue;
+    seen.add(item.id);
+    out.push(item);
+  }
+  return out;
+}
+
 export const platformApi = {
   // Public
-  getPublicCatalog: () =>
-    withFallback(
-      () => requestJson<PublicCatalog & { success: boolean }>("/api/public/catalog", { method: "GET" }),
-      () => localFallback.getPublicCatalog()
-    ),
+  getPublicCatalog: async (): Promise<PublicCatalog & { success: boolean }> => {
+    const [fbCatalog, baseCatalog] = await Promise.all([
+      fbGetPublicCatalog().catch(() => null),
+      withFallback(
+        () => requestJson<PublicCatalog & { success: boolean }>("/api/public/catalog", { method: "GET" }),
+        () => localFallback.getPublicCatalog()
+      ),
+    ]);
+    if (!fbCatalog) return baseCatalog;
+    const courses = mergeById(fbCatalog.courses || [], baseCatalog.courses || []);
+    const mockTests = mergeById(fbCatalog.mockTests || [], baseCatalog.mockTests || []);
+    const notes = mergeById(fbCatalog.notes || [], baseCatalog.notes || []);
+    const announcements = mergeById(fbCatalog.announcements || [], baseCatalog.announcements || []);
+    const leaderboard = (fbCatalog.leaderboard?.length ? fbCatalog.leaderboard : baseCatalog.leaderboard) || [];
+    return {
+      success: true,
+      courses,
+      mockTests,
+      notes,
+      announcements,
+      leaderboard,
+      stats: {
+        totalStudents: Math.max(fbCatalog.stats?.totalStudents || 0, baseCatalog.stats?.totalStudents || 0),
+        totalCourses: courses.length,
+        totalMockTests: mockTests.length,
+        totalNotes: notes.length,
+      },
+    };
+  },
 
-  getMockTestQuestions: (testId: string) =>
-    withFallback(
+  getMockTestQuestions: async (testId: string) => {
+    if (isFirebaseSessionActive("any") || staticBackendDetected) {
+      const fbQuestions = await fbGetQuestions(testId).catch(() => []);
+      if (fbQuestions.length > 0) return { success: true, questions: fbQuestions };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; questions: PlatformQuestion[] }>(
           `/api/mock-tests/${encodeURIComponent(testId)}/questions`,
           { method: "GET" }
         ),
-      () => localFallback.getMockTestQuestions(testId)
-    ),
+      async () => {
+        const fbQuestions = await fbGetQuestions(testId).catch(() => []);
+        if (fbQuestions.length > 0) return { success: true, questions: fbQuestions };
+        return localFallback.getMockTestQuestions(testId);
+      }
+    );
+  },
 
-  getNoteById: (noteId: string) =>
-    withFallback(
+  getNoteById: async (noteId: string) => {
+    if (isFirebaseSessionActive("any") || staticBackendDetected) {
+      const fbNote = await fbGetNoteById(noteId);
+      if (fbNote) return { success: true, note: fbNote };
+    }
+    return withFallback(
       () => requestJson<{ success: boolean; note: StudyNote }>(`/api/notes/${encodeURIComponent(noteId)}`),
       () => localFallback.getNoteById(noteId)
-    ),
+    );
+  },
 
-  // Student Auth
+  // Student Auth (kept for Express compatibility; AuthPage uses Firebase directly)
   registerStudent: (payload: {
     name: string;
     mobile: string;
@@ -218,23 +327,22 @@ export const platformApi = {
       () => localFallback.loginStudent(mobile, password)
     ),
 
-  requestPasswordReset: (mobile: string, note?: string) =>
-    withFallback(
-      () =>
-        requestJson<{ success: boolean; message: string }>("/api/students/forgot-password", {
-          method: "POST",
-          body: JSON.stringify({ mobile, note }),
-        }),
-      () => localFallback.requestPasswordReset(mobile, note)
-    ),
+  requestPasswordReset: async (mobile: string, note?: string) => {
+    const message = await firebaseRequestPasswordReset(mobile, note);
+    return { success: true, message };
+  },
 
-  updateStudentProfile: (payload: {
+  updateStudentProfile: async (payload: {
     name: string;
     email?: string;
     className?: string;
     examTarget: string;
-  }) =>
-    withFallback(
+  }) => {
+    if (isFirebaseSessionActive("student")) {
+      const student = await fbCall(() => fbUpdateStudentProfile(payload));
+      return { success: true, student };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; student: PlatformStudent }>(
           "/api/students/profile",
@@ -242,10 +350,15 @@ export const platformApi = {
           "student"
         ),
       () => localFallback.updateStudentProfile(studentCache?.id || "", payload)
-    ),
+    );
+  },
 
-  changeStudentPassword: (currentPassword: string, newPassword: string) =>
-    withFallback(
+  changeStudentPassword: async (currentPassword: string, newPassword: string) => {
+    if (isFirebaseSessionActive("student")) {
+      await fbCall(() => fbChangePassword(currentPassword, newPassword));
+      return { success: true };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean }>(
           "/api/students/change-password",
@@ -253,21 +366,31 @@ export const platformApi = {
           "student"
         ),
       () => localFallback.changeStudentPassword(studentCache?.id || "", currentPassword, newPassword)
-    ),
+    );
+  },
 
-  deleteSelfAccount: (mobile: string, password: string) =>
-    withFallback(
+  deleteSelfAccount: async (mobile: string, password: string) => {
+    if (isFirebaseSessionActive("student")) {
+      await fbCall(() => fbDeleteSelfAccount(password));
+      return { success: true, deleted: true };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; deleted: boolean }>("/api/students/delete-self", {
           method: "POST",
           body: JSON.stringify({ mobile, password }),
         }),
       () => localFallback.deleteSelfAccount(mobile, password)
-    ),
+    );
+  },
 
   // Enrollments, Attempts, Bookmarks
-  getEnrollments: () =>
-    withFallback(
+  getEnrollments: async () => {
+    if (isFirebaseSessionActive("any")) {
+      const list = await fbGetEnrollments();
+      return { success: true, enrollments: list || [] };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; enrollments: Enrollment[] }>(
           "/api/enrollments",
@@ -275,10 +398,17 @@ export const platformApi = {
           "any"
         ),
       () => localFallback.getEnrollments(adminToken ? undefined : studentCache?.id)
-    ),
+    );
+  },
 
-  enrollInCourse: (courseId: string, studentId?: string, studentMobile?: string) =>
-    withFallback(
+  enrollInCourse: async (courseId: string, studentId?: string, studentMobile?: string) => {
+    if (isFirebaseSessionActive("any")) {
+      const enrollment = await fbCall(() =>
+        fbEnrollCourse(courseId, studentMobile || studentCache?.mobile)
+      );
+      if (enrollment) return { success: true, enrollment };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; enrollment: Enrollment }>(
           "/api/enrollments",
@@ -291,10 +421,15 @@ export const platformApi = {
           studentId || studentCache?.id || "guest",
           studentMobile || studentCache?.mobile
         )
-    ),
+    );
+  },
 
-  getAttempts: () =>
-    withFallback(
+  getAttempts: async () => {
+    if (isFirebaseSessionActive("any")) {
+      const attempts = await fbGetMyAttempts();
+      return { success: true, attempts: attempts || [] };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; attempts: TestAttempt[] }>(
           "/api/attempts",
@@ -302,10 +437,41 @@ export const platformApi = {
           "any"
         ),
       () => localFallback.getAttempts(adminToken ? undefined : studentCache?.id)
-    ),
+    );
+  },
 
-  saveAttempt: (attempt: Partial<TestAttempt>) =>
-    withFallback(
+  saveAttempt: async (attempt: Partial<TestAttempt>) => {
+    if (isFirebaseSessionActive("student")) {
+      const user = fbAuth.currentUser;
+      const fullAttempt: TestAttempt = {
+        id: attempt.id || makeAttemptId(),
+        studentId: user?.uid || studentCache?.id || "guest",
+        studentName: attempt.studentName || studentCache?.name || "Student",
+        testId: attempt.testId || "",
+        testTitle: attempt.testTitle || "Mock Test",
+        exam: attempt.exam || "MHT-CET",
+        status: attempt.status || "in_progress",
+        answers: attempt.answers || {},
+        markedForReview: attempt.markedForReview || [],
+        currentQuestionIndex: attempt.currentQuestionIndex || 0,
+        remainingSeconds: attempt.remainingSeconds || 0,
+        timeTakenSeconds: attempt.timeTakenSeconds || 0,
+        totalQuestions: attempt.totalQuestions || 0,
+        correctCount: attempt.correctCount || 0,
+        incorrectCount: attempt.incorrectCount || 0,
+        unattemptedCount: attempt.unattemptedCount || 0,
+        score: attempt.score || 0,
+        totalMarks: attempt.totalMarks || 0,
+        accuracy: attempt.accuracy || 0,
+        subjectBreakdown: attempt.subjectBreakdown || [],
+        startedAt: attempt.startedAt || Date.now(),
+        updatedAt: Date.now(),
+        submittedAt: attempt.submittedAt,
+      };
+      await fbSaveAttempt(fullAttempt);
+      return { success: true, attempt: fullAttempt };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; attempt: TestAttempt }>(
           "/api/attempts/save",
@@ -318,10 +484,15 @@ export const platformApi = {
           studentCache?.id || "guest",
           studentCache?.name || "Student"
         )
-    ),
+    );
+  },
 
-  getBookmarks: () =>
-    withFallback(
+  getBookmarks: async () => {
+    if (isFirebaseSessionActive("student")) {
+      const bookmarks = await fbGetBookmarks();
+      return { success: true, bookmarks: bookmarks || [] };
+    }
+    return withFallback(
       () =>
         requestJson<{
           success: boolean;
@@ -335,15 +506,20 @@ export const platformApi = {
           }>;
         }>("/api/bookmarks", { method: "GET" }, "student"),
       () => localFallback.getBookmarks(studentCache?.id || "guest")
-    ),
+    );
+  },
 
-  toggleBookmark: (item: {
+  toggleBookmark: async (item: {
     itemId: string;
     itemType: "note" | "question";
     title: string;
     meta: string;
-  }) =>
-    withFallback(
+  }) => {
+    if (isFirebaseSessionActive("student")) {
+      const bookmarked = await fbCall(() => fbToggleBookmark(item));
+      return { success: true, bookmarked };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; bookmarked: boolean }>(
           "/api/bookmarks/toggle",
@@ -351,7 +527,8 @@ export const platformApi = {
           "student"
         ),
       () => localFallback.toggleBookmark(studentCache?.id || "guest", item)
-    ),
+    );
+  },
 
   // Admin Auth
   getAdminStatus: () =>
@@ -388,11 +565,16 @@ export const platformApi = {
       () => localFallback.loginAdmin(email, passcode)
     ),
 
-  logoutAdmin: () =>
-    withFallback(
+  logoutAdmin: async () => {
+    if (isFirebaseSessionActive("admin")) {
+      await firebaseSignOut().catch(() => {});
+      return { success: true };
+    }
+    return withFallback(
       () => requestJson<{ success: boolean }>("/api/admin/logout", { method: "POST" }, "admin"),
       () => ({ success: true })
-    ),
+    );
+  },
 
   changeAdminPassword: (currentPassword: string, newPassword: string) =>
     requestJson<{ success: boolean }>(
@@ -402,8 +584,12 @@ export const platformApi = {
     ),
 
   // Admin Resources
-  getAdminAnalytics: () =>
-    withFallback(
+  getAdminAnalytics: async (): Promise<{ success: boolean; analytics: AdminAnalyticsOverview }> => {
+    if (isFirebaseSessionActive("admin")) {
+      const analytics = await fbCall(() => fbGetAdminAnalytics());
+      return { success: true, analytics };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; analytics: AdminAnalyticsOverview }>(
           "/api/admin/analytics",
@@ -411,10 +597,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.getAdminAnalytics()
-    ),
+    );
+  },
 
-  getAdminStudents: () =>
-    withFallback(
+  getAdminStudents: async () => {
+    if (isFirebaseSessionActive("admin")) {
+      const students = await fbCall(() => fbGetAllStudents());
+      return { success: true, students };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; students: PlatformStudent[] }>(
           "/api/students",
@@ -422,10 +613,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.getAdminStudents()
-    ),
+    );
+  },
 
-  saveStudentAdmin: (student: Partial<PlatformStudent> & { password?: string }) =>
-    withFallback(
+  saveStudentAdmin: async (student: Partial<PlatformStudent> & { password?: string }) => {
+    if (isFirebaseSessionActive("admin")) {
+      const students = await fbCall(() => fbSaveStudentAdmin(student));
+      return { success: true, students };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; students: PlatformStudent[] }>(
           "/api/students",
@@ -433,10 +629,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.saveStudentAdmin(student)
-    ),
+    );
+  },
 
-  toggleStudentActive: (id: string, isActive: boolean) =>
-    withFallback(
+  toggleStudentActive: async (id: string, isActive: boolean) => {
+    if (isFirebaseSessionActive("admin")) {
+      const student = await fbCall(() => fbToggleStudentActive(id, isActive));
+      return { success: true, student };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; student: PlatformStudent }>(
           `/api/admin/students/${encodeURIComponent(id)}/toggle-active`,
@@ -444,10 +645,51 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.toggleStudentActive(id, isActive)
-    ),
+    );
+  },
 
-  resetStudentPasswordAdmin: (id: string, newPassword: string) =>
-    withFallback(
+  submitPaymentUtr: async (utr: string, amount: number) => {
+    if (isFirebaseSessionActive("student")) {
+      await fbCall(() => fbSubmitPaymentUtr(utr, amount));
+      return { success: true };
+    }
+    return withFallback(
+      () =>
+        requestJson<{ success: boolean }>(
+          "/api/students/payment-utr",
+          { method: "POST", body: JSON.stringify({ utr, amount }) },
+          "student"
+        ),
+      () => ({ success: true })
+    );
+  },
+
+  toggleStudentApproved: async (id: string, isApproved: boolean) => {
+    if (isFirebaseSessionActive("admin")) {
+      const student = await fbCall(() => fbToggleStudentApproved(id, isApproved));
+      return { success: true, student };
+    }
+    return withFallback(
+      () =>
+        requestJson<{ success: boolean; student: PlatformStudent }>(
+          `/api/admin/students/${encodeURIComponent(id)}/toggle-approved`,
+          { method: "POST", body: JSON.stringify({ isApproved }) },
+          "admin"
+        ),
+      () => ({
+        success: true,
+        student: { id, isApproved } as PlatformStudent,
+      })
+    );
+  },
+
+  resetStudentPasswordAdmin: async (id: string, newPassword: string) => {
+    if (isFirebaseSessionActive("admin")) {
+      throw new Error(
+        "With Firebase Auth, students can reset their own password using 'Forgot password?' (email) or via Firebase Console -> Authentication."
+      );
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean }>(
           `/api/admin/students/${encodeURIComponent(id)}/reset-password`,
@@ -455,10 +697,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.resetStudentPasswordAdmin(id, newPassword)
-    ),
+    );
+  },
 
-  deleteStudentAdmin: (id: string) =>
-    withFallback(
+  deleteStudentAdmin: async (id: string) => {
+    if (isFirebaseSessionActive("admin")) {
+      await fbCall(() => fbDeleteStudentAdmin(id));
+      return { success: true };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean }>(
           `/api/students/${encodeURIComponent(id)}`,
@@ -466,10 +713,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.deleteStudentAdmin(id)
-    ),
+    );
+  },
 
-  getPasswordResets: () =>
-    withFallback(
+  getPasswordResets: async () => {
+    if (isFirebaseSessionActive("admin")) {
+      const requests = await fbGetPasswordResets();
+      return { success: true, requests };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; requests: PasswordResetRequest[] }>(
           "/api/admin/password-resets",
@@ -477,10 +729,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.getPasswordResets()
-    ),
+    );
+  },
 
-  resolvePasswordReset: (id: string) =>
-    withFallback(
+  resolvePasswordReset: async (id: string) => {
+    if (isFirebaseSessionActive("admin")) {
+      await fbCall(() => fbResolvePasswordReset(id));
+      return { success: true };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean }>(
           `/api/admin/password-resets/${encodeURIComponent(id)}/resolve`,
@@ -488,16 +745,26 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.resolvePasswordReset(id)
-    ),
+    );
+  },
 
-  getAdminCourses: () =>
-    withFallback(
+  getAdminCourses: async () => {
+    if (isFirebaseSessionActive("admin")) {
+      const courses = await fbCall(() => fbGetAdminCourses());
+      return { success: true, courses };
+    }
+    return withFallback(
       () => requestJson<{ success: boolean; courses: Course[] }>("/api/courses", { method: "GET" }, "admin"),
       () => localFallback.getAdminCourses()
-    ),
+    );
+  },
 
-  createCourse: (course: Partial<Course>) =>
-    withFallback(
+  createCourse: async (course: Partial<Course>) => {
+    if (isFirebaseSessionActive("admin")) {
+      const saved = await fbCall(() => fbSaveCourse(course as Course));
+      return { success: true, course: saved };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; course: Course }>(
           "/api/admin/courses",
@@ -505,10 +772,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.createCourse(course)
-    ),
+    );
+  },
 
-  updateCourse: (id: string, course: Partial<Course>) =>
-    withFallback(
+  updateCourse: async (id: string, course: Partial<Course>) => {
+    if (isFirebaseSessionActive("admin")) {
+      const saved = await fbCall(() => fbSaveCourse({ ...(course as Course), id }));
+      return { success: true, course: saved };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; course: Course }>(
           `/api/admin/courses/${encodeURIComponent(id)}`,
@@ -516,10 +788,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.updateCourse(id, course)
-    ),
+    );
+  },
 
-  deleteCourse: (id: string) =>
-    withFallback(
+  deleteCourse: async (id: string) => {
+    if (isFirebaseSessionActive("admin")) {
+      await fbCall(() => fbDeleteCourse(id));
+      return { success: true };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean }>(
           `/api/admin/courses/${encodeURIComponent(id)}`,
@@ -527,10 +804,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.deleteCourse(id)
-    ),
+    );
+  },
 
-  deleteEnrollment: (id: string) =>
-    withFallback(
+  deleteEnrollment: async (id: string) => {
+    if (isFirebaseSessionActive("admin")) {
+      await fbCall(() => fbDeleteEnrollment(id));
+      return { success: true };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean }>(
           `/api/admin/enrollments/${encodeURIComponent(id)}`,
@@ -538,10 +820,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.deleteEnrollment(id)
-    ),
+    );
+  },
 
-  getAdminMockTests: () =>
-    withFallback(
+  getAdminMockTests: async () => {
+    if (isFirebaseSessionActive("admin")) {
+      const mockTests = await fbCall(() => fbGetAdminMockTests());
+      return { success: true, mockTests };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; mockTests: PlatformMockTest[] }>(
           "/api/mock-tests",
@@ -549,10 +836,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.getAdminMockTests()
-    ),
+    );
+  },
 
-  createMockTest: (test: Partial<PlatformMockTest>) =>
-    withFallback(
+  createMockTest: async (test: Partial<PlatformMockTest>) => {
+    if (isFirebaseSessionActive("admin")) {
+      const mockTest = await fbCall(() => fbSaveMockTest(test as PlatformMockTest));
+      return { success: true, mockTest };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; mockTest: PlatformMockTest }>(
           "/api/admin/mock-tests",
@@ -560,10 +852,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.createMockTest(test)
-    ),
+    );
+  },
 
-  updateMockTest: (id: string, test: Partial<PlatformMockTest>) =>
-    withFallback(
+  updateMockTest: async (id: string, test: Partial<PlatformMockTest>) => {
+    if (isFirebaseSessionActive("admin")) {
+      const mockTest = await fbCall(() => fbSaveMockTest({ ...(test as PlatformMockTest), id }));
+      return { success: true, mockTest };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; mockTest: PlatformMockTest }>(
           `/api/admin/mock-tests/${encodeURIComponent(id)}`,
@@ -571,10 +868,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.updateMockTest(id, test)
-    ),
+    );
+  },
 
-  deleteMockTest: (id: string) =>
-    withFallback(
+  deleteMockTest: async (id: string) => {
+    if (isFirebaseSessionActive("admin")) {
+      await fbCall(() => fbDeleteMockTest(id));
+      return { success: true };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean }>(
           `/api/admin/mock-tests/${encodeURIComponent(id)}`,
@@ -582,10 +884,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.deleteMockTest(id)
-    ),
+    );
+  },
 
-  addQuestionAdmin: (q: Partial<PlatformQuestion>) =>
-    withFallback(
+  addQuestionAdmin: async (q: Partial<PlatformQuestion>) => {
+    if (isFirebaseSessionActive("admin")) {
+      const question = await fbCall(() => fbAddQuestion(q));
+      return { success: true, question };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; question: PlatformQuestion }>(
           "/api/admin/questions",
@@ -593,10 +900,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.addQuestionAdmin(q)
-    ),
+    );
+  },
 
-  deleteQuestionAdmin: (id: string) =>
-    withFallback(
+  deleteQuestionAdmin: async (id: string) => {
+    if (isFirebaseSessionActive("admin")) {
+      await fbCall(() => fbDeleteQuestion(id));
+      return { success: true };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean }>(
           `/api/admin/questions/${encodeURIComponent(id)}`,
@@ -604,10 +916,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.deleteQuestionAdmin(id)
-    ),
+    );
+  },
 
-  createNoteAdmin: (note: Partial<StudyNote>) =>
-    withFallback(
+  createNoteAdmin: async (note: Partial<StudyNote>) => {
+    if (isFirebaseSessionActive("admin")) {
+      const saved = await fbCall(() => fbSaveNote(note));
+      return { success: true, note: saved };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; note: StudyNote }>(
           "/api/admin/notes",
@@ -615,10 +932,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.createNoteAdmin(note)
-    ),
+    );
+  },
 
-  updateNoteAdmin: (id: string, note: Partial<StudyNote>) =>
-    withFallback(
+  updateNoteAdmin: async (id: string, note: Partial<StudyNote>) => {
+    if (isFirebaseSessionActive("admin")) {
+      const saved = await fbCall(() => fbSaveNote({ ...note, id }));
+      return { success: true, note: saved };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; note: StudyNote }>(
           `/api/admin/notes/${encodeURIComponent(id)}`,
@@ -626,10 +948,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.updateNoteAdmin(id, note)
-    ),
+    );
+  },
 
-  deleteNoteAdmin: (id: string) =>
-    withFallback(
+  deleteNoteAdmin: async (id: string) => {
+    if (isFirebaseSessionActive("admin")) {
+      await fbCall(() => fbDeleteNote(id));
+      return { success: true };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean }>(
           `/api/admin/notes/${encodeURIComponent(id)}`,
@@ -637,10 +964,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.deleteNoteAdmin(id)
-    ),
+    );
+  },
 
-  createAnnouncement: (payload: { title: string; message: string; audience: string }) =>
-    withFallback(
+  createAnnouncement: async (payload: { title: string; message: string; audience: string }) => {
+    if (isFirebaseSessionActive("admin")) {
+      const announcement = await fbCall(() => fbCreateAnnouncement(payload));
+      return { success: true, announcement };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean; announcement: Announcement }>(
           "/api/admin/announcements",
@@ -648,10 +980,15 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.createAnnouncement(payload)
-    ),
+    );
+  },
 
-  deleteAnnouncement: (id: string) =>
-    withFallback(
+  deleteAnnouncement: async (id: string) => {
+    if (isFirebaseSessionActive("admin")) {
+      await fbCall(() => fbDeleteAnnouncement(id));
+      return { success: true };
+    }
+    return withFallback(
       () =>
         requestJson<{ success: boolean }>(
           `/api/admin/announcements/${encodeURIComponent(id)}`,
@@ -659,5 +996,6 @@ export const platformApi = {
           "admin"
         ),
       () => localFallback.deleteAnnouncement(id)
-    ),
+    );
+  },
 };
