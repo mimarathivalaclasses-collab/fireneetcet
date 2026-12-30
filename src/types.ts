@@ -222,7 +222,13 @@ export type NavigationTab =
   | "add_question"
   | "analytics"
   | "feedback"
-  | "compliance_rules";
+  | "compliance_rules"
+  | "privacy_policy"
+  | "terms_conditions"
+  | "refund_policy"
+  | "cookie_policy"
+  | "contact_us"
+  | "about_us";
 
 export type AppView =
   | "home"
@@ -252,7 +258,13 @@ export type AppView =
   | "add_question"
   | "analytics"
   | "feedback"
-  | "compliance_rules";
+  | "compliance_rules"
+  | "privacy_policy"
+  | "terms_conditions"
+  | "refund_policy"
+  | "cookie_policy"
+  | "contact_us"
+  | "about_us";
 
 export interface GrandMockTestItem {
   id: string;
@@ -345,6 +357,11 @@ export interface StudentUser {
   referralEarnings?: number; // Total ₹ earned from referrals
   totalReferredCount?: number; // Count of friends referred
   refundClaimed?: boolean; // If 10 referrals reached and full refund given
+
+  // DPDP Act 2023 Consent & Audit Fields
+  consentAcceptedAt?: number;
+  parentalConsent?: boolean;
+  privacyPolicyVersion?: string;
 
   // Activity & Performance Metrics
   totalTestsTaken?: number;

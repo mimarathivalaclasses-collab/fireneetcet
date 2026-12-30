@@ -1,4 +1,5 @@
 import { StudentUser } from "../types";
+import { setAdminToken } from "./adminAuth";
 
 export const AUTH_SESSION_KEYS = {
   CURRENT_USER_PRIMARY: "mcq_app_current_user_v1",
@@ -113,7 +114,7 @@ export function clearUserSession(): void {
     localStorage.removeItem(AUTH_SESSION_KEYS.CURRENT_USER_STUDENT);
     localStorage.removeItem(AUTH_SESSION_KEYS.TOKEN_SESSION);
     sessionStorage.removeItem(AUTH_SESSION_KEYS.SESSION_STORAGE_KEY);
-    sessionStorage.removeItem("mcq_admin_logged_in");
+    setAdminToken(null);
 
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent(AUTH_EVENT_NAME, { detail: null }));

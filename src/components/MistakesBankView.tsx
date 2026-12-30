@@ -16,6 +16,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { Question, ExamType, SubjectType, LanguageMode, MistakeItem } from "../types";
+import { escapeHtml } from "../utils/htmlEscape";
 
 interface MistakesBankViewProps {
   mistakes: MistakeItem[];
@@ -90,11 +91,11 @@ export const MistakesBankView: React.FC<MistakesBankViewProps> = ({
         return `
         <div style="border: 1px solid #fca5a5; border-radius: 8px; padding: 12px; margin-bottom: 12px; page-break-inside: avoid; background: #fff;">
           <div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: bold; color: #dc2626; margin-bottom: 4px;">
-            <span>Mistake #${idx + 1} • ${q.subject} (${q.chapter})</span>
+            <span>Mistake #${idx + 1} • ${escapeHtml(q.subject)} (${escapeHtml(q.chapter)})</span>
             <span style="color: #64748b;">${m.source === "mock_test" ? "Mock Test" : "Practice Mode"}</span>
           </div>
           <div style="font-size: 13px; font-weight: 600; color: #0f172a; margin-bottom: 6px;">
-            ${q.questionText}
+            ${escapeHtml(q.questionText)}
           </div>
 
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 12px; margin-bottom: 8px;">
@@ -120,14 +121,14 @@ export const MistakesBankView: React.FC<MistakesBankViewProps> = ({
                 }
 
                 return `<div style="padding: 6px 8px; border-radius: 4px; border: 1px solid ${border}; background: ${bg}; color: ${color};">
-                  ${String.fromCharCode(65 + i)}. ${opt} ${tag}
+                  ${String.fromCharCode(65 + i)}. ${escapeHtml(opt)} ${tag}
                 </div>`;
               })
               .join("")}
           </div>
           <div style="background: #f8fafc; border-left: 3px solid #6366f1; padding: 6px 10px; font-size: 11px; color: #1e293b;">
-            <strong>Correct Explanation:</strong> ${q.explanation}
-            ${q.formula ? `<div style="color: #312e81; font-family: monospace; margin-top: 2px;"><strong>Formula:</strong> ${q.formula}</div>` : ""}
+            <strong>Correct Explanation:</strong> ${escapeHtml(q.explanation)}
+            ${q.formula ? `<div style="color: #312e81; font-family: monospace; margin-top: 2px;"><strong>Formula:</strong> ${escapeHtml(q.formula)}</div>` : ""}
           </div>
         </div>
       `;

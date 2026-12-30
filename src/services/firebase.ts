@@ -88,57 +88,80 @@ function normalizeDocId(identifier: string): string {
   return String(identifier || "").trim() || `doc_${Date.now()}`;
 }
 
+export function stripUndefinedDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+  if (value !== null && typeof value === "object") {
+    const cleaned: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value as Record<string, any>)) {
+      if (v !== undefined) {
+        cleaned[k] = stripUndefinedDeep(v);
+      }
+    }
+    return cleaned as T;
+  }
+  return value;
+}
+
 export const RECOMMENDED_FIRESTORE_RULES = `rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'mimarathivalaclasses@gmail.com' ||
+        request.auth.token.admin == true
+      );
+    }
     function isValidId(id) {
       return id is string && id.size() > 0 && id.size() <= 128;
     }
-    function incoming() {
-      return request.resource.data;
-    }
     match /students/{studentId} {
-      allow read: if true;
-      allow create: if isValidId(studentId)
-        && incoming().name is string && incoming().name.size() > 0
-        && incoming().mobile is string && incoming().mobile.size() >= 10;
-      allow update: if isValidId(studentId)
-        && incoming().name is string && incoming().mobile is string;
-      allow delete: if isValidId(studentId);
+      allow read: if isAdmin() || (isSignedIn() && (resource.data.ownerUid == request.auth.uid || request.auth.uid == studentId));
+      allow create: if isSignedIn()
+        && isValidId(studentId)
+        && request.resource.data.name is string && request.resource.data.name.size() > 0
+        && request.resource.data.mobile is string && request.resource.data.mobile.matches('^[0-9]{10}$')
+        && (!('password' in request.resource.data));
+      allow update: if isAdmin() || (
+        isSignedIn() && resource.data.ownerUid == request.auth.uid
+        && !('isApproved' in request.resource.data.diff(resource.data).affectedKeys())
+        && !('approvalStatus' in request.resource.data.diff(resource.data).affectedKeys())
+        && !('role' in request.resource.data.diff(resource.data).affectedKeys())
+      );
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
     }
     match /agents/{agentId} {
-      allow read: if true;
-      allow create: if isValidId(agentId) && incoming().agentCode is string && incoming().name is string && incoming().mobile is string;
-      allow update: if isValidId(agentId) && incoming().agentCode is string && incoming().name is string;
-      allow delete: if false;
+      allow read: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create, update: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow delete: if isAdmin();
     }
     match /student_test_submissions/{submissionId} {
-      allow read: if true;
-      allow create: if isValidId(submissionId) && incoming().studentName is string && incoming().score is number;
-      allow update: if isValidId(submissionId);
-      allow delete: if false;
+      allow read: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(submissionId) && request.resource.data.score is number;
+      allow update, delete: if isAdmin();
     }
     match /test_results/{resultId} {
-      allow read: if true;
-      allow create, update: if isValidId(resultId);
-      allow delete: if false;
+      allow read: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(resultId);
+      allow update, delete: if isAdmin();
     }
     match /feedback_reports/{reportId} {
-      allow read: if true;
-      allow create: if isValidId(reportId) && incoming().description is string;
-      allow update: if isValidId(reportId);
-      allow delete: if false;
+      allow read: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(reportId) && request.resource.data.description is string;
+      allow update, delete: if isAdmin();
     }
     match /institutes/{instituteId} {
       allow read: if true;
-      allow create: if isValidId(instituteId) && incoming().name is string && incoming().code is string;
-      allow update: if isValidId(instituteId);
-      allow delete: if false;
+      allow create, update, delete: if isAdmin();
     }
     match /system_config/{configId} {
-      allow read: if true;
-      allow create, update: if isValidId(configId);
-      allow delete: if false;
+      allow read, write: if isAdmin();
     }
     match /{document=**} {
       allow read, write: if false;
@@ -185,14 +208,13 @@ export async function saveStudentToCloud(student: StudentUser): Promise<boolean>
     }
     const docId = normalizeDocId(student.mobile || student.id);
     const docRef = doc(db, COLLECTIONS.STUDENTS, docId);
-    await setDoc(
-      docRef,
-      {
-        ...student,
-        updatedAt: Date.now(),
-      },
-      { merge: true }
-    );
+    const { password: _omittedPassword, ...safeStudent } = student;
+    const cleanPayload = stripUndefinedDeep({
+      ...safeStudent,
+      mobile: digits,
+      updatedAt: Date.now(),
+    });
+    await setDoc(docRef, cleanPayload, { merge: true });
     updateCloudHealth("connected");
     return true;
   } catch (error) {
@@ -234,14 +256,20 @@ export async function updateStudentApprovalInCloud(
 ): Promise<boolean> {
   try {
     const docRef = doc(db, COLLECTIONS.STUDENTS, normalizeDocId(studentIdentifier));
-    await updateDoc(docRef, {
-      approvalStatus,
-      isApproved,
-      updatedAt: Date.now(),
-    });
+    await updateDoc(
+      docRef,
+      stripUndefinedDeep({
+        approvalStatus,
+        isApproved,
+        updatedAt: Date.now(),
+      })
+    );
     updateCloudHealth("connected");
     return true;
-  } catch (error) {
+  } catch (error: any) {
+    if (String(error?.code || "").includes("not-found")) {
+      return false;
+    }
     updateCloudHealth(classifyFirestoreError(error), error);
     console.warn("Firestore updateStudentApprovalInCloud error:", error);
     return false;
@@ -268,10 +296,10 @@ export async function saveFeedbackReportToCloud(report: UserFeedbackReport): Pro
     const docRef = doc(db, COLLECTIONS.FEEDBACK_REPORTS, report.id);
     await setDoc(
       docRef,
-      {
+      stripUndefinedDeep({
         ...report,
         updatedAt: Date.now(),
-      },
+      }),
       { merge: true }
     );
     return true;
@@ -303,11 +331,14 @@ export async function updateFeedbackReportStatusInCloud(
 ): Promise<boolean> {
   try {
     const docRef = doc(db, COLLECTIONS.FEEDBACK_REPORTS, reportId);
-    await updateDoc(docRef, {
-      status,
-      adminReply: adminReply || "",
-      updatedAt: Date.now(),
-    });
+    await updateDoc(
+      docRef,
+      stripUndefinedDeep({
+        status,
+        adminReply: adminReply || "",
+        updatedAt: Date.now(),
+      })
+    );
     return true;
   } catch (error) {
     console.warn("Firestore updateFeedbackReportStatusInCloud error:", error);
@@ -334,11 +365,14 @@ export async function saveTestResultToCloud(result: TestResultData, userMobile?:
   try {
     const docId = `result_${result.testId || Date.now()}`;
     const docRef = doc(db, COLLECTIONS.TEST_RESULTS, docId);
-    await setDoc(docRef, {
-      ...result,
-      userMobile: userMobile || "anonymous",
-      savedAt: Date.now(),
-    });
+    await setDoc(
+      docRef,
+      stripUndefinedDeep({
+        ...result,
+        userMobile: userMobile || "anonymous",
+        savedAt: Date.now(),
+      })
+    );
     return true;
   } catch (error) {
     console.warn("Firestore saveTestResultToCloud error:", error);
@@ -350,10 +384,13 @@ export async function saveStudentTestSubmissionToCloud(submission: StudentTestSu
   try {
     const docId = submission.id || `sub_${submission.studentMobile}_${Date.now()}`;
     const docRef = doc(db, COLLECTIONS.TEST_SUBMISSIONS, docId);
-    await setDoc(docRef, {
-      ...submission,
-      savedAt: Date.now(),
-    });
+    await setDoc(
+      docRef,
+      stripUndefinedDeep({
+        ...submission,
+        savedAt: Date.now(),
+      })
+    );
     return true;
   } catch (error) {
     console.warn("Firestore saveStudentTestSubmissionToCloud error:", error);
@@ -386,10 +423,10 @@ export async function saveAgentToCloud(agent: AgentUser): Promise<boolean> {
     const docRef = doc(db, COLLECTIONS.AGENTS, docId);
     await setDoc(
       docRef,
-      {
+      stripUndefinedDeep({
         ...agent,
         updatedAt: Date.now(),
-      },
+      }),
       { merge: true }
     );
     return true;
@@ -423,10 +460,10 @@ export async function saveAppViewLogsToCloud(logs: AppViewLogItem[]): Promise<bo
     const docRef = doc(db, COLLECTIONS.SYSTEM_CONFIG, "app_view_logs_v1");
     await setDoc(
       docRef,
-      {
+      stripUndefinedDeep({
         logs: logs.slice(0, 150),
         updatedAt: Date.now(),
-      },
+      }),
       { merge: true }
     );
     return true;

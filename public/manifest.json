@@ -1,8 +1,8 @@
 {
-  "name": "NCJ MOCK TEST APP",
-  "short_name": "NCJ MOCK APP",
-  "description": "NCJ MOCK TEST APP - MHT-CET, NEET, and JEE Main 10 Grand Mock Tests, Digital OMR, 200-Point Revision Notes & Practice Portal.",
-  "id": "com.ncj.mocktestapp",
+  "name": "Mi Marathiwala Classes",
+  "short_name": "Mi Marathiwala",
+  "description": "Mi Marathiwala Classes, Ambad — MHT-CET, NEET, and JEE Main Grand Mock Tests, Digital OMR, Revision Notes & Practice Portal.",
+  "id": "com.mimarathiwalaclasses.portal",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

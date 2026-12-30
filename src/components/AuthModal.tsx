@@ -36,6 +36,8 @@ import {
   getAllStudentsFromVaults,
   VAULT_KEYS,
 } from "../services/dataVault";
+import { loginAdminOnServer } from "../utils/adminAuth";
+import { CURRENT_PRIVACY_VERSION } from "../utils/privacyConsent";
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -68,6 +70,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [password, setPassword] = useState<string>("");
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [examTarget, setExamTarget] = useState<ExamType>("MHT_CET");
+  const [consentAccepted, setConsentAccepted] = useState<boolean>(false);
+  const [parentalConsent, setParentalConsent] = useState<boolean>(false);
   const [className, setClassName] = useState<string>("");
 
   // Status for pending approval & direct PhonePe payment
@@ -193,7 +197,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       }
     }
 
+    if (!consentAccepted) {
+      setErrorMessage("Please accept the Privacy Policy and Terms & Conditions.");
+      return;
+    }
+
+    if (!parentalConsent) {
+      setErrorMessage("Please confirm parental/guardian consent if you are under 18 (DPDP Act 2023).");
+      return;
+    }
+
     // Create New Student
+    const trimmedClass = className.trim();
     const newUser: StudentUser = {
       id: `std_${Date.now()}`,
       name: name.trim(),
@@ -201,14 +216,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       password: password.trim(),
       role: "student",
       examTarget,
-      className: className.trim() || undefined,
-      coachingClass: className.trim() || undefined,
+      ...(trimmedClass ? { className: trimmedClass, coachingClass: trimmedClass } : {}),
       primaryDeviceId: currentDeviceId,
       primaryDeviceName: currentDeviceName,
       isApproved: false,
       approvalStatus: "pending",
       paymentStatus: "unpaid",
       isFeePaid: false,
+      consentAcceptedAt: Date.now(),
+      parentalConsent: true,
+      privacyPolicyVersion: CURRENT_PRIVACY_VERSION,
       registeredAt: Date.now(),
       lastLoginAt: Date.now(),
       referralCode: `REF-${cleanDigits.slice(-6)}`,
@@ -240,31 +257,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     const cleanPassword = password.trim();
     const cleanDigits = cleanMobile.replace(/\D/g, "");
 
-    // 1. MASTER ADMIN SHORTCUT (Passcode: 14101994)
-    if (cleanPassword === "14101994" || (cleanDigits === "9307220454" && cleanPassword === "14101994")) {
-      sessionStorage.setItem("mcq_admin_logged_in", "true");
-      const adminUser: StudentUser = {
-        id: "super_admin_master",
-        name: "Super Admin Director",
-        mobile: "9307220454",
-        email: "admin@abhyasmitra.com",
-        role: "admin",
-        examTarget: "MHT_CET",
-        primaryDeviceId: currentDeviceId,
-        primaryDeviceName: currentDeviceName,
-        approvalStatus: "approved",
-        isApproved: true,
-        paymentStatus: "paid",
-        registeredAt: Date.now() - 86400000 * 30,
-        lastLoginAt: Date.now(),
-      };
-      saveUserSession(adminUser);
-      setSuccessMessage("🔐 Opening Master Admin Console...");
-      setTimeout(() => {
-        onLoginSuccess(adminUser);
-        if (onOpenAdminDashboard) onOpenAdminDashboard();
-      }, 350);
-      return;
+    // 1. Server-verified Admin sign-in when admin phone is used
+    if (cleanDigits === "9307220454" && cleanPassword.length > 0) {
+      const adminAuth = await loginAdminOnServer(cleanPassword);
+      if (adminAuth.ok) {
+        const adminUser: StudentUser = {
+          id: "super_admin_master",
+          name: "Super Admin Director",
+          mobile: "9307220454",
+          email: "mimarathivalaclasses@gmail.com",
+          role: "admin",
+          examTarget: "MHT_CET",
+          primaryDeviceId: currentDeviceId,
+          primaryDeviceName: currentDeviceName,
+          approvalStatus: "approved",
+          isApproved: true,
+          paymentStatus: "paid",
+          registeredAt: Date.now(),
+          lastLoginAt: Date.now(),
+        };
+        saveUserSession(adminUser);
+        setSuccessMessage("Opening Master Admin Console...");
+        setTimeout(() => {
+          onLoginSuccess(adminUser);
+          if (onOpenAdminDashboard) onOpenAdminDashboard();
+        }, 300);
+        return;
+      }
     }
 
     if (!cleanDigits && !cleanMobile) {
@@ -908,6 +927,32 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   onChange={(e) => setClassName(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-slate-900 text-xs font-bold focus:border-indigo-600 outline-none"
                 />
+              </div>
+
+              {/* DPDP Act 2023 Explicit Consent Checkboxes */}
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-[11px] text-slate-700">
+                <label className="flex items-start gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={consentAccepted}
+                    onChange={(e) => setConsentAccepted(e.target.checked)}
+                    className="mt-0.5 accent-indigo-600 shrink-0"
+                  />
+                  <span>
+                    I agree to the <strong>Privacy Policy</strong>, <strong>Terms &amp; Conditions</strong>, and <strong>Refund Policy</strong>.
+                  </span>
+                </label>
+                <label className="flex items-start gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={parentalConsent}
+                    onChange={(e) => setParentalConsent(e.target.checked)}
+                    className="mt-0.5 accent-indigo-600 shrink-0"
+                  />
+                  <span>
+                    Under-18 students confirm <strong>parental / guardian consent</strong> (DPDP Act 2023).
+                  </span>
+                </label>
               </div>
 
               <button

@@ -46,6 +46,8 @@ import { VerticalSidebar } from "./components/VerticalSidebar";
 import { MobileBottomNav } from "./components/MobileBottomNav";
 import { AppQuickActionSheet } from "./components/AppQuickActionSheet";
 import { ComplianceRulesView } from "./components/ComplianceRulesView";
+import { LegalPolicyPages, LegalPageKey } from "./components/LegalPolicyPages";
+import { CookieConsentBanner } from "./components/CookieConsentBanner";
 import { NetworkStatusPill } from "./components/NetworkStatusPill";
 import { AuthModal } from "./components/AuthModal";
 import { PaymentModal } from "./components/PaymentModal";
@@ -73,6 +75,7 @@ import {
   AUTH_EVENT_NAME,
 } from "./utils/authSession";
 import { recordAppView } from "./services/activityTracker";
+import { CONSENT_EVENT_NAME, openCookieSettingsBanner } from "./utils/privacyConsent";
 
 const STORAGE_KEYS = {
   QUESTIONS: "mcq_app_questions_v1",
@@ -244,7 +247,7 @@ export default function App() {
     });
   }, []);
 
-  // Record every app open & view transition with current identity and exam target
+  // Record every app open & view transition with current identity and exam target (gated by consent)
   useEffect(() => {
     recordAppView({
       viewName: activeTab,
@@ -253,10 +256,26 @@ export default function App() {
     });
   }, [activeTab, currentUser?.id, currentUser?.mobile, currentExam]);
 
+  // Trigger view record immediately when user accepts analytics consent
+  useEffect(() => {
+    const handleConsentUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<{ status?: string }>).detail;
+      if (detail?.status === "accepted") {
+        recordAppView({
+          viewName: activeTab,
+          currentUser,
+          examTarget: currentExam,
+        });
+      }
+    };
+    window.addEventListener(CONSENT_EVENT_NAME, handleConsentUpdate);
+    return () => window.removeEventListener(CONSENT_EVENT_NAME, handleConsentUpdate);
+  }, [activeTab, currentUser, currentExam]);
+
   const handleNavigateTab = (nextTab: NavigationTab) => {
     if (nextTab === activeTab) return;
 
-    // Public tabs accessible for exploring features
+    // Public tabs accessible for exploring features & mandatory legal policies
     const publicTabs: NavigationTab[] = [
       "home",
       "classes_portal",
@@ -267,6 +286,13 @@ export default function App() {
       "notes",
       "formulas",
       "leaderboard",
+      "compliance_rules",
+      "privacy_policy",
+      "terms_conditions",
+      "refund_policy",
+      "cookie_policy",
+      "contact_us",
+      "about_us",
     ];
     if (!currentUser && trialSecondsRemaining <= 0 && !publicTabs.includes(nextTab)) {
       setIsAuthModalOpen(true);
@@ -1468,6 +1494,20 @@ export default function App() {
                 {activeTab === "compliance_rules" && (
                   <ComplianceRulesView onBack={handleBackNavigation} />
                 )}
+
+                {/* 16. Standalone Legal & Privacy Policy Pages */}
+                {(activeTab === "privacy_policy" ||
+                  activeTab === "terms_conditions" ||
+                  activeTab === "refund_policy" ||
+                  activeTab === "cookie_policy" ||
+                  activeTab === "contact_us" ||
+                  activeTab === "about_us") && (
+                  <LegalPolicyPages
+                    activePage={activeTab as LegalPageKey}
+                    onSelectPage={(page) => handleNavigateTab(page)}
+                    onBack={handleBackNavigation}
+                  />
+                )}
               </>
             )}
           </main>
@@ -1494,24 +1534,92 @@ export default function App() {
         onOpenAuthModal={() => setIsAuthModalOpen(true)}
       />
 
-          {/* Geometric Balanced Footer */}
-          <footer className="border-t border-slate-200 bg-white/90 backdrop-blur-xs py-5 pb-16 sm:pb-5 text-xs text-slate-500">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                <p className="font-semibold text-slate-700">
-                  NEET · JEE Main · MHT-CET Practice App
-                </p>
-                <span className="text-slate-300">•</span>
-                <span className="text-slate-500 font-mono-numbers">NTA & State CET Syllabus</span>
+      {/* DPDP Privacy & Cookie Consent Banner */}
+      <CookieConsentBanner
+        onOpenCookiePolicy={() => handleNavigateTab("cookie_policy")}
+        onOpenPrivacyPolicy={() => handleNavigateTab("privacy_policy")}
+      />
+
+          {/* Geometric Balanced Footer with Legal & Privacy Links */}
+          <footer className="border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs py-6 pb-20 sm:pb-6 text-xs text-slate-500 dark:text-slate-400">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                  <p className="font-bold text-slate-800 dark:text-slate-200">
+                    Mi Marathiwala Classes, Ambad
+                  </p>
+                  <span className="text-slate-300 dark:text-slate-700">•</span>
+                  <span className="text-slate-500 dark:text-slate-400 font-mono-numbers">
+                    MHT-CET · NEET · JEE Main Practice Portal
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono-numbers border border-slate-200 dark:border-slate-700">
+                    Physics · Chem · Maths · Bio
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-medium border border-slate-200 dark:border-slate-700">
+                    English Medium
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center gap-3 text-[11px] text-slate-500">
-                <span className="px-2 py-0.5 rounded bg-slate-100 font-mono-numbers border border-slate-200">
-                  Physics · Chem · Maths · Bio
-                </span>
-                <span className="px-2 py-0.5 rounded bg-slate-100 font-medium border border-slate-200">
-                  English Medium
-                </span>
+
+              <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-center sm:justify-between gap-x-4 gap-y-2 text-[11px]">
+                <nav aria-label="Legal and policy links" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleNavigateTab("privacy_policy")}
+                    className="hover:text-indigo-600 dark:hover:text-amber-400 font-semibold transition-colors cursor-pointer"
+                  >
+                    Privacy Policy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleNavigateTab("terms_conditions")}
+                    className="hover:text-indigo-600 dark:hover:text-amber-400 font-semibold transition-colors cursor-pointer"
+                  >
+                    Terms & Conditions
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleNavigateTab("refund_policy")}
+                    className="hover:text-indigo-600 dark:hover:text-amber-400 font-semibold transition-colors cursor-pointer"
+                  >
+                    Refund Policy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleNavigateTab("cookie_policy")}
+                    className="hover:text-indigo-600 dark:hover:text-amber-400 font-semibold transition-colors cursor-pointer"
+                  >
+                    Cookie Policy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleNavigateTab("contact_us")}
+                    className="hover:text-indigo-600 dark:hover:text-amber-400 font-semibold transition-colors cursor-pointer"
+                  >
+                    Contact & Grievance
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleNavigateTab("about_us")}
+                    className="hover:text-indigo-600 dark:hover:text-amber-400 font-semibold transition-colors cursor-pointer"
+                  >
+                    About & Disclaimer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openCookieSettingsBanner}
+                    className="hover:text-indigo-600 dark:hover:text-amber-400 font-semibold underline underline-offset-2 transition-colors cursor-pointer"
+                  >
+                    Cookie Preferences
+                  </button>
+                </nav>
+
+                <p className="text-[10.5px] text-slate-400 dark:text-slate-500">
+                  Independent practice platform. Not affiliated with NTA or CET Cell.
+                </p>
               </div>
             </div>
           </footer>

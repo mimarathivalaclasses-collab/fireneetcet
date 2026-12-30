@@ -8,6 +8,7 @@ import {
   getCloudSyncHealth,
   CloudSyncStatus,
 } from "./firebase";
+import { getAdminAuthHeaders } from "../utils/adminAuth";
 
 /**
  * PERMANENT ZERO DATA LOSS DATA VAULT
@@ -195,8 +196,10 @@ export function invalidateStudentsVaultCache(): void {
 
 async function fetchStudentsFromServerBackup(): Promise<StudentUser[]> {
   if (typeof window === "undefined") return [];
+  const authHeaders = getAdminAuthHeaders();
+  if (!authHeaders.Authorization) return [];
   try {
-    const res = await fetch("/api/students", { method: "GET" });
+    const res = await fetch("/api/students", { method: "GET", headers: authHeaders });
     if (!res.ok) return [];
     const data = await res.json();
     return Array.isArray(data?.students) ? data.students : [];
@@ -207,10 +210,12 @@ async function fetchStudentsFromServerBackup(): Promise<StudentUser[]> {
 
 async function saveStudentToServerBackup(student: StudentUser): Promise<boolean> {
   if (typeof window === "undefined") return false;
+  const authHeaders = getAdminAuthHeaders();
+  if (!authHeaders.Authorization) return false;
   try {
     const res = await fetch("/api/students", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...authHeaders },
       body: JSON.stringify({ student }),
     });
     return res.ok;
@@ -221,10 +226,12 @@ async function saveStudentToServerBackup(student: StudentUser): Promise<boolean>
 
 async function saveAllStudentsToServerBackup(students: StudentUser[]): Promise<boolean> {
   if (typeof window === "undefined") return false;
+  const authHeaders = getAdminAuthHeaders();
+  if (!authHeaders.Authorization) return false;
   try {
     const res = await fetch("/api/students", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...authHeaders },
       body: JSON.stringify({ students, replaceAll: false }),
     });
     return res.ok;
@@ -235,9 +242,12 @@ async function saveAllStudentsToServerBackup(students: StudentUser[]): Promise<b
 
 async function deleteStudentFromServerBackup(identifier: string): Promise<boolean> {
   if (typeof window === "undefined") return false;
+  const authHeaders = getAdminAuthHeaders();
+  if (!authHeaders.Authorization) return false;
   try {
     const res = await fetch(`/api/students/${encodeURIComponent(identifier)}`, {
       method: "DELETE",
+      headers: authHeaders,
     });
     return res.ok;
   } catch {
@@ -337,7 +347,7 @@ export function getAllStudentsFromVaults(): StudentUser[] {
           name: rawName || `Student (${rawMob})`,
           mobile: rawMob,
           examTarget: item.exam || item.examTarget || "MHT_CET",
-          paymentUtr: item.utrNumber || item.paymentUtr,
+          ...(item.utrNumber || item.paymentUtr ? { paymentUtr: item.utrNumber || item.paymentUtr } : {}),
           paymentStatus: item.utrNumber ? "paid" : "unpaid",
           isFeePaid: Boolean(item.utrNumber),
           isApproved: defaultApproved,
@@ -354,6 +364,55 @@ export function getAllStudentsFromVaults(): StudentUser[] {
       });
     } catch {}
   });
+
+  // Exhaustive scan across ALL remaining localStorage keys to recover any older registration storage keys
+  if (typeof window !== "undefined") {
+    const ignoredKeys = new Set<string>([
+      ...verifiedStudentVaultKeys,
+      ...activityRecoveryKeys.map((a) => a.key),
+      VAULT_KEYS.DELETED_TOMBSTONES,
+      VAULT_KEYS.LAST_CLOUD_SYNC,
+      "mcq_app_questions_v1",
+      "mcq_app_bookmarks_v1",
+      "mcq_app_test_history_v1",
+      "mcq_app_practice_stats_v1",
+      "mcq_app_mistakes_v1",
+      "mcq_app_all_agents_v1",
+      "mcq_app_agent_payouts_v1",
+      "mimarathiwala_app_view_logs_v1",
+    ]);
+
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || ignoredKeys.has(key)) continue;
+        const raw = localStorage.getItem(key);
+        if (!raw || (raw[0] !== "[" && raw[0] !== "{")) continue;
+        try {
+          const parsed = JSON.parse(raw);
+          const candidates = Array.isArray(parsed) ? parsed : [parsed];
+          candidates.forEach((item: any) => {
+            if (!item || typeof item !== "object") return;
+            if (item.role === "admin" || item.role === "agent" || item.agentCode || item.viewName) return;
+            const mob = String(item.mobile || item.phone || item.studentMobile || "").replace(/\D/g, "").slice(-10);
+            const hasName = Boolean(item.name || item.studentName);
+            if (mob.length < 10 || !hasName) return;
+
+            const student = sanitizeStudentRecord({
+              ...item,
+              mobile: mob,
+              name: item.name || item.studentName,
+            });
+            if (isDummyOrDemoStudent(student) || isStudentDeleted(student, tombstones)) return;
+            const normKey = normalizeStudentKey(student);
+            if (!mergedMap.has(normKey)) {
+              mergedMap.set(normKey, student);
+            }
+          });
+        } catch {}
+      }
+    } catch {}
+  }
 
   const allStudents = Array.from(mergedMap.values()).sort(
     (a, b) => (b.registeredAt || 0) - (a.registeredAt || 0)
@@ -610,11 +669,14 @@ export async function purgeDummyStudentsFromVaults(): Promise<{ removedCount: nu
     });
 
     try {
-      const res = await fetch("/api/students/purge-dummies", { method: "POST" });
-      if (res.ok) {
-        const json = await res.json();
-        if (typeof json?.removedCount === "number") {
-          removedCount += json.removedCount;
+      const authHeaders = getAdminAuthHeaders();
+      if (authHeaders.Authorization) {
+        const res = await fetch("/api/students/purge-dummies", { method: "POST", headers: authHeaders });
+        if (res.ok) {
+          const json = await res.json();
+          if (typeof json?.removedCount === "number") {
+            removedCount += json.removedCount;
+          }
         }
       }
     } catch {}

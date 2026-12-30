@@ -181,6 +181,42 @@ const TAB_METADATA: Record<NavigationTab, TabMeta> = {
     color: "from-indigo-600 to-slate-900",
     badge: "Policies",
   },
+  privacy_policy: {
+    title: "Privacy Policy (DPDP Act)",
+    icon: Scale,
+    color: "from-emerald-600 to-slate-900",
+    badge: "Privacy",
+  },
+  terms_conditions: {
+    title: "Terms & Conditions",
+    icon: FileText,
+    color: "from-indigo-600 to-slate-900",
+    badge: "Legal",
+  },
+  refund_policy: {
+    title: "Refund & Cancellation Policy",
+    icon: Scale,
+    color: "from-amber-600 to-slate-900",
+    badge: "Refunds",
+  },
+  cookie_policy: {
+    title: "Cookie & Storage Policy",
+    icon: Scale,
+    color: "from-amber-600 to-slate-900",
+    badge: "Cookies",
+  },
+  contact_us: {
+    title: "Contact & Grievance Officer",
+    icon: AlertCircle,
+    color: "from-emerald-600 to-slate-900",
+    badge: "Support",
+  },
+  about_us: {
+    title: "About Us & Disclaimer",
+    icon: Building2,
+    color: "from-slate-700 to-slate-900",
+    badge: "About",
+  },
 };
 
 export const NavigationBreadcrumbBar: React.FC<NavigationBreadcrumbBarProps> = ({

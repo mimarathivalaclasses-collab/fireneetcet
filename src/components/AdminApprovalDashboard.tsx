@@ -90,6 +90,13 @@ import {
   VIEW_LOGS_EVENT_NAME,
 } from "../services/activityTracker";
 import { saveUserSession } from "../utils/authSession";
+import {
+  fetchAdminStatus,
+  loginAdminOnServer,
+  setupAdminOnServer,
+  logoutAdminOnServer,
+  getAdminToken,
+} from "../utils/adminAuth";
 
 interface AdminApprovalDashboardProps {
   isOpen: boolean;
@@ -111,11 +118,12 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
     "pending_approvals" | "all_students" | "app_views" | "student_progress" | "payments" | "feedback_inbox" | "agents"
   >("all_students");
 
-  // Admin Authentication State
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() => {
-    return sessionStorage.getItem("mcq_admin_logged_in") === "true";
-  });
+  // Admin Authentication State (Server-verified Bearer token kept in JS memory)
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() => Boolean(getAdminToken()));
+  const [adminNeedsSetup, setAdminNeedsSetup] = useState<boolean>(false);
+  const [adminStatusChecked, setAdminStatusChecked] = useState<boolean>(false);
   const [passcode, setPasscode] = useState<string>("");
+  const [confirmPasscode, setConfirmPasscode] = useState<string>("");
   const [passcodeError, setPasscodeError] = useState<string>("");
   const [showPasscode, setShowPasscode] = useState<boolean>(false);
   const [failedAttempts, setFailedAttempts] = useState<number>(0);
@@ -184,11 +192,16 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
     const onViewLogsUpdate = () => {
       setAppViewLogs(getAppViewLogs());
     };
+    const onVaultUpdate = () => {
+      setStudents(getAllStudentsFromVaults());
+    };
     window.addEventListener(FIREBASE_STATUS_EVENT, onFirebaseUpdate);
     window.addEventListener(VIEW_LOGS_EVENT_NAME, onViewLogsUpdate);
+    window.addEventListener(VAULT_EVENT_NAME, onVaultUpdate);
     return () => {
       window.removeEventListener(FIREBASE_STATUS_EVENT, onFirebaseUpdate);
       window.removeEventListener(VIEW_LOGS_EVENT_NAME, onViewLogsUpdate);
+      window.removeEventListener(VAULT_EVENT_NAME, onVaultUpdate);
     };
   }, []);
 
@@ -445,29 +458,66 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
   };
 
   useEffect(() => {
-    if (isOpen) {
-      loadAllData();
-    }
+    if (!isOpen) return;
+    let active = true;
+    fetchAdminStatus().then((status) => {
+      if (!active) return;
+      setAdminStatusChecked(true);
+      setAdminNeedsSetup(!status.configured);
+      setIsAdminAuthenticated(Boolean(status.authenticated));
+      if (status.authenticated) {
+        loadAllData();
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;
 
-  // STRICT PIN VERIFICATION (PIN: 14101994)
-  const handleAdminLogin = (e: React.FormEvent) => {
+  const handleAdminSetup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanPin = passcode.trim();
+    if (cleanPin.length < 6) {
+      setPasscodeError("Create a strong Admin password with at least 6 characters.");
+      return;
+    }
+    if (cleanPin !== confirmPasscode.trim()) {
+      setPasscodeError("Passwords do not match. Please re-enter.");
+      return;
+    }
+    setPasscodeError("");
+    const res = await setupAdminOnServer(cleanPin);
+    if (!res.ok) {
+      setPasscodeError(res.error || "Failed to save Admin password.");
+      return;
+    }
+    setAdminNeedsSetup(false);
+    setIsAdminAuthenticated(true);
+    setPasscode("");
+    setConfirmPasscode("");
+    await loadAllData();
+    showToast("Admin password created and console unlocked!");
+  };
+
+  const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (lockoutTimer > 0) {
-      setPasscodeError(`Too many incorrect PIN attempts. Please wait ${lockoutTimer} seconds.`);
+      setPasscodeError(`Too many incorrect attempts. Please wait ${lockoutTimer} seconds.`);
       return;
     }
 
     const cleanPin = passcode.trim();
-    if (cleanPin === "14101994") {
+    const res = await loginAdminOnServer(cleanPin);
+    if (res.ok) {
       setIsAdminAuthenticated(true);
-      sessionStorage.setItem("mcq_admin_logged_in", "true");
+      setAdminNeedsSetup(false);
       setPasscodeError("");
+      setPasscode("");
       setFailedAttempts(0);
-      loadAllData();
-      showToast("🔐 Welcome to Master Admin Console!");
+      await loadAllData();
+      showToast("Welcome to Master Admin Console!");
     } else {
       const nextFailed = failedAttempts + 1;
       setFailedAttempts(nextFailed);
@@ -475,14 +525,14 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
         setLockoutTimer(30);
         setPasscodeError("Locked for 30 seconds for security after 5 failed attempts.");
       } else {
-        setPasscodeError(`Invalid Admin Security PIN! (${5 - nextFailed} attempts remaining)`);
+        setPasscodeError(res.error || `Invalid Admin password (${5 - nextFailed} attempts remaining)`);
       }
     }
   };
 
-  const handleAdminLogout = () => {
+  const handleAdminLogout = async () => {
+    await logoutAdminOnServer();
     setIsAdminAuthenticated(false);
-    sessionStorage.removeItem("mcq_admin_logged_in");
     setPasscode("");
     showToast("Admin session ended.");
   };
@@ -646,11 +696,13 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
       return;
     }
 
+    const trimmedEmail = editingStudent.email?.trim();
+    const { email: _ignoredEmail, ...restEditing } = editingStudent;
     const updatedStudent: StudentUser = {
-      ...editingStudent,
+      ...restEditing,
       name: editingStudent.name.trim(),
       mobile: normalizedMobile,
-      email: editingStudent.email?.trim() || undefined,
+      ...(trimmedEmail ? { email: trimmedEmail } : {}),
       password: (editingStudent.password || "").trim() || "123456",
       isApproved: editingStudent.approvalStatus === "approved",
       isFeePaid: editingStudent.paymentStatus === "paid",
@@ -691,6 +743,7 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
       showToast("Please enter a valid student name and 10-digit mobile number.");
       return;
     }
+    const trimmedClass = newStudentClassName.trim();
     const newStudent: StudentUser = {
       id: `stud_${Date.now()}`,
       name: newStudentName.trim(),
@@ -698,8 +751,7 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
       password: newStudentPassword.trim() || "123456",
       role: "student",
       examTarget: newStudentExam,
-      className: newStudentClassName.trim() || undefined,
-      coachingClass: newStudentClassName.trim() || undefined,
+      ...(trimmedClass ? { className: trimmedClass, coachingClass: trimmedClass } : {}),
       primaryDeviceId: getOrCreateDeviceId(),
       primaryDeviceName: getDeviceName(),
       approvalStatus: "approved",
@@ -829,60 +881,125 @@ export const AdminApprovalDashboard: React.FC<AdminApprovalDashboardProps> = ({
               </p>
             </div>
 
-            <form onSubmit={handleAdminLogin} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                  Enter Admin Security PIN:
-                </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            {!adminStatusChecked ? (
+              <div className="text-center py-6 text-xs text-slate-400">Checking secure Admin status...</div>
+            ) : adminNeedsSetup ? (
+              <form onSubmit={handleAdminSetup} className="space-y-4">
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 leading-relaxed">
+                  First-time setup: Create your secure Master Admin password (minimum 6 characters). It is hashed with salted encryption on the server and locked after setup.
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1.5">Create Admin Password:</label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPasscode ? "text" : "password"}
+                      required
+                      minLength={6}
+                      placeholder="Min 6 characters"
+                      value={passcode}
+                      onChange={(e) => setPasscode(e.target.value)}
+                      className="w-full pl-10 pr-12 py-3 rounded-2xl bg-slate-950 border border-slate-700 text-white text-sm font-mono font-bold focus:border-amber-400 outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPasscode(!showPasscode)}
+                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1.5">Confirm Admin Password:</label>
                   <input
                     type={showPasscode ? "text" : "password"}
                     required
-                    disabled={lockoutTimer > 0}
-                    placeholder="Enter PIN"
-                    value={passcode}
-                    onChange={(e) => setPasscode(e.target.value)}
-                    className="w-full pl-10 pr-12 py-3 rounded-2xl bg-slate-950 border border-slate-700 text-white text-sm font-mono font-bold focus:border-amber-400 outline-none disabled:opacity-50"
+                    minLength={6}
+                    placeholder="Re-enter password"
+                    value={confirmPasscode}
+                    onChange={(e) => setConfirmPasscode(e.target.value)}
+                    className="w-full px-4 py-3 rounded-2xl bg-slate-950 border border-slate-700 text-white text-sm font-mono font-bold focus:border-amber-400 outline-none"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowPasscode(!showPasscode)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
-                  >
-                    {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
                 </div>
                 {passcodeError && (
-                  <p className="text-rose-400 text-xs mt-1.5 font-bold flex items-center gap-1">
+                  <p className="text-rose-400 text-xs font-bold flex items-center gap-1">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                     <span>{passcodeError}</span>
                   </p>
                 )}
-                {lockoutTimer > 0 && (
-                  <p className="text-amber-400 text-xs mt-1 font-bold">
-                    ⏳ Locked for: {lockoutTimer} seconds
-                  </p>
-                )}
-              </div>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    className="flex-1 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs uppercase tracking-wider shadow-lg transition-all cursor-pointer"
+                  >
+                    Claim &amp; Unlock Admin
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleAdminLogin} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                    Enter Admin Password:
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPasscode ? "text" : "password"}
+                      required
+                      disabled={lockoutTimer > 0}
+                      placeholder="Enter Admin Password"
+                      value={passcode}
+                      onChange={(e) => setPasscode(e.target.value)}
+                      className="w-full pl-10 pr-12 py-3 rounded-2xl bg-slate-950 border border-slate-700 text-white text-sm font-mono font-bold focus:border-amber-400 outline-none disabled:opacity-50"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPasscode(!showPasscode)}
+                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  {passcodeError && (
+                    <p className="text-rose-400 text-xs mt-1.5 font-bold flex items-center gap-1">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{passcodeError}</span>
+                    </p>
+                  )}
+                  {lockoutTimer > 0 && (
+                    <p className="text-amber-400 text-xs mt-1 font-bold">
+                      Locked for: {lockoutTimer} seconds
+                    </p>
+                  )}
+                </div>
 
-              <div className="flex gap-2">
-                <button
-                  type="submit"
-                  disabled={lockoutTimer > 0}
-                  className="flex-1 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-700 text-slate-950 font-black text-xs uppercase tracking-wider shadow-lg transition-all cursor-pointer"
-                >
-                  Open Dashboard
-                </button>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={lockoutTimer > 0}
+                    className="flex-1 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-700 text-slate-950 font-black text-xs uppercase tracking-wider shadow-lg transition-all cursor-pointer"
+                  >
+                    Open Dashboard
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       ) : (

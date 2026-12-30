@@ -1,6 +1,7 @@
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import { TestResultData, LanguageMode, Question, TopicNote } from "../types";
+import { escapeHtml } from "./htmlEscape";
 
 export const formatTimeDisplay = (seconds: number): string => {
   const mins = Math.floor(seconds / 60);
@@ -34,7 +35,7 @@ export const printTestResultReport = (result: TestResultData, _language: Languag
     .map(
       (sub) => `
       <tr>
-        <td style="padding: 8px 10px; border: 1px solid #cbd5e1; font-weight: 700; color: #0f172a;">${sub.subject}</td>
+        <td style="padding: 8px 10px; border: 1px solid #cbd5e1; font-weight: 700; color: #0f172a;">${escapeHtml(sub.subject)}</td>
         <td style="padding: 8px 10px; border: 1px solid #cbd5e1; text-align: center;">${sub.totalQuestions}</td>
         <td style="padding: 8px 10px; border: 1px solid #cbd5e1; text-align: center; color: #16a34a; font-weight: 700;">${sub.correct}</td>
         <td style="padding: 8px 10px; border: 1px solid #cbd5e1; text-align: center; color: #dc2626; font-weight: 700;">${sub.wrong}</td>
@@ -87,7 +88,7 @@ export const printTestResultReport = (result: TestResultData, _language: Languag
 
           return `
             <div style="background: ${bg}; border: 1px solid ${border}; color: ${color}; padding: 7px 10px; border-radius: 6px; font-size: 12px; margin-bottom: 5px;">
-              <strong>${letter}.</strong> ${opt} ${tag}
+              <strong>${letter}.</strong> ${escapeHtml(opt)} ${tag}
             </div>
           `;
         })
@@ -98,14 +99,14 @@ export const printTestResultReport = (result: TestResultData, _language: Languag
           <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #f1f5f9; padding-bottom: 6px; margin-bottom: 8px;">
             <div>
               <strong style="font-size: 13px; color: #0f172a;">Question #${idx + 1}</strong>
-              <span style="background: #e0e7ff; color: #3730a3; padding: 2px 6px; border-radius: 4px; font-size: 11px; margin-left: 8px; font-weight: 700;">${q.subject}</span>
-              <span style="color: #64748b; font-size: 11px; margin-left: 6px;">• ${q.chapter}</span>
+              <span style="background: #e0e7ff; color: #3730a3; padding: 2px 6px; border-radius: 4px; font-size: 11px; margin-left: 8px; font-weight: 700;">${escapeHtml(q.subject)}</span>
+              <span style="color: #64748b; font-size: 11px; margin-left: 6px;">• ${escapeHtml(q.chapter)}</span>
             </div>
             <div>${statusBadge}</div>
           </div>
 
           <div style="font-size: 13px; font-weight: 600; color: #0f172a; line-height: 1.5; margin-bottom: 8px;">
-            ${q.questionText}
+            ${escapeHtml(q.questionText)}
           </div>
 
           <div style="margin-bottom: 8px;">
@@ -117,11 +118,11 @@ export const printTestResultReport = (result: TestResultData, _language: Languag
             ${
               q.formula
                 ? `<div style="background: #eef2ff; border: 1px solid #c7d2fe; padding: 3px 6px; border-radius: 4px; font-family: monospace; font-size: 11px; color: #312e81; margin-bottom: 4px;">
-                    <strong>Formula:</strong> ${q.formula}
+                    <strong>Formula:</strong> ${escapeHtml(q.formula)}
                   </div>`
                 : ""
             }
-            <div style="line-height: 1.5;">${q.explanation}</div>
+            <div style="line-height: 1.5;">${escapeHtml(q.explanation)}</div>
           </div>
         </div>
       `;
@@ -240,7 +241,7 @@ export const printTestResultReport = (result: TestResultData, _language: Languag
         <div>
           <div style="font-size: 20px; font-weight: 900; color: #c2410c; letter-spacing: -0.5px; margin-bottom: 3px;">Mi Marathiwala Classes, Ambad</div>
           <div class="header-title">${examLabel} — Official Scorecard & Analysis</div>
-          <div class="header-sub">${result.title}</div>
+          <div class="header-sub">${escapeHtml(result.title)}</div>
           <div style="font-size: 11px; color: #64748b; margin-top: 3px;">Date: ${dateStr} • Time Taken: ${formatTimeDisplay(result.timeTakenSeconds)}</div>
         </div>
         <div style="text-align: right;">
@@ -395,7 +396,7 @@ export const printQuestionsBankReport = (
 
           return `
             <div style="background: ${bg}; border: 1px solid ${border}; color: ${color}; padding: 6px 10px; border-radius: 6px; font-size: 12px; margin-bottom: 4px;">
-              <strong>${letter}.</strong> ${opt} ${tag}
+              <strong>${letter}.</strong> ${escapeHtml(opt)} ${tag}
             </div>
           `;
         })
@@ -405,15 +406,15 @@ export const printQuestionsBankReport = (
         <div style="page-break-inside: avoid; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; margin-bottom: 12px; background: #ffffff;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; border-bottom: 1px solid #f1f5f9; padding-bottom: 6px;">
             <div style="font-size: 12px; font-weight: 800; color: #1e293b;">
-              Question #${idx + 1} • <span style="color: #2563eb;">${q.subject}</span> • <span style="color: #475569;">${q.chapter}</span>
+              Question #${idx + 1} • <span style="color: #2563eb;">${escapeHtml(q.subject)}</span> • <span style="color: #475569;">${escapeHtml(q.chapter)}</span>
             </div>
             <div style="font-size: 10.5px; font-weight: 700; color: #64748b;">
-              ${q.exam} | ${q.difficulty} ${q.pyqYear ? `• [${q.pyqYear}]` : ""}
+              ${escapeHtml(q.exam)} | ${escapeHtml(q.difficulty)} ${q.pyqYear ? `• [${escapeHtml(q.pyqYear)}]` : ""}
             </div>
           </div>
 
           <div style="font-size: 13px; color: #0f172a; font-weight: 700; margin-bottom: 8px; line-height: 1.5;">
-            ${q.questionText}
+            ${escapeHtml(q.questionText)}
           </div>
 
           <div style="margin-top: 8px;">
@@ -423,7 +424,7 @@ export const printQuestionsBankReport = (
           ${
             q.formula
               ? `<div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 6px; padding: 6px 10px; margin-top: 8px; font-size: 11.5px; color: #1e40af;">
-                  <strong>Formula:</strong> <code style="font-family: monospace; font-weight: 700;">${q.formula}</code>
+                  <strong>Formula:</strong> <code style="font-family: monospace; font-weight: 700;">${escapeHtml(q.formula)}</code>
                 </div>`
               : ""
           }
@@ -431,7 +432,7 @@ export const printQuestionsBankReport = (
           ${
             q.explanation
               ? `<div style="background: #f8fafc; border-left: 3px solid #6366f1; padding: 8px 10px; margin-top: 6px; font-size: 11.5px; color: #334155; line-height: 1.45;">
-                  <div><strong style="color: #1e293b;">Explanation:</strong> ${q.explanation}</div>
+                  <div><strong style="color: #1e293b;">Explanation:</strong> ${escapeHtml(q.explanation)}</div>
                 </div>`
               : ""
           }
@@ -445,7 +446,7 @@ export const printQuestionsBankReport = (
     <html lang="en">
     <head>
       <meta charset="UTF-8">
-      <title>${examTitle}_Question_Bank_${Date.now()}</title>
+      <title>${escapeHtml(examTitle)}_Question_Bank_${Date.now()}</title>
       <style>
         @page { size: A4 portrait; margin: 12mm 10mm; }
         * { box-sizing: border-box; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
@@ -459,7 +460,7 @@ export const printQuestionsBankReport = (
       <div style="border-bottom: 3px solid #ea580c; padding-bottom: 12px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-start;">
         <div>
           <div style="font-size: 20px; font-weight: 900; color: #c2410c; letter-spacing: -0.5px; margin-bottom: 3px;">Mi Marathiwala Classes, Ambad</div>
-          <div class="header-title">${examTitle} — Official Question Bank & Solutions</div>
+          <div class="header-title">${escapeHtml(examTitle)} — Official Question Bank & Solutions</div>
           <div class="header-sub">MHT-CET • NEET • JEE Main Practice Questions, Answer Key & Step-by-step Explanations</div>
         </div>
         <div class="meta-badge">
@@ -681,12 +682,12 @@ export const printTopicNotesReport = (
                       (p) => `
                     <div style="background: #ffffff; border: 1px solid #f3e8ff; border-radius: 6px; padding: 6px 8px; font-size: 10.5px; line-height: 1.4;">
                       <div style="font-weight: 700; color: #581c87;">
-                        <span style="background: #e9d5ff; color: #581c87; border-radius: 3px; padding: 1px 4px; margin-right: 4px; font-size: 10px;">#${p.id}</span>
-                        ${p.point}
+                        <span style="background: #e9d5ff; color: #581c87; border-radius: 3px; padding: 1px 4px; margin-right: 4px; font-size: 10px;">#${escapeHtml(p.id)}</span>
+                        ${escapeHtml(p.point)}
                       </div>
                       ${
                         p.formula
-                          ? `<div style="font-family: monospace; font-weight: 700; color: #2563eb; margin-top: 2px; font-size: 10px;">Formula: ${p.formula}</div>`
+                          ? `<div style="font-family: monospace; font-weight: 700; color: #2563eb; margin-top: 2px; font-size: 10px;">Formula: ${escapeHtml(p.formula)}</div>`
                           : ""
                       }
                     </div>
@@ -760,7 +761,7 @@ export const printTopicNotesReport = (
     <body>
       <div class="header-box">
         <div>
-          <div class="inst-name">${instituteName}</div>
+          <div class="inst-name">${escapeHtml(instituteName)}</div>
           <div class="header-title">Chapter-wise Quick Revision Notes & 200-Point Sheets</div>
           <div class="header-sub">MHT-CET • NEET • JEE Main High-Yield Rules, Formulas, Memory Tricks & Solved Insights</div>
         </div>
@@ -775,7 +776,7 @@ export const printTopicNotesReport = (
       </div>
 
       <div style="margin-top: 24px; padding-top: 10px; border-top: 1px solid #ea580c; text-align: center; font-size: 11px; color: #64748b; font-weight: bold;">
-        ${instituteName} • MHT-CET / NEET / JEE Main Official Study Notes • All Rights Reserved
+        ${escapeHtml(instituteName)} • MHT-CET / NEET / JEE Main Official Study Notes • All Rights Reserved
       </div>
 
       <script>

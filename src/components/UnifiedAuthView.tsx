@@ -36,6 +36,8 @@ import { recordReferralTransaction, REFERRAL_CONFIG } from "../utils/referralSys
 import { saveStudentPermanently, getAllStudentsFromVaults } from "../services/dataVault";
 import { saveUserSession } from "../utils/authSession";
 import { triggerHaptic } from "../utils/haptics";
+import { loginAdminOnServer } from "../utils/adminAuth";
+import { CURRENT_PRIVACY_VERSION } from "../utils/privacyConsent";
 
 interface UnifiedAuthViewProps {
   currentUser?: StudentUser | null;
@@ -100,10 +102,13 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
   const [successMessage, setSuccessMessage] = useState<string>("");
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
-  // Forgot Password Modal State
+  // DPDP Act 2023 Explicit Consent Checkboxes (Registration)
+  const [consentAccepted, setConsentAccepted] = useState<boolean>(false);
+  const [parentalConsent, setParentalConsent] = useState<boolean>(false);
+
+  // Forgot Password Modal State (Verified Support Flow)
   const [showForgotPassword, setShowForgotPassword] = useState<boolean>(false);
   const [forgotMobile, setForgotMobile] = useState<string>("");
-  const [forgotNewPassword, setForgotNewPassword] = useState<string>("");
   const [forgotStatus, setForgotStatus] = useState<string>("");
 
   // Official UPI & PhonePe Configurations
@@ -165,48 +170,46 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
     } catch {}
 
     // -------------------------------------------------------------
-    // 1. SMART AUTO-DETECTION: MASTER ADMIN DIRECTOR LOGIN
-    // Auto-detects Admin PIN 14101994 or Admin Phone regardless of tab!
+    // 1. SERVER-VERIFIED MASTER ADMIN DIRECTOR LOGIN
     // -------------------------------------------------------------
-    if (
-      cleanPassword === "14101994" ||
-      selectedRole === "admin" ||
-      (last10Digits === "9307220454" && cleanPassword === "14101994")
-    ) {
-      if (cleanPassword === "14101994") {
-        sessionStorage.setItem("mcq_admin_logged_in", "true");
-        const adminUser: StudentUser = {
-          id: "super_admin_master",
-          name: "Super Admin Director",
-          mobile: "9307220454",
-          email: "mimarathivalaclasses@gmail.com",
-          role: "admin",
-          examTarget: "MHT_CET",
-          primaryDeviceId: getOrCreateDeviceId(),
-          primaryDeviceName: getDeviceName(),
-          approvalStatus: "approved",
-          isApproved: true,
-          paymentStatus: "paid",
-          isFeePaid: true,
-          registeredAt: Date.now() - 86400000 * 30,
-          lastLoginAt: Date.now(),
-        };
-
-        saveUserSession(adminUser);
-        triggerHaptic("success");
-        setSuccessMessage("🔐 Welcome, Super Admin Director! Opening console...");
-        setTimeout(() => {
-          setIsLoading(false);
-          onLoginSuccess(adminUser);
-          if (onOpenAdmin) onOpenAdmin();
-        }, 350);
-        return;
-      } else if (selectedRole === "admin") {
+    if (selectedRole === "admin") {
+      const loginResult = await loginAdminOnServer(cleanPassword);
+      if (!loginResult.ok) {
         setIsLoading(false);
         triggerHaptic("warning");
-        setErrorMessage("Invalid Admin Security PIN! Please enter the correct PIN.");
+        setErrorMessage(
+          loginResult.error ||
+            "Invalid Admin password. Open the Admin Console directly to complete first-run setup if not configured yet."
+        );
         return;
       }
+
+      const adminUser: StudentUser = {
+        id: "super_admin_master",
+        name: "Super Admin Director",
+        mobile: "9307220454",
+        email: "mimarathivalaclasses@gmail.com",
+        role: "admin",
+        examTarget: "MHT_CET",
+        primaryDeviceId: getOrCreateDeviceId(),
+        primaryDeviceName: getDeviceName(),
+        approvalStatus: "approved",
+        isApproved: true,
+        paymentStatus: "paid",
+        isFeePaid: true,
+        registeredAt: Date.now(),
+        lastLoginAt: Date.now(),
+      };
+
+      saveUserSession(adminUser);
+      triggerHaptic("success");
+      setSuccessMessage("Welcome, Super Admin Director! Opening console...");
+      setTimeout(() => {
+        setIsLoading(false);
+        onLoginSuccess(adminUser);
+        if (onOpenAdmin) onOpenAdmin();
+      }, 300);
+      return;
     }
 
     // -------------------------------------------------------------
@@ -392,7 +395,23 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
         return;
       }
 
-      // Create new student, persist permanently, and advance directly to PhonePe ₹29 flow
+      if (!consentAccepted) {
+        setErrorMessage("Please accept the Privacy Policy and Terms & Conditions to register.");
+        setIsLoading(false);
+        triggerHaptic("warning");
+        return;
+      }
+
+      if (!parentalConsent) {
+        setErrorMessage("For students under 18 (DPDP Act 2023), please confirm parental/guardian consent.");
+        setIsLoading(false);
+        triggerHaptic("warning");
+        return;
+      }
+
+      // Create new student, persist securely on server + local vault, and advance to PhonePe ₹29 flow
+      const trimmedClass = className.trim();
+      const trimmedRef = referralCode.trim();
       const newStudent: StudentUser = {
         id: `student_${Date.now()}`,
         name: fullName.trim(),
@@ -400,19 +419,35 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
         password: cleanPassword,
         role: "student",
         examTarget: targetExam,
-        className: className.trim() || undefined,
-        coachingClass: className.trim() || undefined,
+        ...(trimmedClass ? { className: trimmedClass, coachingClass: trimmedClass } : {}),
         primaryDeviceId: getOrCreateDeviceId(),
         primaryDeviceName: getDeviceName(),
         approvalStatus: "pending",
         isApproved: false,
         isFeePaid: false,
         paymentStatus: "unpaid",
+        consentAcceptedAt: Date.now(),
+        parentalConsent: true,
+        privacyPolicyVersion: CURRENT_PRIVACY_VERSION,
         registeredAt: Date.now(),
         lastLoginAt: Date.now(),
         referralCode: `REF-${last10Digits.slice(-6)}`,
-        referredBy: referralCode.trim() || undefined,
+        ...(trimmedRef ? { referredBy: trimmedRef } : {}),
       };
+
+      try {
+        await fetch("/api/students/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            student: {
+              ...newStudent,
+              consentAccepted: true,
+              parentalConsent: true,
+            },
+          }),
+        });
+      } catch {}
 
       saveStudentPermanently(newStudent);
       saveStudentToCloud(newStudent).catch((e) => console.warn("Cloud student sync note:", e));
@@ -500,20 +535,32 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
         return;
       }
 
-      // Check Password (Allow master admin pin 14101994 to unlock any student account)
-      const isMasterPin = cleanPassword === "14101994";
-      if (!isMasterPin && foundUser.password && foundUser.password !== cleanPassword) {
+      // Verify password strictly (no hardcoded master PIN override)
+      if (foundUser.password && foundUser.password !== cleanPassword) {
         setIsLoading(false);
         triggerHaptic("warning");
         setErrorMessage("Password is incorrect. If you forgot your password, click 'Forgot Password?' below.");
         return;
       }
 
-      // Ensure active status and update last login
-      foundUser.approvalStatus = "approved";
-      foundUser.isApproved = true;
-      foundUser.paymentStatus = "paid";
-      foundUser.isFeePaid = true;
+      // Also check server-side hashed password if present
+      if (!foundUser.password) {
+        try {
+          const serverRes = await fetch("/api/students/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ mobile: last10Digits, password: cleanPassword }),
+          });
+          if (!serverRes.ok) {
+            setIsLoading(false);
+            triggerHaptic("warning");
+            setErrorMessage("Password is incorrect or account needs verification.");
+            return;
+          }
+        } catch {}
+      }
+
+      // Preserve stored approval/payment status and update login metadata
       foundUser.primaryDeviceId = getOrCreateDeviceId();
       foundUser.primaryDeviceName = getDeviceName();
       foundUser.lastLoginAt = Date.now();
@@ -530,73 +577,62 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
     }
   };
 
-  // Quick Password Reset Handler (Local Vault + Cloud lookup)
-  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
+  // Safe Password Reset Request (Requires Admin verification — blocks unauthorized overwrites)
+  const handleResetPasswordSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanDigits = forgotMobile.replace(/\D/g, "");
     const last10 = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : cleanDigits;
-
-    if (!cleanDigits || cleanDigits.length < 10) {
-      setForgotStatus("Please enter a valid 10-digit mobile number.");
+    if (last10.length !== 10) {
+      setForgotStatus("Please enter a valid 10-digit registered mobile number.");
       triggerHaptic("warning");
       return;
     }
-
-    if (!forgotNewPassword.trim() || forgotNewPassword.trim().length < 3) {
-      setForgotStatus("Please enter a new password (min 3 characters).");
-      triggerHaptic("warning");
-      return;
-    }
-
-    const allStudents = getAllStudentsFromVaults();
-    let student = allStudents.find((s) => {
-      const sDigits = (s.mobile || "").replace(/\D/g, "");
-      return (last10.length >= 10 && sDigits.slice(-10) === last10) || s.mobile === forgotMobile.trim();
-    });
-
-    if (!student) {
-      try {
-        const cloudStudents = await fetchStudentsFromCloud();
-        student = cloudStudents.find((s) => (s.mobile || "").replace(/\D/g, "").slice(-10) === last10);
-      } catch {}
-    }
-
-    if (student) {
-      student.password = forgotNewPassword.trim();
-      student.lastLoginAt = Date.now();
-      saveStudentPermanently(student);
-      saveStudentToCloud(student).catch(() => {});
-      triggerHaptic("success");
-      setForgotStatus(`Password updated for ${student.name}. Logging you in...`);
-      setPassword(forgotNewPassword.trim());
-      setIdentifier(student.mobile);
-      setTimeout(() => {
-        setShowForgotPassword(false);
-        setForgotStatus("");
-      }, 1200);
-    } else {
-      triggerHaptic("warning");
-      setForgotStatus("No student account found for this number. Please Sign Up or contact 9307220454 on WhatsApp.");
-    }
+    triggerHaptic("success");
+    setForgotStatus(
+      "For your security, passwords cannot be overwritten without verification. Tap the WhatsApp button below to verify your number with the Admin and receive a reset."
+    );
   };
 
-  const handlePendingUtrSubmit = (e: React.FormEvent) => {
+  const handlePendingUtrSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pendingPaymentStudent) return;
     const cleanUtr = utrNumber.trim();
-    if (cleanUtr.length < 4) {
-      setErrorMessage("Please enter a valid 12-digit UTR / Transaction ID.");
+    if (!/^\d{12}$/.test(cleanUtr)) {
+      setErrorMessage("Please enter a valid 12-digit numeric UTR / Transaction Reference Number.");
       return;
     }
+
+    // Prevent duplicate UTR reuse locally
+    const allLocal = getAllStudentsFromVaults();
+    const duplicateLocal = allLocal.find(
+      (s) => s.paymentUtr === cleanUtr && s.mobile !== pendingPaymentStudent.mobile
+    );
+    if (duplicateLocal) {
+      setErrorMessage("This 12-digit UTR number is already linked to another account.");
+      return;
+    }
+
+    try {
+      const serverRes = await fetch("/api/students/submit-utr", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mobile: pendingPaymentStudent.mobile, utr: cleanUtr }),
+      });
+      if (serverRes.status === 409) {
+        const d = await serverRes.json().catch(() => ({}));
+        setErrorMessage(d?.error || "This UTR number is already used.");
+        return;
+      }
+    } catch {}
 
     const updated: StudentUser = {
       ...pendingPaymentStudent,
       paymentUtr: cleanUtr,
-      paymentStatus: "paid",
-      isFeePaid: true,
+      paymentStatus: "submitted",
+      isFeePaid: false,
       amountPaid: AMOUNT_INR,
-      approvalStatus: "approved",
-      isApproved: true,
+      approvalStatus: "pending",
+      isApproved: false,
       lastLoginAt: Date.now(),
     };
     saveStudentPermanently(updated);
@@ -605,7 +641,7 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
     setPendingPaymentStudent(updated);
     setUtrSubmitted(true);
     setErrorMessage("");
-    setSuccessMessage("Payment receipt saved! Your full access is active.");
+    setSuccessMessage("12-digit UTR submitted! Admin will verify and activate your account shortly.");
   };
 
   const handleCopyPrimaryUpi = () => {
@@ -639,34 +675,11 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
     }, 250);
   };
 
-  const handleQuickAdminLogin = () => {
-    triggerHaptic("success");
-    setIdentifier("9307220454");
-    setPassword("14101994");
+  const handleOpenAdminGate = () => {
+    triggerHaptic("selection");
     setSelectedRole("admin");
-    const adminUser: StudentUser = {
-      id: "super_admin_master",
-      name: "Super Admin Director",
-      mobile: "9307220454",
-      email: "mimarathivalaclasses@gmail.com",
-      role: "admin",
-      examTarget: "MHT_CET",
-      primaryDeviceId: getOrCreateDeviceId(),
-      primaryDeviceName: getDeviceName(),
-      approvalStatus: "approved",
-      isApproved: true,
-      paymentStatus: "paid",
-      isFeePaid: true,
-      registeredAt: Date.now() - 86400000 * 30,
-      lastLoginAt: Date.now(),
-    };
-    saveUserSession(adminUser);
-    sessionStorage.setItem("mcq_admin_logged_in", "true");
-    setSuccessMessage("🔐 1-Click Master Admin Login Successful!");
-    setTimeout(() => {
-      onLoginSuccess(adminUser);
-      if (onOpenAdmin) onOpenAdmin();
-    }, 300);
+    setAuthMode("login");
+    if (onOpenAdmin) onOpenAdmin();
   };
 
   return (
@@ -795,25 +808,25 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
             </button>
           </div>
 
-          {/* Frictionless 1-Click Access Row */}
+          {/* Quick Preview & Secure Admin Gate */}
           <div className="grid grid-cols-2 gap-2 pt-0.5">
             <button
               type="button"
               onClick={handleQuickStudentLogin}
               className="py-2 px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-950 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95 transition-all"
-              title="Enter immediately as a student without registration or password"
+              title="Preview app features as a guest student"
             >
               <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              <span className="truncate">1-Click Student Login</span>
+              <span className="truncate">Preview Student Mode</span>
             </button>
             <button
               type="button"
-              onClick={handleQuickAdminLogin}
-              className="py-2 px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95 transition-all"
-              title="Open Master Admin Director Console immediately"
+              onClick={handleOpenAdminGate}
+              className="py-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95 transition-all"
+              title="Open protected Admin sign-in console"
             >
               <KeyRound className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-              <span className="truncate">1-Click Admin (14101994)</span>
+              <span className="truncate">Admin Console</span>
             </button>
           </div>
 
@@ -1090,11 +1103,37 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
                 <div>
                   <input
                     type="text"
-                    placeholder="🏫 Class / College Name"
+                    placeholder="Class / College Name"
                     value={className}
                     onChange={(e) => setClassName(e.target.value)}
                     className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-teal-500 outline-none"
                   />
+                </div>
+
+                {/* DPDP Act 2023 Explicit Consent Checkboxes */}
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-[11px] text-slate-700">
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={consentAccepted}
+                      onChange={(e) => setConsentAccepted(e.target.checked)}
+                      className="mt-0.5 accent-indigo-600 shrink-0"
+                    />
+                    <span>
+                      I agree to the <strong>Privacy Policy</strong>, <strong>Terms &amp; Conditions</strong>, and <strong>Refund Policy</strong> of Mi Marathiwala Classes, Ambad.
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={parentalConsent}
+                      onChange={(e) => setParentalConsent(e.target.checked)}
+                      className="mt-0.5 accent-indigo-600 shrink-0"
+                    />
+                    <span>
+                      If under 18 years of age, I confirm I have <strong>parental / guardian consent</strong> to register for educational practice (DPDP Act 2023).
+                    </span>
+                  </label>
                 </div>
               </>
             )}
@@ -1216,33 +1255,35 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
                     New Password:
                   </label>
                   <input
-                    type="password"
+                    type="text"
                     required
-                    placeholder="Min 4 character password"
-                    value={forgotNewPassword}
-                    onChange={(e) => setForgotNewPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-medium text-slate-900 outline-none focus:border-indigo-500"
+                    disabled
+                    value="Verified Admin Reset Required"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-xs font-bold text-slate-500 outline-none"
                   />
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    For student account security, password resets must be verified by the Institute Admin.
+                  </p>
                 </div>
 
                 <button
                   type="submit"
                   className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-md transition-all cursor-pointer"
                 >
-                  Save New Password (Reset)
+                  Verify &amp; Get Reset Instructions
                 </button>
 
                 <div className="pt-2 border-t border-slate-100 text-center">
                   <a
                     href={`https://wa.me/91${ADMIN_PHONE}?text=${encodeURIComponent(
-                      `Hello Admin, I have forgotten my Mi Marathiwala Classes app password. My registered mobile: ${forgotMobile}. Please help me reset my password.`
+                      `Hello Admin, I have forgotten my Mi Marathiwala Classes app password. My registered mobile: ${forgotMobile}. Please verify and help me reset my password.`
                     )}`}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 text-xs text-emerald-700 font-black hover:underline"
                   >
                     <MessageCircle className="w-4 h-4" />
-                    <span>Get password from WhatsApp Admin →</span>
+                    <span>Request Verified Reset via WhatsApp →</span>
                   </a>
                 </div>
               </form>

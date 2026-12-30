@@ -13,6 +13,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { Question, ExamType, SubjectType, LanguageMode } from "../types";
+import { escapeHtml } from "../utils/htmlEscape";
 
 interface BookmarksViewProps {
   questions: Question[];
@@ -62,10 +63,10 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({
         (q, idx) => `
       <div style="border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; margin-bottom: 14px; page-break-inside: avoid; background: #fff;">
         <div style="font-size: 11px; font-weight: bold; color: #4338ca; margin-bottom: 4px;">
-          Question #${idx + 1} • ${q.exam} • ${q.subject} (${q.chapter})
+          Question #${idx + 1} • ${escapeHtml(q.exam)} • ${escapeHtml(q.subject)} (${escapeHtml(q.chapter)})
         </div>
         <div style="font-size: 13px; font-weight: 600; color: #0f172a; margin-bottom: 6px;">
-          ${q.questionText}
+          ${escapeHtml(q.questionText)}
         </div>
 
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 12px; margin-bottom: 8px;">
@@ -77,13 +78,13 @@ export const BookmarksView: React.FC<BookmarksViewProps> = ({
               }; background: ${isCorrect ? "#f0fdf4" : "#f8fafc"}; color: ${
                 isCorrect ? "#166534; font-weight: bold;" : "#334155;"
               }">
-                ${String.fromCharCode(65 + i)}. ${opt} ${isCorrect ? " ✓ [Correct Answer]" : ""}
+                ${String.fromCharCode(65 + i)}. ${escapeHtml(opt)} ${isCorrect ? " ✓ [Correct Answer]" : ""}
               </div>`;
             })
             .join("")}
         </div>
         <div style="background: #f8fafc; border-left: 3px solid #6366f1; padding: 8px 10px; font-size: 11px; color: #1e293b;">
-          <strong>Explanation:</strong> ${q.explanation}
+          <strong>Explanation:</strong> ${escapeHtml(q.explanation)}
         </div>
       </div>
     `

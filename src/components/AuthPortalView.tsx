@@ -136,8 +136,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
         return;
       }
 
-      const isMasterPin = cleanPass === "14101994";
-      if (!isMasterPin && student.password && cleanPass && student.password !== cleanPass) {
+      if (student.password && cleanPass && student.password !== cleanPass) {
         setLoginError("Incorrect password. Please enter the correct password.");
         setIsLoading(false);
         return;

@@ -1,6 +1,8 @@
 import { AppViewLogItem, ExamType, StudentUser } from "../types";
 import { getOrCreateDeviceId, getDeviceName } from "../utils/deviceSecurity";
 import { fetchAppViewLogsFromCloud, saveAppViewLogsToCloud } from "./firebase";
+import { hasAnalyticsConsent } from "../utils/privacyConsent";
+import { getAdminAuthHeaders, getAdminToken } from "../utils/adminAuth";
 
 const VIEW_LOGS_STORAGE_KEY = "mcq_app_view_logs_v1";
 const SESSION_VISIT_ID_KEY = "mcq_current_visit_session_id";
@@ -87,8 +89,7 @@ function mergeViewLogs(existing: AppViewLogItem[], incoming: AppViewLogItem[]): 
 let cloudSyncTimeout: ReturnType<typeof setTimeout> | null = null;
 
 /**
- * Records an app open or screen/tab view with accurate user identity (if logged in),
- * device label, and timestamp, syncing cleanly to local storage, server backup, and Firebase.
+ * Records an app open or screen/tab view ONLY after the user consents to analytics tracking.
  */
 export function recordAppView(params: {
   viewName: string;
@@ -96,6 +97,7 @@ export function recordAppView(params: {
   examTarget: ExamType;
 }): AppViewLogItem | null {
   if (typeof window === "undefined") return null;
+  if (!hasAnalyticsConsent()) return null;
 
   try {
     const sessionId = getOrCreateVisitSessionId();
@@ -137,14 +139,12 @@ export function recordAppView(params: {
     localStorage.setItem(VIEW_LOGS_STORAGE_KEY, JSON.stringify(merged));
     window.dispatchEvent(new CustomEvent(VIEW_LOGS_EVENT_NAME, { detail: merged }));
 
-    // Sync to Express backup asynchronously
     fetch("/api/views", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ log: updatedItem }),
     }).catch(() => {});
 
-    // Debounce cloud writes to conserve Firestore write quota
     if (cloudSyncTimeout) clearTimeout(cloudSyncTimeout);
     cloudSyncTimeout = setTimeout(() => {
       saveAppViewLogsToCloud(getAppViewLogs()).catch(() => {});
@@ -157,17 +157,20 @@ export function recordAppView(params: {
 }
 
 /**
- * Fetches and reconciles app view logs across Local, Server (/api/views), and Firebase Cloud.
+ * Fetches and reconciles app view logs across Local, Server (/api/views - Admin protected), and Firebase Cloud.
  */
 export async function syncAppViewLogs(): Promise<AppViewLogItem[]> {
   const localLogs = getAppViewLogs();
+  const hasAdmin = Boolean(getAdminToken());
 
   const [serverLogs, cloudLogs] = await Promise.all([
-    fetch("/api/views")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => (Array.isArray(d?.logs) ? (d.logs as AppViewLogItem[]) : []))
-      .catch(() => []),
-    fetchAppViewLogsFromCloud().catch(() => []),
+    hasAdmin
+      ? fetch("/api/views", { headers: getAdminAuthHeaders() })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => (Array.isArray(d?.logs) ? (d.logs as AppViewLogItem[]) : []))
+          .catch(() => [])
+      : Promise.resolve([]),
+    hasAdmin ? fetchAppViewLogsFromCloud().catch(() => []) : Promise.resolve([]),
   ]);
 
   const unified = mergeViewLogs(localLogs, [...serverLogs, ...cloudLogs]);
@@ -175,11 +178,11 @@ export async function syncAppViewLogs(): Promise<AppViewLogItem[]> {
     localStorage.setItem(VIEW_LOGS_STORAGE_KEY, JSON.stringify(unified));
   } catch {}
 
-  if (unified.length > 0 && typeof window !== "undefined") {
+  if (unified.length > 0 && hasAnalyticsConsent() && typeof window !== "undefined") {
     fetch("/api/views", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ logs: unified.slice(0, 150) }),
+      body: JSON.stringify({ logs: unified.slice(0, 50) }),
     }).catch(() => {});
   }
 
@@ -193,7 +196,9 @@ export async function clearAllAppViewLogs(): Promise<void> {
   } catch {}
 
   await Promise.allSettled([
-    fetch("/api/views", { method: "DELETE" }).catch(() => {}),
+    getAdminToken()
+      ? fetch("/api/views", { method: "DELETE", headers: getAdminAuthHeaders() }).catch(() => {})
+      : Promise.resolve(),
     saveAppViewLogsToCloud([]).catch(() => {}),
   ]);
 
