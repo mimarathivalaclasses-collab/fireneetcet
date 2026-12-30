@@ -548,8 +548,11 @@ async function startServer() {
     const state = getAdminConfigState();
     const session = getSession(req);
     const isAdmin = Boolean(session && (session.role === "admin" || session.role === "super_admin"));
+    const setupAllowed =
+      !state.configured && Boolean(String(process.env.ADMIN_SETUP_TOKEN || "").trim());
     res.json({
       ...state,
+      setupAllowed,
       authenticated: isAdmin,
       admin: isAdmin ? { id: session!.userId, name: session!.name, role: session!.role, email: session!.email } : null,
     });
@@ -560,17 +563,41 @@ async function startServer() {
     if (state.configured) {
       res.status(409).json({
         success: false,
-        error: "Admin password is already configured. Please sign in.",
+        error: "Admin account is already configured. Please sign in.",
+      });
+      return;
+    }
+    const envSetupToken = String(process.env.ADMIN_SETUP_TOKEN || "").trim();
+    const providedToken = String(req.body?.setupToken || "").trim();
+    if (!envSetupToken) {
+      res.status(403).json({
+        success: false,
+        error:
+          "Public Admin setup is disabled for security. Configure ADMIN_EMAIL and ADMIN_PASSCODE in server Secrets / environment variables.",
+      });
+      return;
+    }
+    if (!providedToken || !verifySecret(providedToken, envSetupToken)) {
+      res.status(403).json({
+        success: false,
+        error: "Invalid setup token. Only the site owner with ADMIN_SETUP_TOKEN can initialize Super Admin.",
       });
       return;
     }
     const passcode = String(req.body?.passcode || "").trim();
     const name = String(req.body?.name || "Super Admin").trim().slice(0, 80);
-    const email = String(req.body?.email || "mimarathivalaclasses@gmail.com").trim().slice(0, 120);
-    if (passcode.length < 6 || passcode.length > 128) {
+    const email = String(req.body?.email || "mimarathivalaclasses@gmail.com")
+      .trim()
+      .toLowerCase()
+      .slice(0, 120);
+    if (!email || !email.includes("@")) {
+      res.status(400).json({ success: false, error: "Please enter a valid Admin email address." });
+      return;
+    }
+    if (passcode.length < 8 || passcode.length > 128) {
       res.status(400).json({
         success: false,
-        error: "Admin password must be at least 6 characters long.",
+        error: "Admin password must be at least 8 characters long.",
       });
       return;
     }
@@ -597,48 +624,58 @@ async function startServer() {
   });
 
   app.post("/api/admin/login", authRateLimit, (req, res) => {
+    const email = String(req.body?.email || "").trim().toLowerCase();
     const passcode = String(req.body?.passcode || "").trim();
-    if (!passcode) {
-      res.status(400).json({ success: false, error: "Please enter the Admin password." });
+    if (!email || !passcode) {
+      res.status(400).json({
+        success: false,
+        error: "Please enter both Admin Email and Admin Password.",
+      });
       return;
     }
     const envPass = String(process.env.ADMIN_PASSCODE || "").trim();
+    const envEmail = String(process.env.ADMIN_EMAIL || "mimarathivalaclasses@gmail.com")
+      .trim()
+      .toLowerCase();
     if (envPass.length > 0) {
-      if (!verifySecret(passcode, envPass)) {
-        res.status(401).json({ success: false, error: "Invalid Admin password." });
+      if (!verifySecret(email, envEmail) || !verifySecret(passcode, envPass)) {
+        res.status(401).json({ success: false, error: "Invalid Admin email or password." });
         return;
       }
       const token = issueSession({
         userId: "super_admin",
         role: "super_admin",
         name: "Super Admin",
-        email: "mimarathivalaclasses@gmail.com",
+        email: envEmail,
       });
       res.json({
         success: true,
         token,
-        admin: { id: "super_admin", name: "Super Admin", email: "mimarathivalaclasses@gmail.com", role: "super_admin" },
+        admin: { id: "super_admin", name: "Super Admin", email: envEmail, role: "super_admin" },
       });
       return;
     }
     const claimed = readClaimedAdminAuth();
     if (!claimed) {
-      res.status(409).json({
+      res.status(403).json({
         success: false,
-        needsSetup: true,
-        error: "Admin password is not configured yet. Please complete first-run setup.",
+        error:
+          "Admin access is locked for security. Set ADMIN_EMAIL and ADMIN_PASSCODE in server Secrets / environment variables.",
       });
       return;
     }
-    if (!verifySecret(passcode, claimed.passcodeHash)) {
-      res.status(401).json({ success: false, error: "Invalid Admin password." });
+    const expectedEmail = String(claimed.email || "mimarathivalaclasses@gmail.com")
+      .trim()
+      .toLowerCase();
+    if (!verifySecret(email, expectedEmail) || !verifySecret(passcode, claimed.passcodeHash)) {
+      res.status(401).json({ success: false, error: "Invalid Admin email or password." });
       return;
     }
     const token = issueSession({
       userId: "super_admin",
       role: claimed.role || "super_admin",
       name: claimed.name || "Super Admin",
-      email: claimed.email || "mimarathivalaclasses@gmail.com",
+      email: expectedEmail,
     });
     res.json({
       success: true,
@@ -646,7 +683,7 @@ async function startServer() {
       admin: {
         id: "super_admin",
         name: claimed.name || "Super Admin",
-        email: claimed.email || "mimarathivalaclasses@gmail.com",
+        email: expectedEmail,
         role: claimed.role || "super_admin",
       },
     });
@@ -658,6 +695,42 @@ async function startServer() {
       activeSessions.delete(token);
       persistSessions();
     }
+    res.json({ success: true });
+  });
+
+  app.post("/api/admin/change-password", requireAdmin, authRateLimit, (req, res) => {
+    const envPass = String(process.env.ADMIN_PASSCODE || "").trim();
+    if (envPass.length > 0) {
+      res.status(409).json({
+        success: false,
+        error: "ADMIN_PASSCODE is managed by environment Secrets. Update it in your Secrets panel.",
+      });
+      return;
+    }
+    const currentPassword = String(req.body?.currentPassword || "").trim();
+    const newPassword = String(req.body?.newPassword || "").trim();
+    if (!currentPassword || newPassword.length < 8 || newPassword.length > 128) {
+      res.status(400).json({
+        success: false,
+        error: "Enter your current password and a new password of at least 8 characters.",
+      });
+      return;
+    }
+    const claimed = readClaimedAdminAuth();
+    if (!claimed) {
+      res.status(404).json({ success: false, error: "Admin account record not found." });
+      return;
+    }
+    if (!verifySecret(currentPassword, claimed.passcodeHash)) {
+      res.status(401).json({ success: false, error: "Current password is incorrect." });
+      return;
+    }
+    ensureDataDir();
+    const updated: AdminAuthStore = {
+      ...claimed,
+      passcodeHash: hashSecret(newPassword),
+    };
+    fs.writeFileSync(ADMIN_AUTH_FILE, JSON.stringify(updated, null, 2), "utf8");
     res.json({ success: true });
   });
 

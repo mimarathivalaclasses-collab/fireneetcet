@@ -112,6 +112,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [showChangeAdminPw, setShowChangeAdminPw] = useState(false);
+  const [adminCurrPw, setAdminCurrPw] = useState("");
+  const [adminNewPw, setAdminNewPw] = useState("");
+  const [adminConfirmPw, setAdminConfirmPw] = useState("");
 
   // Core datasets
   const [analytics, setAnalytics] = useState<AdminAnalyticsOverview | null>(null);
@@ -959,6 +963,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div className="p-3 border-t border-slate-200 space-y-1">
           <button
             type="button"
+            onClick={() => setShowChangeAdminPw((v) => !v)}
+            className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-sm font-medium text-[#64748B] hover:bg-slate-100 hover:text-[#172033] cursor-pointer transition-colors"
+          >
+            <KeyRound className="w-4 h-4" />
+            <span>Change Password</span>
+          </button>
+          <button
+            type="button"
             onClick={onGoHome}
             className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-sm font-medium text-[#64748B] hover:bg-slate-100 hover:text-[#172033] cursor-pointer transition-colors"
           >
@@ -1063,6 +1075,88 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </header>
 
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+          {showChangeAdminPw && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (adminNewPw.trim().length < 8) {
+                  notify("err", "New password must be at least 8 characters long.");
+                  return;
+                }
+                if (adminNewPw !== adminConfirmPw) {
+                  notify("err", "New passwords do not match.");
+                  return;
+                }
+                setBusy(true);
+                try {
+                  await platformApi.changeAdminPassword(adminCurrPw.trim(), adminNewPw.trim());
+                  setAdminCurrPw("");
+                  setAdminNewPw("");
+                  setAdminConfirmPw("");
+                  setShowChangeAdminPw(false);
+                  notify("ok", "Admin password updated successfully.");
+                } catch (err: any) {
+                  notify("err", err?.message || "Could not update Admin password.");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              className="soft-card rounded-2xl p-5 space-y-4 border-[#7C3AED]/30"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-semibold text-[#172033]">Change Admin Password</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowChangeAdminPw(false)}
+                  className="p-1 text-[#64748B] hover:text-[#172033] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid sm:grid-cols-3 gap-3">
+                <input
+                  type="password"
+                  required
+                  placeholder="Current password"
+                  value={adminCurrPw}
+                  onChange={(e) => setAdminCurrPw(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+                <input
+                  type="password"
+                  required
+                  placeholder="New password (min 8 chars)"
+                  value={adminNewPw}
+                  onChange={(e) => setAdminNewPw(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+                <input
+                  type="password"
+                  required
+                  placeholder="Confirm new password"
+                  value={adminConfirmPw}
+                  onChange={(e) => setAdminConfirmPw(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowChangeAdminPw(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-sm text-[#64748B] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="px-4 py-2 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-sm font-medium cursor-pointer"
+                >
+                  Save New Password
+                </button>
+              </div>
+            </form>
+          )}
           {banner && (
             <div
               role="status"

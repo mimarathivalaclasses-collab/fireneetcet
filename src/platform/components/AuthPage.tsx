@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, Loader2, Lock, ShieldCheck } from "lucide-react";
 import { ExamCategory, PlatformAdmin, PlatformStudent, TopView } from "../types";
-import { platformApi, setAdminSessionToken, setStudentSession } from "../api";
+import { ApiError, platformApi, setAdminSessionToken, setStudentSession } from "../api";
 import { BrandMark } from "./BrandMark";
 
 interface AuthPageProps {
@@ -36,25 +36,34 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
   // Admin state
   const [adminConfigured, setAdminConfigured] = useState<boolean | null>(null);
+  const [setupAllowed, setSetupAllowed] = useState(false);
+  const [staticMode, setStaticMode] = useState(false);
   const [adminName, setAdminName] = useState("Super Admin");
   const [adminEmail, setAdminEmail] = useState("mimarathivalaclasses@gmail.com");
   const [adminPasscode, setAdminPasscode] = useState("");
   const [adminConfirmPasscode, setAdminConfirmPasscode] = useState("");
+  const [setupToken, setSetupToken] = useState("");
 
   useEffect(() => {
     setError(null);
     setSuccess(null);
     setSubMode("main");
     if (mode === "admin_login") {
+      setAdminConfigured(null);
       platformApi
         .getAdminStatus()
         .then((status) => {
           setAdminConfigured(status.configured);
+          setSetupAllowed(Boolean(status.setupAllowed));
+          setStaticMode(Boolean(status.staticMode));
           if (status.authenticated && status.admin) {
             onAdminSuccess(status.admin);
           }
         })
-        .catch(() => setAdminConfigured(true));
+        .catch(() => {
+          setAdminConfigured(false);
+          setSetupAllowed(false);
+        });
     }
   }, [mode]);
 
@@ -143,8 +152,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const handleAdminSetup = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (adminPasscode.trim().length < 6) {
-      setError("Admin password must be at least 6 characters long.");
+    if (!setupToken.trim()) {
+      setError("Please enter the one-time server ADMIN_SETUP_TOKEN.");
+      return;
+    }
+    if (adminPasscode.trim().length < 8) {
+      setError("Admin password must be at least 8 characters long.");
       return;
     }
     if (adminPasscode !== adminConfirmPasscode) {
@@ -156,7 +169,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       const res = await platformApi.setupAdmin(
         adminName.trim() || "Super Admin",
         adminEmail.trim(),
-        adminPasscode.trim()
+        adminPasscode.trim(),
+        setupToken.trim()
       );
       setAdminSessionToken(res.token);
       onAdminSuccess(res.admin);
@@ -170,17 +184,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!adminPasscode.trim()) {
-      setError("Please enter the Admin password.");
+    if (!adminEmail.trim() || !adminPasscode.trim()) {
+      setError("Please enter both Admin Email and Admin Password.");
       return;
     }
     setLoading(true);
     try {
-      const res = await platformApi.loginAdmin(adminPasscode.trim());
+      const res = await platformApi.loginAdmin(adminEmail.trim(), adminPasscode.trim());
       setAdminSessionToken(res.token);
       onAdminSuccess(res.admin);
     } catch (err: any) {
-      setError(err?.message || "Invalid Admin password.");
+      if (err instanceof ApiError && err.needsSetup) {
+        setAdminConfigured(false);
+      }
+      setError(err?.message || "Invalid Admin email or password.");
     } finally {
       setLoading(false);
     }
@@ -205,7 +222,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               <h1 className="text-xl font-bold text-[#172033]">
                 {mode === "admin_login"
                   ? adminConfigured === false
-                    ? "Setup Super Admin"
+                    ? setupAllowed
+                      ? "Owner Admin Setup"
+                      : "Admin Access Locked"
                     : "Admin Sign In"
                   : subMode === "forgot"
                   ? "Forgot Password"
@@ -216,6 +235,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               <p className="text-xs text-[#64748B]">Mi Marathiwala Classes</p>
             </div>
           </div>
+
+          {staticMode && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+              No backend server detected on this host URL (API 404). Accounts and setup will be
+              stored locally in this browser only.
+            </div>
+          )}
 
           {error && (
             <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700">
@@ -521,14 +547,55 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             </div>
           )}
 
-          {mode === "admin_login" && adminConfigured === false && (
+          {mode === "admin_login" && adminConfigured === false && !setupAllowed && (
+            <div className="space-y-4">
+              <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2 leading-relaxed">
+                <div className="flex items-center gap-2 font-semibold">
+                  <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span>Protected: Public Admin Setup Disabled</span>
+                </div>
+                <p>
+                  For your security, random visitors cannot create a Super Admin account from the
+                  browser.
+                </p>
+                <p>
+                  As the owner, add <code className="font-mono-num font-semibold">ADMIN_EMAIL</code>{" "}
+                  and <code className="font-mono-num font-semibold">ADMIN_PASSCODE</code> in your
+                  server <strong>Secrets / Environment Variables</strong> panel, then restart the
+                  server to unlock Admin Sign In.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate("home")}
+                className="w-full py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-[#172033] hover:bg-slate-50 cursor-pointer"
+              >
+                Return to Home
+              </button>
+            </div>
+          )}
+
+          {mode === "admin_login" && adminConfigured === false && setupAllowed && (
             <form onSubmit={handleAdminSetup} className="space-y-4">
               <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900 flex items-start gap-2">
                 <ShieldCheck className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
                 <span>
-                  First-time setup: create a secure Super Admin password. No credentials are stored
-                  in frontend code.
+                  Owner-only setup: enter your server <code className="font-mono-num">ADMIN_SETUP_TOKEN</code>{" "}
+                  to initialize Super Admin once.
                 </span>
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-[#172033]">
+                  Server Setup Token
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={setupToken}
+                  onChange={(e) => setSetupToken(e.target.value)}
+                  placeholder="Enter ADMIN_SETUP_TOKEN"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033]"
+                />
               </div>
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-[#172033]">Admin Name</label>
@@ -557,7 +624,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   required
                   value={adminPasscode}
                   onChange={(e) => setAdminPasscode(e.target.value)}
-                  placeholder="Minimum 6 characters"
+                  placeholder="Minimum 8 characters"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033]"
                 />
               </div>
@@ -579,7 +646,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 className="w-full py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>Create Super Admin Account</span>
+                <span>Initialize Super Admin</span>
               </button>
             </form>
           )}
@@ -587,17 +654,38 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           {mode === "admin_login" && adminConfigured === true && (
             <form onSubmit={handleAdminLogin} className="space-y-4">
               <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-[#172033]">Admin Email</label>
+                <input
+                  type="email"
+                  required
+                  value={adminEmail}
+                  onChange={(e) => setAdminEmail(e.target.value)}
+                  placeholder="mimarathivalaclasses@gmail.com"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]"
+                />
+              </div>
+              <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-[#172033]">
                   Admin Password
                 </label>
-                <input
-                  type="password"
-                  required
-                  value={adminPasscode}
-                  onChange={(e) => setAdminPasscode(e.target.value)}
-                  placeholder="Enter Admin / Super Admin password"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]"
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    value={adminPasscode}
+                    onChange={(e) => setAdminPasscode(e.target.value)}
+                    placeholder="Enter Admin / Super Admin password"
+                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm text-[#172033] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#172033] cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
               <button
                 type="submit"
@@ -608,7 +696,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 <span>Sign In to Admin Panel</span>
               </button>
               <p className="text-xs text-center text-[#64748B]">
-                Protected role-based session · credentials verified server-side.
+                Protected role-based session · email &amp; password verified server-side.
               </p>
             </form>
           )}
