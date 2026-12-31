@@ -151,14 +151,14 @@ export const PendingApprovalPaywall: React.FC<PendingApprovalPaywallProps> = ({
           <button
             type="button"
             onClick={onGoHome}
-            className="flex items-center gap-2.5 cursor-pointer text-left"
+            className="flex items-center gap-3 cursor-pointer text-left"
           >
-            <BrandMark className="w-8 h-8 shrink-0" />
+            <BrandMark className="w-9 h-9 sm:w-10 sm:h-10 shrink-0" />
             <div className="min-w-0">
-              <span className="text-sm sm:text-base font-bold text-[#172033] block leading-tight">
-                Mi Marathiwala Classes
+              <span className="text-lg sm:text-2xl font-extrabold tracking-tight text-[#172033] block leading-tight">
+                Mi Marathiwala <span className="text-[#2563EB]">Classes</span>
               </span>
-              <span className="text-[11px] text-[#64748B] block">विद्यार्थी पोर्टल</span>
+              <span className="text-[11px] font-medium text-[#64748B] block">विद्यार्थी पोर्टल</span>
             </div>
           </button>
 

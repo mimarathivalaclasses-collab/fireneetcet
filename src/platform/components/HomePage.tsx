@@ -119,17 +119,21 @@ export const HomePage: React.FC<HomePageProps> = ({
       <section className="bg-white border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
-            <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
-              <p className="text-xs font-semibold tracking-wide text-[#2563EB] uppercase">
-                MHT-CET · NEET · JEE · 11th &amp; 12th Standard
-              </p>
-
-              <h1
-                className="text-3xl sm:text-4xl lg:text-[46px] font-bold tracking-tight text-[#172033] leading-[1.15]"
-                style={{ textWrap: "balance" }}
-              >
-                Learn Smart. Practice More. Achieve More.
-              </h1>
+            <div className="lg:col-span-6 flex flex-col justify-center space-y-5">
+              <div className="space-y-2">
+                <p className="text-xs font-semibold tracking-wide text-[#2563EB] uppercase">
+                  MHT-CET · NEET · JEE · 11th &amp; 12th Standard
+                </p>
+                <h1
+                  className="text-4xl sm:text-5xl lg:text-[54px] font-extrabold tracking-tight text-[#172033] leading-[1.08]"
+                  style={{ textWrap: "balance" }}
+                >
+                  Mi Marathiwala <span className="text-[#2563EB]">Classes</span>
+                </h1>
+                <p className="text-xl sm:text-2xl font-bold tracking-tight text-[#334155] leading-snug">
+                  Learn Smart. Practice More. Achieve More.
+                </p>
+              </div>
 
               <p className="text-base sm:text-lg text-[#64748B] leading-relaxed max-w-xl">
                 Prepare for MHT-CET, NEET and JEE with timed mock tests, auto-save, chapter-wise
@@ -729,9 +733,9 @@ export const HomePage: React.FC<HomePageProps> = ({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 text-sm">
             <div className="space-y-2.5">
-              <div className="font-bold text-[#172033] flex items-center gap-2">
-                <GraduationCap className="w-5 h-5 text-[#2563EB]" />
-                <span>Mi Marathiwala Classes</span>
+              <div className="text-lg font-extrabold tracking-tight text-[#172033] flex items-center gap-2">
+                <GraduationCap className="w-6 h-6 text-[#2563EB] shrink-0" />
+                <span>Mi Marathiwala <span className="text-[#2563EB]">Classes</span></span>
               </div>
               <p className="text-xs text-[#64748B] leading-relaxed">
                 Structured preparation for MHT-CET, NEET, JEE, and 11th–12th Standard students.

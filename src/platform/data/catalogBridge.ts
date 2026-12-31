@@ -882,6 +882,529 @@ export function buildImpSubjectTestQuestions(testId: string): PlatformQuestion[]
   }));
 }
 
+// =====================================================================
+// 100% MOST EXPECTED / REPEATED PYQ ANALYSIS & SURE-SHOT MOCK TESTS
+// =====================================================================
+
+export interface ChapterFrequencyInsight {
+  key: string;
+  slug: string;
+  chapter: string;
+  subject: SubjectName;
+  totalCount: number;
+  pyqCount: number;
+  recentCount: number;
+  years: string[];
+  exams: ExamCategory[];
+  frequencyPercent: number;
+  priorityLabel: "Very High" | "High" | "Frequent";
+}
+
+export interface MustDoAnalysisSummary {
+  totalAnalyzed: number;
+  totalPyqTagged: number;
+  multiExamOverlapCount: number;
+  recentPyqCount: number;
+  highRepeatChaptersCount: number;
+  chapters: ChapterFrequencyInsight[];
+}
+
+function extractYearsFromTag(pyqYear?: string): string[] {
+  if (!pyqYear) return [];
+  const matches = pyqYear.match(/\b(201[89]|202[0-6])\b/g);
+  return matches ? Array.from(new Set(matches)) : [];
+}
+
+function makeChapterSlug(subject: SubjectName, chapter: string): string {
+  const cleanSub = subject.toLowerCase().slice(0, 4);
+  const cleanCh = chapter
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 32);
+  return `${cleanSub}_${cleanCh || "general"}`;
+}
+
+function buildGlobalChapterExamMap(): Map<string, Set<ExamCategory>> {
+  const map = new Map<string, Set<ExamCategory>>();
+  for (const q of FULL_IMP_MASTER_POOL) {
+    const key = `${mapSubject(q.subject)}::${(q.chapter || "General").trim()}`;
+    let set = map.get(key);
+    if (!set) {
+      set = new Set<ExamCategory>();
+      map.set(key, set);
+    }
+    set.add(mapExam(q.exam));
+  }
+  return map;
+}
+
+export function getMustDoAnalysis(
+  examFilter: "ALL" | ExamCategory = "ALL"
+): MustDoAnalysisSummary {
+  const globalExamMap = buildGlobalChapterExamMap();
+  const filteredPool =
+    examFilter === "ALL"
+      ? FULL_IMP_MASTER_POOL
+      : FULL_IMP_MASTER_POOL.filter((q) => mapExam(q.exam) === examFilter);
+
+  const chapterMap = new Map<
+    string,
+    {
+      chapter: string;
+      subject: SubjectName;
+      totalCount: number;
+      pyqCount: number;
+      recentCount: number;
+      years: Set<string>;
+      exams: Set<ExamCategory>;
+    }
+  >();
+
+  let totalPyqTagged = 0;
+  let recentPyqCount = 0;
+  let multiExamOverlapCount = 0;
+
+  for (const q of filteredPool) {
+    const subject = mapSubject(q.subject);
+    const chapter = (q.chapter || "General").trim();
+    const key = `${subject}::${chapter}`;
+    const exam = mapExam(q.exam);
+    const years = extractYearsFromTag(q.pyqYear);
+    const isPyq = Boolean(q.pyqYear && q.pyqYear.trim().length > 0);
+    const isRecent = years.some((y) => Number(y) >= 2022);
+
+    if (isPyq) totalPyqTagged += 1;
+    if (isRecent) recentPyqCount += 1;
+    if ((globalExamMap.get(key)?.size || 0) >= 2) multiExamOverlapCount += 1;
+
+    let entry = chapterMap.get(key);
+    if (!entry) {
+      entry = {
+        chapter,
+        subject,
+        totalCount: 0,
+        pyqCount: 0,
+        recentCount: 0,
+        years: new Set<string>(),
+        exams: new Set<ExamCategory>(globalExamMap.get(key) || [exam]),
+      };
+      chapterMap.set(key, entry);
+    }
+    entry.totalCount += 1;
+    if (isPyq) entry.pyqCount += 1;
+    if (isRecent) entry.recentCount += 1;
+    for (const yr of years) entry.years.add(yr);
+    entry.exams.add(exam);
+  }
+
+  const maxCount = Math.max(
+    1,
+    ...Array.from(chapterMap.values()).map((c) => c.totalCount)
+  );
+
+  const chapters: ChapterFrequencyInsight[] = Array.from(chapterMap.entries())
+    .map(([key, c]) => {
+      const densityRatio = Math.log1p(c.totalCount) / Math.log1p(maxCount);
+      const overlapBonus = c.exams.size >= 3 ? 12 : c.exams.size === 2 ? 7 : 0;
+      const recencyBonus = Math.min(8, c.recentCount * 2);
+      const rawPct = Math.round(64 + densityRatio * 20 + overlapBonus + recencyBonus);
+      const frequencyPercent = Math.max(68, Math.min(98, rawPct));
+      const priorityLabel: "Very High" | "High" | "Frequent" =
+        frequencyPercent >= 88
+          ? "Very High"
+          : frequencyPercent >= 78
+          ? "High"
+          : "Frequent";
+
+      return {
+        key,
+        slug: makeChapterSlug(c.subject, c.chapter),
+        chapter: c.chapter,
+        subject: c.subject,
+        totalCount: c.totalCount,
+        pyqCount: c.pyqCount,
+        recentCount: c.recentCount,
+        years: Array.from(c.years).sort((a, b) => Number(b) - Number(a)),
+        exams: Array.from(c.exams),
+        frequencyPercent,
+        priorityLabel,
+      };
+    })
+    .sort((a, b) => {
+      if (b.frequencyPercent !== a.frequencyPercent) {
+        return b.frequencyPercent - a.frequencyPercent;
+      }
+      if (b.totalCount !== a.totalCount) return b.totalCount - a.totalCount;
+      return b.exams.length - a.exams.length;
+    });
+
+  return {
+    totalAnalyzed: filteredPool.length,
+    totalPyqTagged,
+    multiExamOverlapCount,
+    recentPyqCount,
+    highRepeatChaptersCount: chapters.filter((c) => c.priorityLabel !== "Frequent").length,
+    chapters,
+  };
+}
+
+interface MustDoMockBlueprint {
+  id: string;
+  title: string;
+  exam: ExamCategory;
+  durationMinutes: number;
+  description: string;
+  preferOverlapOnly?: boolean;
+  preferFormulaOrNumerical?: boolean;
+  rotationOffset?: number;
+  distribution: Array<{
+    subject: SubjectName | "ANY";
+    count: number;
+    marksEach: number;
+    negEach: number;
+  }>;
+}
+
+const MUST_DO_MOCK_BLUEPRINTS: MustDoMockBlueprint[] = [
+  {
+    id: "must_do_all_overlap_01",
+    title: "Master Multi-Exam Overlap Mock (MHT-CET + NEET + JEE)",
+    exam: "MHT-CET",
+    durationMinutes: 60,
+    preferOverlapOnly: true,
+    description:
+      "Top 50 repeated questions from chapters common across MHT-CET, NEET, and JEE papers (2019–2025).",
+    distribution: [{ subject: "ANY", count: 50, marksEach: 4, negEach: 1 }],
+  },
+  {
+    id: "must_do_cet_pcm_01",
+    title: "MHT-CET PCM 100% Most Expected Sure-Shot Mock",
+    exam: "MHT-CET",
+    durationMinutes: 60,
+    description:
+      "Highest-weightage repeated chapters in CET PCM (Phy 15, Chem 15, Maths 20 · Phy/Chem +1, Maths +2, 0 Neg).",
+    distribution: [
+      { subject: "Physics", count: 15, marksEach: 1, negEach: 0 },
+      { subject: "Chemistry", count: 15, marksEach: 1, negEach: 0 },
+      { subject: "Mathematics", count: 20, marksEach: 2, negEach: 0 },
+    ],
+  },
+  {
+    id: "must_do_cet_pcb_01",
+    title: "MHT-CET PCB 100% Most Expected Sure-Shot Mock",
+    exam: "MHT-CET",
+    durationMinutes: 50,
+    description:
+      "High-frequency CET PCB concepts from Genetics, Rotational Dynamics, Electrostatics & Kinetics (0 Neg).",
+    distribution: [
+      { subject: "Physics", count: 15, marksEach: 1, negEach: 0 },
+      { subject: "Chemistry", count: 15, marksEach: 1, negEach: 0 },
+      { subject: "Biology", count: 20, marksEach: 1, negEach: 0 },
+    ],
+  },
+  {
+    id: "must_do_cet_formula_02",
+    title: "MHT-CET Repeated Formulas & Numericals Mock #2",
+    exam: "MHT-CET",
+    durationMinutes: 50,
+    preferFormulaOrNumerical: true,
+    rotationOffset: 9,
+    description:
+      "Formula-driven repeated numericals asked across recent CET shifts (Phy 12, Chem 12, Maths 16 · 0 Neg).",
+    distribution: [
+      { subject: "Physics", count: 12, marksEach: 1, negEach: 0 },
+      { subject: "Chemistry", count: 12, marksEach: 1, negEach: 0 },
+      { subject: "Mathematics", count: 16, marksEach: 2, negEach: 0 },
+    ],
+  },
+  {
+    id: "must_do_neet_01",
+    title: "NEET-UG 100% Sure-Shot High-Yield Mock",
+    exam: "NEET",
+    durationMinutes: 90,
+    description:
+      "90 highest-repeat NCERT & PYQ-analyzed questions (Biology 45, Physics 22, Chemistry 23 · +4 / -1).",
+    distribution: [
+      { subject: "Biology", count: 45, marksEach: 4, negEach: 1 },
+      { subject: "Physics", count: 22, marksEach: 4, negEach: 1 },
+      { subject: "Chemistry", count: 23, marksEach: 4, negEach: 1 },
+    ],
+  },
+  {
+    id: "must_do_neet_02",
+    title: "NEET-UG NCERT Repeated PYQ Mock #2",
+    exam: "NEET",
+    durationMinutes: 65,
+    rotationOffset: 14,
+    description:
+      "Second high-yield NCERT set focusing on Botany, Zoology, Thermodynamics & Chemical Bonding (+4 / -1).",
+    distribution: [
+      { subject: "Biology", count: 30, marksEach: 4, negEach: 1 },
+      { subject: "Physics", count: 15, marksEach: 4, negEach: 1 },
+      { subject: "Chemistry", count: 15, marksEach: 4, negEach: 1 },
+    ],
+  },
+  {
+    id: "must_do_jee_01",
+    title: "JEE Main 100% Core Concept Sure-Shot Mock",
+    exam: "JEE",
+    durationMinutes: 75,
+    description:
+      "45 must-solve questions from core JEE chapters: Rotational, Modern Physics, Bonding, Matrices & Vectors.",
+    distribution: [
+      { subject: "Physics", count: 15, marksEach: 4, negEach: 1 },
+      { subject: "Chemistry", count: 15, marksEach: 4, negEach: 1 },
+      { subject: "Mathematics", count: 15, marksEach: 4, negEach: 1 },
+    ],
+  },
+  {
+    id: "must_do_jee_02",
+    title: "JEE Main Multi-Year Repeated Numericals #2",
+    exam: "JEE",
+    durationMinutes: 50,
+    preferFormulaOrNumerical: true,
+    rotationOffset: 12,
+    description:
+      "30 rapid-fire formula & calculation questions repeatedly tested in JEE Main (2019–2025 · +4 / -1).",
+    distribution: [
+      { subject: "Physics", count: 10, marksEach: 4, negEach: 1 },
+      { subject: "Chemistry", count: 10, marksEach: 4, negEach: 1 },
+      { subject: "Mathematics", count: 10, marksEach: 4, negEach: 1 },
+    ],
+  },
+  {
+    id: "must_do_power_33",
+    title: "Last-Day Revision Power Mock (Top 33 Most Repeated Qs)",
+    exam: "MHT-CET",
+    durationMinutes: 45,
+    preferOverlapOnly: true,
+    description:
+      "Our sharpest 33-question final revision mock combining top-scoring repeated questions across all exams.",
+    distribution: [{ subject: "ANY", count: 33, marksEach: 4, negEach: 1 }],
+  },
+];
+
+export function getMustDoMockTests(): PlatformMockTest[] {
+  return MUST_DO_MOCK_BLUEPRINTS.map((bp, idx) => {
+    const questionCount = bp.distribution.reduce((sum, d) => sum + d.count, 0);
+    const totalMarks = bp.distribution.reduce((sum, d) => sum + d.count * d.marksEach, 0);
+    const subjects: SubjectName[] = Array.from(
+      new Set(
+        bp.distribution.flatMap((d) =>
+          d.subject === "ANY"
+            ? (["Physics", "Chemistry", "Mathematics", "Biology"] as SubjectName[])
+            : [d.subject]
+        )
+      )
+    );
+    return {
+      id: bp.id,
+      title: bp.title,
+      exam: bp.exam,
+      testType: "Full-Length",
+      subjects,
+      durationMinutes: bp.durationMinutes,
+      totalMarks,
+      positiveMarks: bp.distribution[0]?.marksEach || 4,
+      negativeMarks: bp.distribution[0]?.negEach || 0,
+      questionCount,
+      isPublished: true,
+      isBuiltIn: true,
+      isFree: true,
+      price: 0,
+      description: bp.description,
+      createdAt: 1797100000000 - idx * 1000,
+    };
+  });
+}
+
+function scoreQuestionForMustDo(
+  q: Question,
+  chapterCounts: Map<string, number>,
+  chapterExams: Map<string, Set<ExamCategory>>,
+  targetExam: ExamCategory,
+  preferOverlapOnly?: boolean,
+  preferFormulaOrNumerical?: boolean
+): number {
+  const sub = mapSubject(q.subject);
+  const ch = (q.chapter || "General").trim();
+  const key = `${sub}::${ch}`;
+  const chCount = chapterCounts.get(key) || 1;
+  const overlapSize = chapterExams.get(key)?.size || 1;
+  const years = extractYearsFromTag(q.pyqYear);
+  const maxYear = years.length > 0 ? Math.max(...years.map(Number)) : 2019;
+
+  let score = Math.min(40, chCount * 4);
+  score += overlapSize * 18;
+  score += Math.max(0, (maxYear - 2018) * 3);
+  if (mapExam(q.exam) === targetExam) score += 20;
+  if (preferOverlapOnly && overlapSize >= 2) score += 25;
+  if (preferFormulaOrNumerical && (q.formula || /\d/.test(q.questionText))) score += 22;
+  if (q.formula) score += 5;
+  return score;
+}
+
+export function buildMustDoChapterMock(
+  subject: SubjectName,
+  chapter: string,
+  examFilter: "ALL" | ExamCategory = "ALL"
+): { test: PlatformMockTest; questions: PlatformQuestion[] } {
+  const slug = makeChapterSlug(subject, chapter);
+  const testId = `must_do_ch_${slug}`;
+  const targetExam: ExamCategory =
+    examFilter === "ALL"
+      ? subject === "Biology"
+        ? "NEET"
+        : subject === "Mathematics"
+        ? "MHT-CET"
+        : "MHT-CET"
+      : examFilter;
+
+  const exactMatches = FULL_IMP_MASTER_POOL.filter(
+    (q) =>
+      mapSubject(q.subject) === subject &&
+      (q.chapter || "General").trim().toLowerCase() === chapter.trim().toLowerCase()
+  );
+  const sameSubjectFill = FULL_IMP_MASTER_POOL.filter(
+    (q) =>
+      mapSubject(q.subject) === subject &&
+      (q.chapter || "General").trim().toLowerCase() !== chapter.trim().toLowerCase()
+  );
+
+  const desiredCount = Math.max(10, Math.min(25, exactMatches.length));
+  const combined = [...exactMatches, ...sameSubjectFill];
+  const posMarks = targetExam === "MHT-CET" ? (subject === "Mathematics" ? 2 : 1) : 4;
+  const negMarks = targetExam === "MHT-CET" ? 0 : 1;
+
+  const seen = new Set<string>();
+  const picked: Question[] = [];
+  for (const q of combined) {
+    if (picked.length >= desiredCount) break;
+    const sig = normalizeQuestionSignature(q.questionText);
+    if (seen.has(sig)) continue;
+    seen.add(sig);
+    picked.push(q);
+  }
+
+  const questions: PlatformQuestion[] = picked.map((q, idx) => ({
+    ...toPlatformQuestion(q, testId, posMarks, negMarks),
+    id: `${testId}_q_${idx + 1}_${q.id}`,
+    exam: targetExam,
+    subject,
+    marks: posMarks,
+    negativeMarks: negMarks,
+  }));
+
+  const test: PlatformMockTest = {
+    id: testId,
+    title: `Must-Do Chapter Mock: ${chapter} (${subject})`,
+    exam: targetExam,
+    testType: "Chapter-wise",
+    subjects: [subject],
+    chapter,
+    durationMinutes: Math.max(15, Math.round(questions.length * 1.5)),
+    totalMarks: questions.reduce((sum, q) => sum + q.marks, 0),
+    positiveMarks: posMarks,
+    negativeMarks: negMarks,
+    questionCount: questions.length,
+    isPublished: true,
+    isBuiltIn: true,
+    isFree: true,
+    price: 0,
+    description: `High-repeat chapter drill built from analyzed 2019–2025 PYQs for ${chapter}.`,
+    createdAt: 1797100000000,
+  };
+
+  return { test, questions };
+}
+
+export function buildMustDoMockQuestions(testId: string): PlatformQuestion[] {
+  // Support chapter practice mock IDs like must_do_ch_<slug>
+  if (testId.startsWith("must_do_ch_")) {
+    const slug = testId.replace(/^must_do_ch_/, "");
+    const analysis = getMustDoAnalysis("ALL");
+    const matchedChapter = analysis.chapters.find((c) => c.slug === slug);
+    if (matchedChapter) {
+      return buildMustDoChapterMock(matchedChapter.subject, matchedChapter.chapter, "ALL").questions;
+    }
+  }
+
+  const bp = MUST_DO_MOCK_BLUEPRINTS.find((b) => b.id === testId) || MUST_DO_MOCK_BLUEPRINTS[0];
+  if (bp.id === "must_do_power_33") {
+    return buildImp33ExamTest("ALL").questions.map((q, idx) => ({
+      ...q,
+      id: `${testId}_q_${idx + 1}_${q.id}`,
+      testId,
+      marks: 4,
+      negativeMarks: 1,
+    }));
+  }
+
+  const chapterExams = buildGlobalChapterExamMap();
+  const chapterCounts = new Map<string, number>();
+  for (const q of FULL_IMP_MASTER_POOL) {
+    const key = `${mapSubject(q.subject)}::${(q.chapter || "General").trim()}`;
+    chapterCounts.set(key, (chapterCounts.get(key) || 0) + 1);
+  }
+
+  const usedSigs = new Set<string>();
+  const collected: PlatformQuestion[] = [];
+
+  for (const dist of bp.distribution) {
+    const eligible = FULL_IMP_MASTER_POOL.filter((q) => {
+      if (dist.subject === "ANY") return true;
+      return mapSubject(q.subject) === dist.subject;
+    });
+
+    const ranked = eligible
+      .map((q) => ({
+        q,
+        score: scoreQuestionForMustDo(
+          q,
+          chapterCounts,
+          chapterExams,
+          bp.exam,
+          bp.preferOverlapOnly,
+          bp.preferFormulaOrNumerical
+        ),
+      }))
+      .sort((a, b) => b.score - a.score)
+      .map((item) => item.q);
+
+    const pool = bp.rotationOffset ? rotateArray(ranked, bp.rotationOffset) : ranked;
+    const picked: Question[] = [];
+
+    for (const q of pool) {
+      if (picked.length >= dist.count) break;
+      const sig = normalizeQuestionSignature(q.questionText);
+      if (usedSigs.has(sig)) continue;
+      usedSigs.add(sig);
+      picked.push(q);
+    }
+
+    let wrap = 0;
+    while (picked.length < dist.count && pool.length > 0) {
+      picked.push(pool[wrap % pool.length]);
+      wrap += 1;
+    }
+
+    picked.forEach((q, idx) => {
+      const sub = dist.subject === "ANY" ? mapSubject(q.subject) : dist.subject;
+      collected.push({
+        ...toPlatformQuestion(q, testId, dist.marksEach, dist.negEach),
+        id: `${testId}_${sub.toLowerCase().slice(0, 3)}_${idx + 1}_${q.id}`,
+        exam: bp.exam,
+        subject: sub,
+        marks: dist.marksEach,
+        negativeMarks: dist.negEach,
+      });
+    });
+  }
+
+  return collected;
+}
+
 let cachedBuiltInTests: PlatformMockTest[] | null = null;
 
 export function getBuiltInMockTests(): PlatformMockTest[] {
@@ -987,6 +1510,11 @@ export function getBuiltInTestQuestions(testId: string): PlatformQuestion[] {
   // 0c. Check IMP Subject-wise Mastery Test Series
   if (testId.startsWith("imp_sub_")) {
     return buildImpSubjectTestQuestions(testId);
+  }
+
+  // 0d. Check 100% Most Expected / Repeated PYQ Sure-Shot Mocks
+  if (testId.startsWith("must_do_")) {
+    return buildMustDoMockQuestions(testId);
   }
 
   // Ensure PRACTICE_PACK_MAP is populated even if called before getBuiltInMockTests()

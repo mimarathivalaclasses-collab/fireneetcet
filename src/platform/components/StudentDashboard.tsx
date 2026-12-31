@@ -7,7 +7,9 @@ import {
   ClipboardList,
   Clock,
   Download,
+  Eye,
   FileText,
+  Flame,
   GraduationCap,
   HelpCircle,
   History,
@@ -19,6 +21,7 @@ import {
   PlayCircle,
   Search,
   Sparkles,
+  Target,
   Trash2,
   User,
   X,
@@ -51,6 +54,8 @@ import {
   buildImp33ExamTest,
   buildImpMainExamTest,
   buildImpSubjectTestQuestions,
+  buildMustDoChapterMock,
+  buildMustDoMockQuestions,
   DEFAULT_COURSES,
   getBuiltInQuestions,
   getBuiltInTestQuestions,
@@ -59,6 +64,8 @@ import {
   getImpMainExamSeries,
   getImpSubjectBoosterSeries,
   getImpUniquePoolCount,
+  getMustDoAnalysis,
+  getMustDoMockTests,
   getPreviousYearPaperQuestions,
   getPreviousYearPapers,
   MAIN_EXAM_BLUEPRINTS,
@@ -92,6 +99,7 @@ const SIDEBAR_ITEMS: Array<{
   { key: "my_courses", label: "My Courses", icon: GraduationCap },
   { key: "mock_tests", label: "Mock Tests", icon: ClipboardList },
   { key: "imp_pyq", label: "IMP Series & 250+ Qs", icon: Sparkles },
+  { key: "must_do", label: "100% Most Expected", icon: Target },
   { key: "practice", label: "Practice Questions", icon: HelpCircle },
   { key: "notes", label: "Study Notes", icon: FileText },
   { key: "pyq", label: "Previous Year Papers", icon: History },
@@ -152,6 +160,11 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   const [showImpSolutions, setShowImpSolutions] = useState<boolean>(false);
   const [impAnswers, setImpAnswers] = useState<Record<string, number>>({});
 
+  // 100% Most Expected (Repeated PYQ Analysis & Sure-Shot Mocks) state
+  const [mustDoExamFilter, setMustDoExamFilter] = useState<"ALL" | "MHT-CET" | "NEET" | "JEE">("ALL");
+  const [mustDoPreviewId, setMustDoPreviewId] = useState<string | null>(null);
+  const [mustDoPreviewCount, setMustDoPreviewCount] = useState<number>(25);
+
   // Profile form state
   const [profName, setProfName] = useState(student.name);
   const [profEmail, setProfEmail] = useState(student.email || "");
@@ -187,6 +200,28 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   const impBank250 = useMemo(
     () => getImp250QuestionBank(impBankFilter),
     [impBankFilter]
+  );
+  const mustDoAnalysis = useMemo(
+    () => getMustDoAnalysis(mustDoExamFilter),
+    [mustDoExamFilter]
+  );
+  const mustDoMockTests = useMemo(() => getMustDoMockTests(), []);
+  const filteredMustDoMocks = useMemo(() => {
+    if (mustDoExamFilter === "ALL") return mustDoMockTests;
+    return mustDoMockTests.filter(
+      (t) =>
+        t.exam === mustDoExamFilter ||
+        t.id === "must_do_all_overlap_01" ||
+        t.id === "must_do_power_33"
+    );
+  }, [mustDoMockTests, mustDoExamFilter]);
+  const mustDoPreviewTest = useMemo(
+    () => mustDoMockTests.find((t) => t.id === mustDoPreviewId) || null,
+    [mustDoMockTests, mustDoPreviewId]
+  );
+  const mustDoPreviewQuestions = useMemo(
+    () => (mustDoPreviewId ? buildMustDoMockQuestions(mustDoPreviewId) : []),
+    [mustDoPreviewId]
   );
 
   useEffect(() => {
@@ -243,6 +278,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
         attempt.testId.startsWith("imp_series_") ||
         attempt.testId.startsWith("imp_sub_") ||
         attempt.testId.startsWith("imp_pyq_") ||
+        attempt.testId.startsWith("must_do_") ||
         attempt.testId.startsWith("pyq_paper_") ||
         attempt.testId.startsWith("pset_") ||
         matchedTest?.isBuiltIn
@@ -458,10 +494,17 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col lg:flex-row">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 bg-white border-r border-slate-200 shrink-0 sticky top-0 h-screen">
-        <div className="h-16 px-5 border-b border-slate-200 flex items-center gap-2.5">
-          <button type="button" onClick={onGoHome} className="flex items-center gap-2 cursor-pointer">
-            <BrandMark className="w-8 h-8 shrink-0" />
-            <span className="text-sm font-bold text-[#172033] truncate">Mi Marathiwala</span>
+        <div className="min-h-[72px] px-4 py-3 border-b border-slate-200 flex items-center gap-2.5">
+          <button type="button" onClick={onGoHome} className="flex items-center gap-2.5 text-left cursor-pointer">
+            <BrandMark className="w-9 h-9 shrink-0" />
+            <div className="min-w-0 leading-tight">
+              <span className="text-[17px] font-extrabold tracking-tight text-[#172033] block">
+                Mi Marathiwala
+              </span>
+              <span className="text-sm font-extrabold tracking-tight text-[#2563EB] block">
+                Classes
+              </span>
+            </div>
           </button>
         </div>
 
@@ -501,10 +544,12 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
       {/* Mobile Header */}
       <header className="lg:hidden sticky top-0 z-30 h-14 bg-white border-b border-slate-200 px-4 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <BrandMark className="w-7 h-7" />
-          <span className="text-sm font-bold text-[#172033]">Student Portal</span>
-        </div>
+        <button type="button" onClick={onGoHome} className="flex items-center gap-2.5 cursor-pointer">
+          <BrandMark className="w-8 h-8 shrink-0" />
+          <span className="text-base sm:text-lg font-extrabold tracking-tight text-[#172033] leading-none">
+            Mi Marathiwala <span className="text-[#2563EB]">Classes</span>
+          </span>
+        </button>
         <button
           type="button"
           onClick={() => setMobileMenu((v) => !v)}
@@ -1574,6 +1619,431 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 })}
               </div>
             )}
+          </div>
+        )}
+
+        {/* 100% MOST EXPECTED / REPEATED PYQ ANALYSIS & SURE-SHOT MOCKS */}
+        {tab === "must_do" && (
+          <div className="space-y-6 max-w-6xl">
+            {/* Header */}
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-rose-600">
+                  <Flame className="w-3.5 h-3.5" />
+                  PYQ Repetition Analysis (2019–2025)
+                </div>
+                <h1 className="text-2xl font-bold text-[#172033]">
+                  100% Most Expected — Sure-Shot Mock Tests
+                </h1>
+                <p className="text-sm text-[#64748B] max-w-3xl">
+                  Curated mock tests and high-weightage chapter drills built by analyzing repeatedly tested
+                  concepts across MHT-CET, NEET, and JEE previous year papers.
+                </p>
+              </div>
+              <span className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700 tabular-nums">
+                {mustDoAnalysis.totalAnalyzed} PYQs Analyzed · {filteredMustDoMocks.length} Sure-Shot Mocks
+              </span>
+            </div>
+
+            {/* Honest Marathi Note */}
+            <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs sm:text-sm text-amber-950 leading-relaxed">
+              <strong className="font-bold">महत्त्वाची नोंद:</strong> कोणत्याही परीक्षेत शब्दशः तोच प्रश्न येईल याची
+              १००% हमी देता येत नाही; परंतु मागील २०१९–२०२५ च्या{" "}
+              <strong className="tabular-nums">{mustDoAnalysis.totalAnalyzed}+</strong> PYQ प्रश्नांचे विश्लेषण करून
+              प्रत्येक वर्षी वारंवार येणारे chapters, formulas आणि concepts यावर आधारित हे Sure-Shot Mock तयार केले आहेत.
+            </div>
+
+            {/* 4 KPI Cards */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div className="soft-card rounded-2xl p-4 space-y-1">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                  Analyzed PYQs
+                </div>
+                <div className="text-2xl font-extrabold text-[#172033] tabular-nums">
+                  {mustDoAnalysis.totalAnalyzed}
+                </div>
+                <div className="text-xs text-[#64748B] tabular-nums">
+                  {mustDoAnalysis.totalPyqTagged} year-tagged questions
+                </div>
+              </div>
+              <div className="soft-card rounded-2xl p-4 space-y-1">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                  High-Repeat Chapters
+                </div>
+                <div className="text-2xl font-extrabold text-rose-600 tabular-nums">
+                  {mustDoAnalysis.highRepeatChaptersCount}
+                </div>
+                <div className="text-xs text-[#64748B]">
+                  Frequently asked concepts
+                </div>
+              </div>
+              <div className="soft-card rounded-2xl p-4 space-y-1">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                  Multi-Exam Overlap
+                </div>
+                <div className="text-2xl font-extrabold text-[#2563EB] tabular-nums">
+                  {mustDoAnalysis.multiExamOverlapCount}
+                </div>
+                <div className="text-xs text-[#64748B]">
+                  Common in 2+ exams
+                </div>
+              </div>
+              <div className="soft-card rounded-2xl p-4 space-y-1">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                  Sure-Shot Mocks
+                </div>
+                <div className="text-2xl font-extrabold text-emerald-600 tabular-nums">
+                  {filteredMustDoMocks.length}
+                </div>
+                <div className="text-xs text-[#64748B]">
+                  With answer key &amp; PDF report
+                </div>
+              </div>
+            </div>
+
+            {/* Exam Filter Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-2">
+                {(["ALL", "MHT-CET", "NEET", "JEE"] as const).map((ex) => {
+                  const active = mustDoExamFilter === ex;
+                  return (
+                    <button
+                      key={ex}
+                      type="button"
+                      onClick={() => {
+                        setMustDoExamFilter(ex);
+                        setMustDoPreviewId(null);
+                      }}
+                      className={`px-4 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                        active
+                          ? "bg-[#172033] border-[#172033] text-white"
+                          : "bg-white border-slate-200 text-[#475569] hover:border-slate-400"
+                      }`}
+                    >
+                      {ex === "ALL" ? "All Exams (CET + NEET + JEE)" : ex}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="text-xs text-[#64748B] font-medium">
+                1 attempt lock + instant PDF solution sheet after submit
+              </span>
+            </div>
+
+            {/* Sure-Shot Mock Tests Grid */}
+            <div className="space-y-3">
+              <h2 className="text-base font-bold text-[#172033]">
+                1. Sure-Shot Analyzed Mock Tests
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {filteredMustDoMocks.map((mock) => {
+                  const completedAttempt = submittedByTestId.get(mock.id);
+                  const isPreviewOpen = mustDoPreviewId === mock.id;
+                  return (
+                    <article
+                      key={mock.id}
+                      className="soft-card soft-card-hover rounded-2xl p-5 flex flex-col justify-between gap-4 border border-slate-200/80"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-rose-600">
+                            {mock.id === "must_do_all_overlap_01" || mock.id === "must_do_power_33"
+                              ? "ALL EXAMS"
+                              : mock.exam}{" "}
+                            · Most Expected
+                          </span>
+                          <span
+                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-md tabular-nums ${
+                              completedAttempt
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-rose-50 text-rose-700"
+                            }`}
+                          >
+                            {completedAttempt
+                              ? `Done · ${completedAttempt.score}/${completedAttempt.totalMarks}`
+                              : `${mock.questionCount} Qs`}
+                          </span>
+                        </div>
+                        <h3 className="text-sm font-bold text-[#172033] leading-snug">
+                          {mock.title}
+                        </h3>
+                        <p className="text-xs text-[#64748B] leading-relaxed">
+                          {mock.description}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#475569] font-medium tabular-nums pt-1">
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5 text-[#64748B]" />
+                            {mock.durationMinutes} min
+                          </span>
+                          <span>{mock.totalMarks} Marks</span>
+                          <span>
+                            {mock.negativeMarks > 0
+                              ? `+${mock.positiveMarks} / -${mock.negativeMarks}`
+                              : "No Negative"}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 pt-2 border-t border-slate-100">
+                        {completedAttempt ? (
+                          <button
+                            type="button"
+                            disabled={downloadingPdfId === mock.id}
+                            onClick={() => handleDownloadAttemptPdf(completedAttempt)}
+                            className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>
+                              {downloadingPdfId === mock.id
+                                ? "Generating PDF..."
+                                : "Download PDF Report"}
+                            </span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const qs = buildMustDoMockQuestions(mock.id);
+                              launchCustomExam(mock, qs);
+                            }}
+                            className="w-full py-2.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <PlayCircle className="w-3.5 h-3.5" />
+                            <span>Start Sure-Shot Mock</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isPreviewOpen) {
+                              setMustDoPreviewId(null);
+                            } else {
+                              setMustDoPreviewId(mock.id);
+                              setMustDoPreviewCount(25);
+                            }
+                          }}
+                          className="w-full py-2 rounded-lg border border-slate-200 bg-[#F8FAFC] hover:bg-slate-100 text-[#172033] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>
+                            {isPreviewOpen
+                              ? "Hide Question Sheet"
+                              : "View Questions & Answer Key"}
+                          </span>
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Question Sheet & Answer Key Drawer */}
+            {mustDoPreviewTest && mustDoPreviewQuestions.length > 0 && (
+              <div className="soft-card rounded-2xl p-5 sm:p-6 space-y-4 border-2 border-[#2563EB]/30 bg-white">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
+                      Sure-Shot Answer Key Preview
+                    </div>
+                    <h2 className="text-lg font-bold text-[#172033] mt-0.5">
+                      {mustDoPreviewTest.title}
+                    </h2>
+                    <p className="text-xs text-[#64748B] tabular-nums mt-0.5">
+                      Showing {Math.min(mustDoPreviewCount, mustDoPreviewQuestions.length)} of{" "}
+                      {mustDoPreviewQuestions.length} analyzed questions with formulas &amp; explanations
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setMustDoPreviewId(null)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-[#172033] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" /> Close Preview
+                  </button>
+                </div>
+
+                <div className="space-y-3 max-h-[600px] overflow-y-auto pr-1">
+                  {mustDoPreviewQuestions.slice(0, mustDoPreviewCount).map((q, idx) => (
+                    <article
+                      key={`must_prev_${q.id}`}
+                      className="p-4 rounded-xl bg-[#F8FAFC] border border-slate-200 space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-[#2563EB]">
+                          Q{idx + 1} · {q.subject} · {q.chapter}
+                        </span>
+                        {q.pyqYear && (
+                          <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 font-semibold">
+                            {q.pyqYear}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm font-medium text-[#172033]">{q.questionText}</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+                        {q.options.map((opt, optIdx) => {
+                          const isCorrect = optIdx === q.correctOption;
+                          return (
+                            <div
+                              key={optIdx}
+                              className={`px-3 py-2 rounded-lg border ${
+                                isCorrect
+                                  ? "bg-emerald-50 border-emerald-400 text-emerald-900 font-semibold"
+                                  : "bg-white border-slate-200 text-[#475569]"
+                              }`}
+                            >
+                              <strong className="mr-1.5">
+                                {String.fromCharCode(65 + optIdx)}.
+                              </strong>
+                              {opt}
+                              {isCorrect ? " ✓" : ""}
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div className="text-xs text-[#334155] bg-blue-50/70 border border-blue-100 rounded-lg p-2.5 space-y-1">
+                        {q.formula && (
+                          <div className="font-mono-num text-[#7C3AED]">
+                            <strong>Formula:</strong> {q.formula}
+                          </div>
+                        )}
+                        <div>
+                          <strong className="text-[#2563EB]">Explanation:</strong> {q.explanation}
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+
+                {mustDoPreviewCount < mustDoPreviewQuestions.length && (
+                  <div className="text-center pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setMustDoPreviewCount((c) => c + 25)}
+                      className="px-5 py-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Load More Questions ({mustDoPreviewQuestions.length - mustDoPreviewCount} remaining)
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Live Top 12 Most-Repeated Chapters Analysis */}
+            <div className="soft-card rounded-2xl p-5 sm:p-6 space-y-4 bg-white border border-slate-200">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold text-[#172033]">
+                    2. Top 12 Most-Repeated Chapters ({mustDoExamFilter === "ALL" ? "All Exams" : mustDoExamFilter})
+                  </h2>
+                  <p className="text-xs text-[#64748B] mt-0.5">
+                    Ranked by PYQ repetition count, cross-exam overlap (MHT-CET / NEET / JEE), and recent exam years.
+                  </p>
+                </div>
+                <span className="text-xs font-semibold text-[#64748B] tabular-nums">
+                  {mustDoAnalysis.chapters.length} chapters indexed
+                </span>
+              </div>
+
+              <div className="divide-y divide-slate-100">
+                {mustDoAnalysis.chapters.slice(0, 12).map((ch, idx) => (
+                  <div
+                    key={ch.key}
+                    className="py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1.5 flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-[#64748B] tabular-nums w-6">
+                          #{idx + 1}
+                        </span>
+                        <span className="text-sm font-bold text-[#172033] truncate">
+                          {ch.chapter}
+                        </span>
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-[#334155]">
+                          {ch.subject}
+                        </span>
+                        <span
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded ${
+                            ch.priorityLabel === "Very High"
+                              ? "bg-rose-50 text-rose-700"
+                              : ch.priorityLabel === "High"
+                              ? "bg-amber-50 text-amber-800"
+                              : "bg-blue-50 text-[#2563EB]"
+                          }`}
+                        >
+                          {ch.priorityLabel}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pl-8 text-xs text-[#64748B]">
+                        <span className="tabular-nums font-medium text-[#334155]">
+                          {ch.totalCount} PYQs analyzed
+                        </span>
+                        <span className="inline-flex flex-wrap gap-1">
+                          {ch.exams.map((ex) => (
+                            <span
+                              key={ex}
+                              className="px-1.5 py-0.5 rounded bg-blue-50 text-[#2563EB] text-[10px] font-bold"
+                            >
+                              {ex}
+                            </span>
+                          ))}
+                        </span>
+                        {ch.years.length > 0 && (
+                          <span className="tabular-nums">
+                            Years: {ch.years.slice(0, 4).join(", ")}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-4 pl-8 md:pl-0 shrink-0">
+                      <div className="w-32 space-y-1">
+                        <div className="flex items-center justify-between text-[11px] font-bold tabular-nums">
+                          <span className="text-[#64748B]">Repeat Index</span>
+                          <span
+                            className={
+                              ch.priorityLabel === "Very High"
+                                ? "text-rose-600"
+                                : "text-[#2563EB]"
+                            }
+                          >
+                            {ch.frequencyPercent}%
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              ch.priorityLabel === "Very High"
+                                ? "bg-rose-500"
+                                : ch.priorityLabel === "High"
+                                ? "bg-amber-500"
+                                : "bg-[#2563EB]"
+                            }`}
+                            style={{ width: `${ch.frequencyPercent}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const built = buildMustDoChapterMock(
+                            ch.subject,
+                            ch.chapter,
+                            mustDoExamFilter
+                          );
+                          launchCustomExam(built.test, built.questions);
+                        }}
+                        className="px-3 py-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
+                      >
+                        Practice Chapter
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         )}
 

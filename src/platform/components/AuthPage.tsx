@@ -290,10 +290,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         </button>
 
         <div className="soft-card rounded-2xl p-6 sm:p-8 space-y-6">
-          <div className="flex items-center gap-3">
-            <BrandMark className="w-10 h-10 shrink-0" />
-            <div>
-              <h1 className="text-xl font-bold text-[#172033]">
+          <div className="flex items-center gap-3.5">
+            <BrandMark className="w-11 h-11 shrink-0" />
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#172033] leading-tight">
+                Mi Marathiwala <span className="text-[#2563EB]">Classes</span>
+              </h1>
+              <p className="text-xs sm:text-sm font-semibold text-[#64748B] mt-0.5">
                 {mode === "admin_login"
                   ? "Admin Sign In"
                   : subMode === "forgot"
@@ -301,8 +304,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   : mode === "register"
                   ? "Create Student Account"
                   : "Student Login"}
-              </h1>
-              <p className="text-xs text-[#64748B]">Mi Marathiwala Classes</p>
+              </p>
             </div>
           </div>
 

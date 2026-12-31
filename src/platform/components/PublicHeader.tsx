@@ -34,21 +34,21 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-[72px] flex items-center justify-between gap-4 lg:gap-6">
         {/* Brand */}
         <button
           type="button"
           onClick={() => handleNav("home")}
-          className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] rounded-lg"
+          className="flex items-center gap-2.5 sm:gap-3 text-left whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] rounded-lg"
         >
-          <BrandMark className="w-8 h-8 shrink-0" />
-          <span className="text-[15px] sm:text-base font-bold tracking-tight text-[#172033]">
-            Mi Marathiwala Classes
+          <BrandMark className="w-9 h-9 sm:w-10 sm:h-10 shrink-0" />
+          <span className="text-lg sm:text-xl lg:text-[23px] font-extrabold tracking-tight text-[#172033] leading-none">
+            Mi Marathiwala <span className="text-[#2563EB]">Classes</span>
           </span>
         </button>
 
         {/* Desktop Nav */}
-        <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-6">
+        <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-5">
           {NAV_ITEMS.map((item) => {
             const isActive = activeView === item.view;
             return (
