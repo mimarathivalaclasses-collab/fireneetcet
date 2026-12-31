@@ -147,18 +147,18 @@ export const PendingApprovalPaywall: React.FC<PendingApprovalPaywallProps> = ({
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
       {/* Top Header */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-[74px] flex items-center justify-between gap-4">
           <button
             type="button"
             onClick={onGoHome}
             className="flex items-center gap-3 cursor-pointer text-left"
           >
-            <BrandMark className="w-9 h-9 sm:w-10 sm:h-10 shrink-0" />
+            <BrandMark className="w-10 h-10 sm:w-11 sm:h-11 shrink-0" />
             <div className="min-w-0">
-              <span className="text-lg sm:text-2xl font-extrabold tracking-tight text-[#172033] block leading-tight">
+              <span className="text-xl sm:text-3xl font-black tracking-tight text-[#172033] block leading-tight">
                 Mi Marathiwala <span className="text-[#2563EB]">Classes</span>
               </span>
-              <span className="text-[11px] font-medium text-[#64748B] block">विद्यार्थी पोर्टल</span>
+              <span className="text-xs font-semibold text-[#64748B] block">विद्यार्थी पोर्टल</span>
             </div>
           </button>
 

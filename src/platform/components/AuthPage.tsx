@@ -291,9 +291,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
         <div className="soft-card rounded-2xl p-6 sm:p-8 space-y-6">
           <div className="flex items-center gap-3.5">
-            <BrandMark className="w-11 h-11 shrink-0" />
+            <BrandMark className="w-12 h-12 shrink-0" />
             <div className="min-w-0">
-              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#172033] leading-tight">
+              <h1 className="text-2xl sm:text-[28px] font-black tracking-tight text-[#172033] leading-tight">
                 Mi Marathiwala <span className="text-[#2563EB]">Classes</span>
               </h1>
               <p className="text-xs sm:text-sm font-semibold text-[#64748B] mt-0.5">

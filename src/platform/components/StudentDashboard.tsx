@@ -494,14 +494,14 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col lg:flex-row">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 bg-white border-r border-slate-200 shrink-0 sticky top-0 h-screen">
-        <div className="min-h-[72px] px-4 py-3 border-b border-slate-200 flex items-center gap-2.5">
-          <button type="button" onClick={onGoHome} className="flex items-center gap-2.5 text-left cursor-pointer">
-            <BrandMark className="w-9 h-9 shrink-0" />
-            <div className="min-w-0 leading-tight">
-              <span className="text-[17px] font-extrabold tracking-tight text-[#172033] block">
+        <div className="min-h-[78px] px-4 py-3.5 border-b border-slate-200 flex items-center gap-2.5">
+          <button type="button" onClick={onGoHome} className="flex items-center gap-3 text-left cursor-pointer">
+            <BrandMark className="w-10 h-10 shrink-0" />
+            <div className="min-w-0 leading-[1.08]">
+              <span className="text-[20px] font-black tracking-tight text-[#172033] block">
                 Mi Marathiwala
               </span>
-              <span className="text-sm font-extrabold tracking-tight text-[#2563EB] block">
+              <span className="text-[17px] font-black tracking-tight text-[#2563EB] block">
                 Classes
               </span>
             </div>
@@ -543,10 +543,10 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
       </aside>
 
       {/* Mobile Header */}
-      <header className="lg:hidden sticky top-0 z-30 h-14 bg-white border-b border-slate-200 px-4 flex items-center justify-between">
+      <header className="lg:hidden sticky top-0 z-30 h-16 bg-white border-b border-slate-200 px-4 flex items-center justify-between">
         <button type="button" onClick={onGoHome} className="flex items-center gap-2.5 cursor-pointer">
-          <BrandMark className="w-8 h-8 shrink-0" />
-          <span className="text-base sm:text-lg font-extrabold tracking-tight text-[#172033] leading-none">
+          <BrandMark className="w-9 h-9 shrink-0" />
+          <span className="text-lg sm:text-xl font-black tracking-tight text-[#172033] leading-none">
             Mi Marathiwala <span className="text-[#2563EB]">Classes</span>
           </span>
         </button>
