@@ -604,7 +604,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
         {/* OVERVIEW */}
         {tab === "overview" && (
-          <div className="space-y-6 max-w-6xl">
+          <div className="space-y-6 w-full">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h1 className="text-2xl font-bold text-[#172033]">
@@ -808,7 +808,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
         {/* MY COURSES */}
         {tab === "my_courses" && (
-          <div className="space-y-6 max-w-6xl">
+          <div className="space-y-6 w-full">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h1 className="text-2xl font-bold text-[#172033]">My Courses &amp; Batches</h1>
@@ -922,7 +922,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
         {/* MOCK TESTS (With CET | NEET | JEE Options at Top) */}
         {tab === "mock_tests" && (
-          <div className="space-y-6 max-w-6xl">
+          <div className="space-y-6 w-full">
             <div>
               <h1 className="text-2xl font-bold text-[#172033]">Mock Tests</h1>
               <p className="text-sm text-[#64748B] mt-0.5">
@@ -1083,7 +1083,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
         {/* EXTRA TAB: IMP MAIN-EXAM SERIES (21 PAPERS), SUBJECT BOOSTERS (40), 250+ BANK & IMP 33 PYQs */}
         {tab === "imp_pyq" && (
-          <div className="space-y-8 max-w-6xl">
+          <div className="space-y-8 w-full">
             {/* Header */}
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
@@ -1624,7 +1624,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
         {/* 100% MOST EXPECTED / REPEATED PYQ ANALYSIS & SURE-SHOT MOCKS */}
         {tab === "must_do" && (
-          <div className="space-y-6 max-w-6xl">
+          <div className="space-y-6 w-full">
             {/* Header */}
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-1">
@@ -2049,7 +2049,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
         {/* PRACTICE QUESTIONS */}
         {tab === "practice" && (
-          <div className="space-y-5 max-w-4xl">
+          <div className="space-y-5 w-full">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h1 className="text-2xl font-bold text-[#172033]">Practice Questions</h1>
@@ -2145,7 +2145,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
             return true;
           });
           return (
-            <div className="space-y-6 max-w-6xl">
+            <div className="space-y-6 w-full">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <h1 className="text-2xl font-bold text-[#172033]">
@@ -2412,7 +2412,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
         {/* RESULTS & ANALYTICS */}
         {tab === "results" && (
-          <div className="space-y-6 max-w-5xl">
+          <div className="space-y-6 w-full">
             <div>
               <h1 className="text-2xl font-bold text-[#172033]">Results &amp; Analytics</h1>
               <p className="text-sm text-[#64748B]">Your submitted mock test attempts and scores.</p>
@@ -2479,7 +2479,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
         {/* BOOKMARKS */}
         {tab === "bookmarks" && (
-          <div className="space-y-5 max-w-4xl">
+          <div className="space-y-5 w-full max-w-3xl">
             <h1 className="text-2xl font-bold text-[#172033]">Saved Bookmarks</h1>
             {bookmarks.length === 0 ? (
               <div className="soft-card rounded-2xl p-10 text-center space-y-2">
@@ -2653,34 +2653,43 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
         )}
       </main>
 
-      {/* Mobile Bottom Navigation */}
+      {/* Mobile App-Style Bottom Navigation */}
       <nav
         aria-label="Student mobile navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 grid grid-cols-5 h-16 safe-area-bottom"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-5 h-16 safe-area-bottom shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
       >
         {[
           { key: "overview" as StudentTab, label: "Home", icon: LayoutDashboard },
           { key: "mock_tests" as StudentTab, label: "Tests", icon: ClipboardList },
+          { key: "must_do" as StudentTab, label: "Expected", icon: Target },
           { key: "notes" as StudentTab, label: "Notes", icon: FileText },
-          { key: "results" as StudentTab, label: "Results", icon: LineChartIcon },
-          { key: "profile" as StudentTab, label: "Profile", icon: User },
         ].map((item) => {
           const Icon = item.icon;
-          const active = tab === item.key;
+          const active = tab === item.key && !mobileMenu;
           return (
             <button
               key={item.key}
               type="button"
               onClick={() => selectTab(item.key)}
-              className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium cursor-pointer ${
+              className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold cursor-pointer ${
                 active ? "text-[#2563EB]" : "text-[#64748B]"
               }`}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-5 h-5" />
               <span>{item.label}</span>
             </button>
           );
         })}
+        <button
+          type="button"
+          onClick={() => setMobileMenu((v) => !v)}
+          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold cursor-pointer ${
+            mobileMenu ? "text-[#2563EB]" : "text-[#64748B]"
+          }`}
+        >
+          {mobileMenu ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          <span>Menu</span>
+        </button>
       </nav>
     </div>
   );

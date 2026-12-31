@@ -632,7 +632,7 @@ export function App() {
             )}
 
             {effectiveView === "courses" && (
-              <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+              <main className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 py-8 sm:py-10 pb-24 lg:pb-12 space-y-8">
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wider text-[#2563EB]">
@@ -722,7 +722,7 @@ export function App() {
             )}
 
             {effectiveView === "mock_tests" && (
-              <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
+              <main className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 py-8 sm:py-10 pb-24 lg:pb-12 space-y-6">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-[#2563EB]">
                     Mock Test Series
@@ -856,7 +856,7 @@ export function App() {
             )}
 
             {effectiveView === "notes" && (
-              <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
+              <main className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 py-8 sm:py-10 pb-24 lg:pb-12 space-y-6">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-[#2563EB]">
                     Notes Library
@@ -876,7 +876,7 @@ export function App() {
             )}
 
             {effectiveView === "results" && (
-              <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+              <main className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 py-8 sm:py-10 pb-24 lg:pb-12 space-y-8">
                 <div className="space-y-2">
                   <p className="text-xs font-semibold uppercase tracking-wider text-[#2563EB]">
                     Student Results & Toppers

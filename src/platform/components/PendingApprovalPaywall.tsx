@@ -147,7 +147,7 @@ export const PendingApprovalPaywall: React.FC<PendingApprovalPaywallProps> = ({
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
       {/* Top Header */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-[74px] flex items-center justify-between gap-4">
+        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-[74px] flex items-center justify-between gap-4">
           <button
             type="button"
             onClick={onGoHome}

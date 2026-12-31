@@ -209,7 +209,7 @@ export const NotesLibrary: React.FC<NotesLibraryProps> = ({
   };
 
   return (
-    <div className={compact ? "space-y-6" : "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6"}>
+    <div className={compact ? "space-y-6 w-full" : "w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 py-8 sm:py-10 pb-24 lg:pb-12 space-y-6"}>
       {!compact && (
         <div className="space-y-1.5">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#172033]">

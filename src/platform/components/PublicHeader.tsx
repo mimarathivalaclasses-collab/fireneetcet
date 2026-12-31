@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Lock, Menu, X } from "lucide-react";
+import { BookOpen, ClipboardList, GraduationCap, Home, Lock, Menu, User, X } from "lucide-react";
 import { BrandMark } from "./BrandMark";
 import { PlatformStudent, TopView } from "../types";
 
@@ -33,22 +33,23 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-[76px] flex items-center justify-between gap-3 lg:gap-5">
+    <>
+    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 w-full">
+      <div className="w-full max-w-[1680px] mx-auto px-3 sm:px-6 lg:px-8 xl:px-12 h-[64px] lg:h-[76px] flex items-center justify-between gap-2 lg:gap-5">
         {/* Brand */}
         <button
           type="button"
           onClick={() => handleNav("home")}
-          className="flex items-center gap-2.5 sm:gap-3 text-left whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] rounded-lg"
+          className="flex items-center gap-2 sm:gap-3 text-left whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] rounded-lg min-w-0"
         >
-          <BrandMark className="w-10 h-10 sm:w-11 sm:h-11 shrink-0" />
-          <span className="text-xl sm:text-2xl lg:text-[27px] font-black tracking-tight text-[#172033] leading-none">
+          <BrandMark className="w-9 h-9 sm:w-10 sm:h-10 lg:w-11 lg:h-11 shrink-0" />
+          <span className="text-[19px] sm:text-2xl lg:text-[23px] xl:text-[28px] font-black tracking-tight text-[#172033] leading-none truncate">
             Mi Marathiwala <span className="text-[#2563EB]">Classes</span>
           </span>
         </button>
 
         {/* Desktop Nav */}
-        <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-4">
+        <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-3.5 xl:gap-6">
           {NAV_ITEMS.map((item) => {
             const isActive = activeView === item.view;
             return (
@@ -181,5 +182,40 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
         </div>
       )}
     </header>
+
+    {/* Mobile App-Style Bottom Navigation */}
+    <nav
+      aria-label="Mobile quick navigation"
+      className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-5 h-16 safe-area-bottom shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
+    >
+      {[
+        { label: "Home", view: "home" as TopView, icon: Home },
+        { label: "Courses", view: "courses" as TopView, icon: GraduationCap },
+        { label: "Mocks", view: "mock_tests" as TopView, icon: ClipboardList },
+        { label: "Notes", view: "notes" as TopView, icon: BookOpen },
+        {
+          label: student ? "Dashboard" : "Login",
+          view: (student ? "student_dashboard" : "login") as TopView,
+          icon: User,
+        },
+      ].map((item) => {
+        const Icon = item.icon;
+        const isActive = activeView === item.view;
+        return (
+          <button
+            key={item.label}
+            type="button"
+            onClick={() => handleNav(item.view)}
+            className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
+              isActive ? "text-[#2563EB]" : "text-[#64748B]"
+            }`}
+          >
+            <Icon className="w-5 h-5" />
+            <span>{item.label}</span>
+          </button>
+        );
+      })}
+    </nav>
+    </>
   );
 };

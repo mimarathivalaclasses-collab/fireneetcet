@@ -645,7 +645,7 @@ export const MockTestEngine: React.FC<MockTestEngineProps> = ({
       </header>
 
       {/* Main Split Workspace */}
-      <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="w-full max-w-[1680px] mx-auto px-3 sm:px-6 lg:px-10 py-4 sm:py-6 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6">
         {/* Question Area */}
         <section className="lg:col-span-8 flex flex-col gap-5">
           <div className="soft-card rounded-2xl p-5 sm:p-8 flex-1 flex flex-col justify-between gap-6">

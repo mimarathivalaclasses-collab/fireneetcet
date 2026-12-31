@@ -114,10 +114,10 @@ export const HomePage: React.FC<HomePageProps> = ({
   const uniqueQuestionCount = getImpUniquePoolCount();
 
   return (
-    <div className="bg-[#F8FAFC] text-[#172033]">
+    <div className="bg-[#F8FAFC] text-[#172033] pb-20 lg:pb-0 w-full">
       {/* Hero Section */}
       <section className="bg-white border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-14">
+        <div className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 py-10 lg:py-14">
           {/* Full-Width Commanding Brand Heading */}
           <div className="mb-8 lg:mb-10 pb-6 border-b border-slate-100 text-center lg:text-left">
             <p className="text-xs sm:text-sm font-bold tracking-[0.14em] text-[#2563EB] uppercase mb-2">
@@ -245,7 +245,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* Exam Categories */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+      <section className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 py-14">
         <div className="max-w-2xl mb-8">
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#172033]">
             Exam Categories
@@ -283,7 +283,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* Real Main-Exam Pattern IMP Series & 250+ Bank Available Inside Portal */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-14">
+      <section className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 pb-14">
         <div className="soft-card rounded-2xl p-6 sm:p-8 border border-violet-200 bg-gradient-to-br from-white via-indigo-50/40 to-blue-50/40 space-y-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="space-y-1.5 max-w-2xl">
@@ -333,7 +333,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       {/* Popular Courses */}
       <section className="bg-white border-y border-slate-200 py-14">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12">
           <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
             <div className="max-w-xl">
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#172033]">
@@ -402,7 +402,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* Featured Mock Tests (Strictly 2 Free Demos, Rest Locked Behind Login + ₹29) */}
-      <section id="featured-mock-tests" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+      <section id="featured-mock-tests" className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 py-14">
         <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
           <div className="max-w-2xl">
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#172033]">
@@ -516,7 +516,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       {/* Latest Notes */}
       <section className="bg-white border-y border-slate-200 py-14">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12">
           <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
             <div className="max-w-xl">
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#172033]">
@@ -564,7 +564,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* Why Choose Us */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+      <section className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 py-14">
         <div className="max-w-2xl mb-8">
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#172033]">
             Why Choose Mi Marathiwala Classes?
@@ -616,7 +616,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       {/* Live Leaderboard (Only Real Submitted Test Attempts — No Fake Testimonials) */}
       <section className="bg-white border-y border-slate-200 py-14">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+        <div className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 space-y-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="max-w-xl">
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#172033]">
@@ -694,7 +694,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* FAQ */}
-      <section className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-10 py-10 sm:py-14">
         <div className="text-center mb-8">
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#172033]">
             Frequently Asked Questions
@@ -734,7 +734,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       {/* Footer */}
       <footer className="bg-white border-t border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+        <div className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 py-10 space-y-8">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 text-sm">
             <div className="space-y-2.5">
               <div className="text-xl sm:text-2xl font-black tracking-tight text-[#172033] flex items-center gap-2 leading-tight">
