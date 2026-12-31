@@ -50,12 +50,14 @@ import { loadLocalSubmittedAttempts, platformApi, setStudentSession } from "../a
 import {
   buildImp33ExamTest,
   buildImpMainExamTest,
+  buildImpSubjectTestQuestions,
   DEFAULT_COURSES,
   getBuiltInQuestions,
   getBuiltInTestQuestions,
   getImp250QuestionBank,
   getImp33Questions,
   getImpMainExamSeries,
+  getImpSubjectBoosterSeries,
   getImpUniquePoolCount,
   getPreviousYearPaperQuestions,
   getPreviousYearPapers,
@@ -129,10 +131,14 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
   // Previous Year Papers exam & preview state
   const [pyqExamFilter, setPyqExamFilter] = useState<"All" | "MHT-CET" | "NEET" | "JEE">("All");
+  const [pyqStreamFilter, setPyqStreamFilter] = useState<"All" | "PCM" | "PCB">("All");
+  const [pyqYearFilter, setPyqYearFilter] = useState<string>("All");
   const [previewPaperId, setPreviewPaperId] = useState<string | null>(null);
+  const [previewVisibleCount, setPreviewVisibleCount] = useState<number>(25);
 
-  // IMP Main-Exam Blueprints, 11-Paper Series & 250+ Bank state
+  // IMP Main-Exam Blueprints, 21-Paper Series, Subject Boosters & 250+ Bank state
   const [impBlueprintId, setImpBlueprintId] = useState<MainExamBlueprintId>("NEET_720");
+  const [impSubjectFilter, setImpSubjectFilter] = useState<SubjectName>("Physics");
   const [impBankFilter, setImpBankFilter] = useState<"ALL" | "MHT-CET" | "NEET" | "JEE">("ALL");
   const [showImpBank, setShowImpBank] = useState<boolean>(false);
   const [impBankVisibleCount, setImpBankVisibleCount] = useState<number>(25);
@@ -171,8 +177,12 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
     [impBlueprintId]
   );
   const impSeriesPapers = useMemo(
-    () => getImpMainExamSeries(impBlueprintId),
+    () => getImpMainExamSeries(impBlueprintId, 21),
     [impBlueprintId]
+  );
+  const impSubjectPapers = useMemo(
+    () => getImpSubjectBoosterSeries(impSubjectFilter),
+    [impSubjectFilter]
   );
   const impBank250 = useMemo(
     () => getImp250QuestionBank(impBankFilter),
@@ -231,6 +241,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
       let qs: PlatformQuestion[] = [];
       if (
         attempt.testId.startsWith("imp_series_") ||
+        attempt.testId.startsWith("imp_sub_") ||
         attempt.testId.startsWith("imp_pyq_") ||
         attempt.testId.startsWith("pyq_paper_") ||
         attempt.testId.startsWith("pset_") ||
@@ -1025,7 +1036,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
           </div>
         )}
 
-        {/* EXTRA TAB: IMP MAIN-EXAM SERIES (11 PAPERS), 250+ BANK & IMP 33 PYQs */}
+        {/* EXTRA TAB: IMP MAIN-EXAM SERIES (21 PAPERS), SUBJECT BOOSTERS (40), 250+ BANK & IMP 33 PYQs */}
         {tab === "imp_pyq" && (
           <div className="space-y-8 max-w-6xl">
             {/* Header */}
@@ -1036,22 +1047,23 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                   Official Main-Exam Pattern Series
                 </div>
                 <h1 className="text-2xl font-bold text-[#172033] mt-1">
-                  IMP Full Test Series (11 Papers) &amp; 250+ Question Bank
+                  IMP Full Test Series (21 Papers Each) &amp; Subject Mastery Series (40 Papers)
                 </h1>
                 <p className="text-sm text-[#64748B] mt-0.5">
-                  Solve full-mark main-exam papers (NEET 720, MHT-CET PCM/PCB 200, JEE 300). Each paper allows
-                  one attempt and locks with an instant PDF answer &amp; solution report after submission.
+                  Solve full-mark main-exam papers (NEET 720, MHT-CET PCM/PCB 200, JEE 300) plus 40 targeted
+                  subject-wise mastery papers. Each paper allows one attempt and locks with an instant PDF
+                  answer &amp; solution report after submission.
                 </p>
               </div>
               <span className="px-3 py-1.5 rounded-xl bg-violet-50 border border-violet-200 text-xs font-bold text-[#7C3AED] tabular-nums">
-                {impUniquePoolCount}+ Unique Questions · 11 Papers Each
+                84 Full Papers + 40 Subject Papers · {impUniquePoolCount}+ Unique Qs
               </span>
             </div>
 
             {/* 1. 4 Main-Exam Blueprints */}
             <div className="space-y-3">
               <h2 className="text-base font-bold text-[#172033]">
-                1. Choose Main Exam Pattern (11 Full-Length Papers Each)
+                1. Choose Main Exam Pattern (21 Full-Length Papers Each)
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 {MAIN_EXAM_BLUEPRINTS.map((bp) => {
@@ -1085,18 +1097,18 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 })}
               </div>
               <p className="text-xs text-[#64748B] bg-slate-100 border border-slate-200 rounded-xl px-3.5 py-2">
-                Note: The 11 full-length papers ({activeImpBlueprint.totalQuestions} questions each) are
+                Note: All 21 full-length papers ({activeImpBlueprint.totalQuestions} questions each) are
                 assembled by deterministically rotating our curated bank of{" "}
                 <strong className="text-[#172033]">{impUniquePoolCount} unique questions</strong> to match
                 the exact subject split and official marking scheme ({activeImpBlueprint.markingLabel}).
               </p>
             </div>
 
-            {/* 2. 11-Paper Full Test Series Grid */}
+            {/* 2. 21-Paper Full Test Series Grid */}
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-[#172033]">
-                  2. {activeImpBlueprint.label} — 11 Test Series
+                  2. {activeImpBlueprint.label} — 21 Test Series
                 </h2>
                 <span className="text-xs text-[#64748B] tabular-nums">
                   {activeImpBlueprint.distribution
@@ -1115,7 +1127,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-[#7C3AED]">
-                            Paper #{String(idx + 1).padStart(2, "0")} of 11
+                            Paper #{String(idx + 1).padStart(2, "0")} of 21
                           </span>
                           <span
                             className={`text-[11px] font-semibold px-2 py-0.5 rounded-md tabular-nums ${
@@ -1169,12 +1181,108 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               </div>
             </div>
 
-            {/* 3. IMP 250+ Question Bank */}
+            {/* 3. Subject-wise IMP Mastery Test Series (40 Papers — 10 per Subject) */}
+            <div className="soft-card rounded-2xl p-5 sm:p-6 space-y-4 border border-emerald-200 bg-white">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                    Extra IMP Test Series (40 Targeted Papers)
+                  </div>
+                  <h2 className="text-base font-bold text-[#172033] mt-0.5">
+                    3. Subject-wise IMP Mastery Series — 10 Papers Each
+                  </h2>
+                  <p className="text-xs text-[#64748B] mt-0.5">
+                    Dedicated full-subject speed &amp; accuracy series (Biology 100 Qs / 400 Marks · Physics/Chemistry 50 Qs / 200 Marks · Maths 50 Qs / 100 Marks).
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {SUBJECT_LIST.map((sub) => (
+                    <button
+                      key={sub}
+                      type="button"
+                      onClick={() => setImpSubjectFilter(sub)}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                        impSubjectFilter === sub
+                          ? "bg-emerald-600 text-white"
+                          : "bg-slate-100 text-[#64748B] hover:text-[#172033]"
+                      }`}
+                    >
+                      {sub} (10)
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-1">
+                {impSubjectPapers.map((paper, idx) => {
+                  const completedAttempt = submittedByTestId.get(paper.id);
+                  return (
+                    <article
+                      key={paper.id}
+                      className="rounded-2xl border border-slate-200 bg-[#F8FAFC] hover:border-emerald-400 p-4 flex flex-col justify-between gap-3 transition-colors"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-emerald-700">
+                            {impSubjectFilter} · Set #{String(idx + 1).padStart(2, "0")} of 10
+                          </span>
+                          <span
+                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-md tabular-nums ${
+                              completedAttempt
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-white border border-slate-200 text-[#172033]"
+                            }`}
+                          >
+                            {completedAttempt
+                              ? `Done · ${completedAttempt.score}/${completedAttempt.totalMarks}`
+                              : `${paper.questionCount} Qs`}
+                          </span>
+                        </div>
+                        <h3 className="text-sm font-bold text-[#172033]">{paper.title}</h3>
+                        <div className="text-xs text-[#64748B] tabular-nums inline-flex items-center gap-2">
+                          <Clock className="w-3.5 h-3.5" />
+                          {paper.durationMinutes} min · {paper.totalMarks} Marks · +{paper.positiveMarks}
+                          {paper.negativeMarks > 0 ? ` / -${paper.negativeMarks}` : " (0 Neg)"}
+                        </div>
+                      </div>
+
+                      {completedAttempt ? (
+                        <button
+                          type="button"
+                          disabled={downloadingPdfId === paper.id}
+                          onClick={() => handleDownloadAttemptPdf(completedAttempt)}
+                          className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>
+                            {downloadingPdfId === paper.id ? "Generating PDF..." : "Download PDF"}
+                          </span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const qs = buildImpSubjectTestQuestions(paper.id);
+                            launchCustomExam(paper, qs);
+                          }}
+                          className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <PlayCircle className="w-3.5 h-3.5" />
+                          <span>Start {impSubjectFilter} #{String(idx + 1).padStart(2, "0")}</span>
+                        </button>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 4. IMP 250+ Question Bank */}
             <div className="soft-card rounded-2xl p-5 sm:p-6 space-y-4 border border-blue-200 bg-white">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-base font-bold text-[#172033]">
-                    3. IMP 250+ Practice Question Bank ({impBank250.length} Unique Questions)
+                    4. IMP 250+ Practice Question Bank ({impBank250.length} Unique Questions)
                   </h2>
                   <p className="text-xs text-[#64748B] mt-0.5">
                     Practice high-yield questions with instant answers, formulas, and explanations.
@@ -1287,12 +1395,12 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               )}
             </div>
 
-            {/* 4. Exclusive IMP 33 Brand-New PYQs Quick Setup */}
+            {/* 5. Exclusive IMP 33 Brand-New PYQs Quick Setup */}
             <div className="soft-card rounded-2xl p-6 space-y-5 border border-violet-200 bg-white">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                 <div>
                   <div className="text-xs font-bold uppercase tracking-wider text-[#7C3AED]">
-                    4. Quick Revision Set (33 Brand-New PYQs)
+                    5. Quick Revision Set (33 Brand-New PYQs)
                   </div>
                   <h2 className="text-base font-bold text-[#172033] mt-0.5">
                     IMP 33 PYQs — 11 MHT-CET + 11 NEET + 11 JEE
@@ -1557,40 +1665,115 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
           </div>
         )}
 
-        {/* PREVIOUS YEAR QUESTION PAPERS (Real Solvable Papers) */}
-        {tab === "pyq" && (
-          <div className="space-y-6 max-w-6xl">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h1 className="text-2xl font-bold text-[#172033]">
-                  Previous Year Question Papers (2019–2025)
-                </h1>
-                <p className="text-sm text-[#64748B]">
-                  Solve official year-wise MHT-CET, NEET-UG &amp; JEE Main question papers in real exam mode or view full answer keys.
-                </p>
+        {/* PREVIOUS YEAR QUESTION PAPERS (Full Official Question Papers 2019–2025) */}
+        {tab === "pyq" && (() => {
+          const filteredPyqPapers = pyqPapers.filter((p) => {
+            if (pyqExamFilter !== "All" && p.meta.exam !== pyqExamFilter) return false;
+            if (pyqStreamFilter !== "All" && p.meta.exam === "MHT-CET" && p.meta.stream !== pyqStreamFilter) return false;
+            if (pyqStreamFilter !== "All" && pyqExamFilter === "All" && p.meta.stream && p.meta.stream !== pyqStreamFilter) return false;
+            if (pyqYearFilter !== "All" && !p.meta.yearMatchers.includes(pyqYearFilter)) return false;
+            return true;
+          });
+          return (
+            <div className="space-y-6 max-w-6xl">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <h1 className="text-2xl font-bold text-[#172033]">
+                    Full Previous Year Question Papers (2019–2025)
+                  </h1>
+                  <p className="text-sm text-[#64748B] mt-0.5">
+                    Complete official-length papers with exact subject distribution, exam timer, marking scheme &amp; full answer keys.
+                  </p>
+                </div>
+                <span className="px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-xs font-bold text-[#2563EB] tabular-nums">
+                  {filteredPyqPapers.length} of {pyqPapers.length} Full Papers Shown
+                </span>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {(["All", "MHT-CET", "NEET", "JEE"] as const).map((ex) => (
-                  <button
-                    key={ex}
-                    type="button"
-                    onClick={() => setPyqExamFilter(ex)}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                      pyqExamFilter === ex
-                        ? "bg-[#2563EB] text-white"
-                        : "bg-white border border-slate-200 text-[#64748B] hover:text-[#172033]"
-                    }`}
-                  >
-                    {ex === "All" ? "All Papers" : ex}
-                  </button>
-                ))}
-              </div>
-            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {pyqPapers
-                .filter((p) => pyqExamFilter === "All" || p.meta.exam === pyqExamFilter)
-                .map(({ meta, test, actualCount }) => {
+              {/* Official Pattern Quick Strip */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-white border border-slate-200">
+                  <div className="font-bold text-[#172033]">NEET-UG (7 Papers)</div>
+                  <div className="text-[#64748B] tabular-nums mt-0.5">180 Qs · 720 Marks · 200 min</div>
+                  <div className="text-[11px] text-[#7C3AED] mt-0.5">Bio 90 · Phy 45 · Chem 45 (+4/-1)</div>
+                </div>
+                <div className="p-3 rounded-xl bg-white border border-slate-200">
+                  <div className="font-bold text-[#172033]">MHT-CET PCM (7 Papers)</div>
+                  <div className="text-[#64748B] tabular-nums mt-0.5">150 Qs · 200 Marks · 180 min</div>
+                  <div className="text-[11px] text-[#7C3AED] mt-0.5">Maths 50@2m · Phy 50 · Chem 50</div>
+                </div>
+                <div className="p-3 rounded-xl bg-white border border-slate-200">
+                  <div className="font-bold text-[#172033]">MHT-CET PCB (7 Papers)</div>
+                  <div className="text-[#64748B] tabular-nums mt-0.5">200 Qs · 200 Marks · 180 min</div>
+                  <div className="text-[11px] text-[#7C3AED] mt-0.5">Bio 100 · Phy 50 · Chem 50 (0 Neg)</div>
+                </div>
+                <div className="p-3 rounded-xl bg-white border border-slate-200">
+                  <div className="font-bold text-[#172033]">JEE Main (7 Papers)</div>
+                  <div className="text-[#64748B] tabular-nums mt-0.5">75 Qs · 300 Marks · 180 min</div>
+                  <div className="text-[11px] text-[#7C3AED] mt-0.5">Phy 25 · Chem 25 · Maths 25 (+4/-1)</div>
+                </div>
+              </div>
+
+              {/* Filter Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl p-3.5">
+                <div className="flex flex-wrap gap-1.5">
+                  {(["All", "MHT-CET", "NEET", "JEE"] as const).map((ex) => (
+                    <button
+                      key={ex}
+                      type="button"
+                      onClick={() => {
+                        setPyqExamFilter(ex);
+                        if (ex !== "MHT-CET" && ex !== "All") setPyqStreamFilter("All");
+                      }}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                        pyqExamFilter === ex
+                          ? "bg-[#2563EB] text-white"
+                          : "bg-slate-100 text-[#64748B] hover:text-[#172033]"
+                      }`}
+                    >
+                      {ex === "All" ? "All Exams" : ex}
+                    </button>
+                  ))}
+                  {(pyqExamFilter === "MHT-CET" || pyqExamFilter === "All") && (
+                    <div className="flex items-center gap-1 pl-2 ml-1 border-l border-slate-200">
+                      {(["All", "PCM", "PCB"] as const).map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setPyqStreamFilter(st)}
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                            pyqStreamFilter === st
+                              ? "bg-[#7C3AED] text-white"
+                              : "bg-violet-50 text-[#7C3AED] hover:bg-violet-100"
+                          }`}
+                        >
+                          {st === "All" ? "PCM+PCB" : st}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(["All", "2025", "2024", "2023", "2022", "2021", "2020", "2019"] as const).map((yr) => (
+                    <button
+                      key={yr}
+                      type="button"
+                      onClick={() => setPyqYearFilter(yr)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold tabular-nums cursor-pointer ${
+                        pyqYearFilter === yr
+                          ? "bg-slate-900 text-white"
+                          : "bg-slate-100 text-[#64748B] hover:text-[#172033]"
+                      }`}
+                    >
+                      {yr === "All" ? "All Years" : yr}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {filteredPyqPapers.map(({ meta, test, actualCount }) => {
                   const isPreviewing = previewPaperId === meta.id;
                   const completedAttempt = submittedByTestId.get(test.id);
                   return (
@@ -1603,26 +1786,32 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                           <span className="text-xs font-bold text-[#7C3AED]">
                             {meta.exam} · {meta.yearLabel}
                           </span>
-                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 tabular-nums">
+                          <span
+                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-md tabular-nums ${
+                              completedAttempt
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-blue-50 text-[#2563EB]"
+                            }`}
+                          >
                             {completedAttempt
                               ? `Done (${completedAttempt.score}/${completedAttempt.totalMarks})`
-                              : "Free PYQ Paper"}
+                              : "Full Official Paper"}
                           </span>
                         </div>
                         <h3 className="text-base font-bold text-[#172033]">{meta.title}</h3>
                         <p className="text-xs text-[#64748B] leading-relaxed">{meta.description}</p>
                         <div className="flex flex-wrap gap-1.5">
-                          {meta.subjects.map((sub) => (
+                          {meta.distribution.map((d) => (
                             <span
-                              key={sub}
-                              className="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 text-[#172033] font-medium"
+                              key={d.subject}
+                              className="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 text-[#172033] font-medium tabular-nums"
                             >
-                              {sub}
+                              {d.subject}: {d.count} Qs
                             </span>
                           ))}
                         </div>
-                        <div className="text-xs text-[#64748B] tabular-nums inline-flex items-center gap-2 pt-1">
-                          <Clock className="w-3.5 h-3.5" />
+                        <div className="text-xs text-[#172033] font-semibold tabular-nums inline-flex items-center gap-2 pt-1">
+                          <Clock className="w-3.5 h-3.5 text-[#2563EB]" />
                           {meta.durationMinutes} min · {actualCount} Qs · {test.totalMarks} Marks
                         </div>
                       </div>
@@ -1650,12 +1839,19 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                             className="flex-1 py-2.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                           >
                             <PlayCircle className="w-3.5 h-3.5" />
-                            <span>Solve Paper</span>
+                            <span>Solve Full Paper</span>
                           </button>
                         )}
                         <button
                           type="button"
-                          onClick={() => setPreviewPaperId(isPreviewing ? null : meta.id)}
+                          onClick={() => {
+                            if (isPreviewing) {
+                              setPreviewPaperId(null);
+                            } else {
+                              setPreviewPaperId(meta.id);
+                              setPreviewVisibleCount(25);
+                            }
+                          }}
                           className="px-3 py-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-[#172033] cursor-pointer"
                         >
                           {isPreviewing ? "Hide Key" : "Answer Key"}
@@ -1664,60 +1860,85 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                     </article>
                   );
                 })}
-            </div>
+              </div>
 
-            {/* Optional Paper Question Sheet & Answer Key Drawer */}
-            {previewPaperId && (() => {
-              const selected = pyqPapers.find((p) => p.meta.id === previewPaperId);
-              if (!selected) return null;
-              const qs = getPreviousYearPaperQuestions(selected.meta.id);
-              return (
-                <div className="soft-card rounded-2xl p-6 space-y-4 border border-blue-200">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                    <div>
-                      <div className="text-xs font-bold text-[#7C3AED]">
-                        {selected.meta.exam} · {selected.meta.yearLabel}
-                      </div>
-                      <h2 className="text-lg font-bold text-[#172033]">
-                        {selected.meta.title} — Paper &amp; Answer Key
-                      </h2>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => launchCustomExam(selected.test, qs)}
-                        className="px-3.5 py-2 rounded-lg bg-[#2563EB] text-white text-xs font-semibold cursor-pointer"
-                      >
-                        Solve in Exam Timer
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPreviewPaperId(null)}
-                        className="p-2 rounded-lg hover:bg-slate-100 text-[#64748B] cursor-pointer"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                  <div className="space-y-3">
-                    {qs.map((q, idx) => (
-                      <div key={q.id} className="p-4 rounded-xl bg-[#F8FAFC] border border-slate-200 space-y-1.5">
-                        <div className="text-xs font-semibold text-[#7C3AED]">
-                          Q{idx + 1} · {q.subject} · {q.pyqYear || selected.meta.yearLabel}
+              {/* Optional Full Paper Question Sheet & Paginated Answer Key Drawer */}
+              {previewPaperId && (() => {
+                const selected = pyqPapers.find((p) => p.meta.id === previewPaperId);
+                if (!selected) return null;
+                const qs = getPreviousYearPaperQuestions(selected.meta.id);
+                const visibleQs = qs.slice(0, previewVisibleCount);
+                return (
+                  <div className="soft-card rounded-2xl p-6 space-y-4 border border-blue-200 bg-white">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                      <div>
+                        <div className="text-xs font-bold text-[#7C3AED]">
+                          {selected.meta.exam} · {selected.meta.yearLabel} · {qs.length} Questions · {selected.test.totalMarks} Marks
                         </div>
-                        <p className="text-sm font-medium text-[#172033]">{q.questionText}</p>
-                        <div className="text-xs font-semibold text-emerald-700">
-                          Answer: {String.fromCharCode(65 + q.correctOption)}. {q.options[q.correctOption]}
-                        </div>
-                        <p className="text-xs text-[#64748B] leading-relaxed">{q.explanation}</p>
+                        <h2 className="text-lg font-bold text-[#172033]">
+                          {selected.meta.title} — Full Paper &amp; Answer Key
+                        </h2>
                       </div>
-                    ))}
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => launchCustomExam(selected.test, qs)}
+                          className="px-3.5 py-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Solve Full Paper ({qs.length} Qs)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewPaperId(null)}
+                          className="p-2 rounded-lg hover:bg-slate-100 text-[#64748B] cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="space-y-3">
+                      {visibleQs.map((q, idx) => (
+                        <div key={q.id} className="p-4 rounded-xl bg-[#F8FAFC] border border-slate-200 space-y-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#7C3AED]">
+                            <span>
+                              Q{idx + 1} · {q.subject} · {q.pyqYear || selected.meta.yearLabel}
+                            </span>
+                            <span className="tabular-nums text-[#64748B]">
+                              +{q.marks} {q.negativeMarks > 0 ? `/ -${q.negativeMarks}` : "(0 Neg)"}
+                            </span>
+                          </div>
+                          <p className="text-sm font-medium text-[#172033]">{q.questionText}</p>
+                          <div className="text-xs font-semibold text-emerald-700">
+                            Answer: {String.fromCharCode(65 + q.correctOption)}. {q.options[q.correctOption]}
+                          </div>
+                          <p className="text-xs text-[#64748B] leading-relaxed">{q.explanation}</p>
+                        </div>
+                      ))}
+                    </div>
+                    {previewVisibleCount < qs.length && (
+                      <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewVisibleCount((c) => Math.min(qs.length, c + 30))}
+                          className="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-[#172033] cursor-pointer"
+                        >
+                          Show Next 30 ({visibleQs.length} / {qs.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewVisibleCount(qs.length)}
+                          className="px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Show All {qs.length} Questions
+                        </button>
+                      </div>
+                    )}
                   </div>
-                </div>
-              );
-            })()}
-          </div>
-        )}
+                );
+              })()}
+            </div>
+          );
+        })()}
 
         {/* RESULTS & ANALYTICS */}
         {tab === "results" && (

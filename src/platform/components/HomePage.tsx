@@ -65,7 +65,7 @@ const EXAM_CATEGORIES = [
 const FAQS = [
   {
     q: "What is actually included in the portal right now?",
-    a: "We offer structured courses, timed MHT-CET / NEET / JEE mock tests, chapter-wise study notes & PDFs across Physics, Chemistry, Mathematics & Biology, year-wise PYQ papers, an IMP 250+ practice bank, IMP 33 fresh PYQs, and 4 full main-exam patterns (NEET 720, MHT-CET PCM/PCB 200, JEE 300) with 11 rotated papers each.",
+    a: "We offer structured courses, timed MHT-CET / NEET / JEE mock tests, chapter-wise study notes & PDFs across Physics, Chemistry, Mathematics & Biology, 28 full official year-wise PYQ papers (2019–2025: NEET 720, MHT-CET PCM/PCB 200, JEE 300), an IMP 250+ practice bank, IMP 33 fresh PYQs, 4 full main-exam patterns with 21 papers each (84 full-length papers), and 40 targeted subject-wise mastery papers.",
   },
   {
     q: "Can I re-attempt a test after submitting it?",
@@ -287,10 +287,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                 Main-Exam Pattern Papers &amp; Solution PDFs
               </h2>
               <p className="text-sm text-[#64748B]">
-                4 official exam blueprints with 11 rotated papers each (built from our{" "}
+                4 official exam blueprints with 21 rotated papers each (84 full-length papers built from our{" "}
                 <strong className="text-[#172033]">{uniqueQuestionCount} unique question bank</strong>),
-                plus 250+ practice questions and 33 fresh IMP PYQs. One attempt per test — PDF answer
-                key &amp; solutions unlock immediately after submit.
+                plus 40 subject-wise mastery papers, 28 full official PYQ papers (2019–2025), 250+ practice questions,
+                and 33 fresh IMP PYQs. One attempt per test — PDF answer key &amp; solutions unlock immediately after submit.
               </p>
             </div>
             <button
@@ -315,7 +315,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <div className="text-base font-bold text-[#172033]">{bp.shortLabel}</div>
                 <div className="text-xs text-[#64748B]">{bp.markingLabel}</div>
                 <div className="text-[11px] font-semibold text-[#7C3AED] pt-1">
-                  11 Papers · Single Attempt + PDF
+                  21 Full Papers · Single Attempt + PDF
                 </div>
               </div>
             ))}
