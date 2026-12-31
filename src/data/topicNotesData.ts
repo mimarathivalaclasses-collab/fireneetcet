@@ -13,13 +13,23 @@ import { BIOLOGY_NOTES_ADDED } from "./notes/biologyNotesAdded";
 import { NEET_BIOLOGY_EXTRA_NOTES } from "./notes/neetBiologyExtraNotes";
 import { EXTRA_CHAPTERS_PHY_CHEM } from "./notes/extraChaptersPhyChem";
 import { EXTRA_CHAPTERS_BIO_MATH } from "./notes/extraChaptersBioMath";
+import { MISSING_SYLLABUS_NOTES } from "./notes/missingSyllabusNotes";
 import { enrichAllTopicNotes } from "./notes/points100Manager";
 import { enrichAllFullChapterNotes } from "./notes/fullChapterNotesEnricher";
 
-const EXTRA_PHYSICS_NOTES = EXTRA_CHAPTERS_PHY_CHEM.filter((n) => n.subject === "Physics");
-const EXTRA_CHEMISTRY_NOTES = EXTRA_CHAPTERS_PHY_CHEM.filter((n) => n.subject === "Chemistry");
+const EXTRA_PHYSICS_NOTES = [
+  ...EXTRA_CHAPTERS_PHY_CHEM.filter((n) => n.subject === "Physics"),
+  ...MISSING_SYLLABUS_NOTES.filter((n) => n.subject === "Physics"),
+];
+const EXTRA_CHEMISTRY_NOTES = [
+  ...EXTRA_CHAPTERS_PHY_CHEM.filter((n) => n.subject === "Chemistry"),
+  ...MISSING_SYLLABUS_NOTES.filter((n) => n.subject === "Chemistry"),
+];
 const EXTRA_MATHS_NOTES = EXTRA_CHAPTERS_BIO_MATH.filter((n) => n.subject === "Mathematics");
-const EXTRA_BIOLOGY_NOTES = EXTRA_CHAPTERS_BIO_MATH.filter((n) => n.subject === "Biology");
+const EXTRA_BIOLOGY_NOTES = [
+  ...EXTRA_CHAPTERS_BIO_MATH.filter((n) => n.subject === "Biology"),
+  ...MISSING_SYLLABUS_NOTES.filter((n) => n.subject === "Biology"),
+];
 
 const ALL_PHYSICS_NOTES = [
   ...PHYSICS_NOTES,
@@ -53,7 +63,7 @@ const RAW_NOTES: TopicNote[] = [
   ...ALL_BIOLOGY_NOTES,
 ];
 
-// All 98 topic notes enriched with full theory, solved examples, formulas, and 200 non-repeating high-yield points
+// All 108 topic notes enriched with full theory, solved examples, formulas, and 200 non-repeating high-yield points
 export const TOPIC_NOTES_DATA: TopicNote[] = enrichAllTopicNotes(
   enrichAllFullChapterNotes(RAW_NOTES)
 );

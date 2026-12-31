@@ -17,6 +17,7 @@ import { PYQ_QUESTIONS } from "../../data/pyqQuestionsData";
 import { IMP_33_PYQ_QUESTIONS } from "../../data/imp33PyqQuestions";
 import { PRACTICE_SETS_QUESTIONS } from "../../data/practiceSetsQuestionsData";
 import { TARGET_TRIUMPH_PHYSICS_QUESTIONS } from "../../data/targetTriumphPhysicsData";
+import { SYLLABUS_COMPLETION_QUESTIONS } from "../../data/syllabusCompletionQuestions";
 import {
   deduplicateQuestionsList,
   normalizeQuestionSignature,
@@ -124,6 +125,7 @@ const ALL_LEGACY_QUESTIONS: Question[] = deduplicateQuestionsList([
   ...NEET_180_FULL_QUESTIONS,
   ...PRACTICE_SETS_QUESTIONS,
   ...TARGET_TRIUMPH_PHYSICS_QUESTIONS,
+  ...SYLLABUS_COMPLETION_QUESTIONS,
 ]);
 
 // Combined master pool with IMP 33 placed FIRST for full 250+ / 720-mark main exam builders

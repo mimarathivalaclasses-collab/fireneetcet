@@ -449,6 +449,67 @@ export const CHAPTERS_DATA: ChapterInfo[] = [
     exams: ["NEET", "MHT_CET"],
     weightage: "High"
   },
+  // COMPLETE SYLLABUS ADDITIONS (MHT-CET HSC + NEET + JEE MAIN)
+  {
+    name: "Sound, Doppler Effect & Acoustic Waves",
+    subject: "Physics",
+    exams: ["MHT_CET", "NEET", "JEE_MAIN"],
+    weightage: "High"
+  },
+  {
+    name: "Experimental Skills, Vernier Callipers & Screw Gauge",
+    subject: "Physics",
+    exams: ["JEE_MAIN", "NEET", "MHT_CET"],
+    weightage: "High"
+  },
+  {
+    name: "Green Chemistry & Nanochemistry",
+    subject: "Chemistry",
+    exams: ["MHT_CET", "JEE_MAIN", "NEET"],
+    weightage: "High"
+  },
+  {
+    name: "Practical Chemistry & Salt Analysis",
+    subject: "Chemistry",
+    exams: ["JEE_MAIN", "NEET", "MHT_CET"],
+    weightage: "High"
+  },
+  {
+    name: "Environmental Chemistry, s-Block & Hydrogen",
+    subject: "Chemistry",
+    exams: ["NEET", "JEE_MAIN", "MHT_CET"],
+    weightage: "Medium"
+  },
+  {
+    name: "Enhancement of Food Production",
+    subject: "Biology",
+    exams: ["MHT_CET", "NEET"],
+    weightage: "High"
+  },
+  {
+    name: "Microbes in Human Welfare",
+    subject: "Biology",
+    exams: ["NEET", "MHT_CET"],
+    weightage: "High"
+  },
+  {
+    name: "Plant Growth and Development",
+    subject: "Biology",
+    exams: ["NEET", "MHT_CET"],
+    weightage: "High"
+  },
+  {
+    name: "Locomotion and Movement",
+    subject: "Biology",
+    exams: ["NEET", "MHT_CET"],
+    weightage: "High"
+  },
+  {
+    name: "Digestion, Absorption & Biomolecules",
+    subject: "Biology",
+    exams: ["NEET", "MHT_CET"],
+    weightage: "High"
+  },
 ];
 
 export function getSubjectsForExam(exam: ExamType): SubjectType[] {
